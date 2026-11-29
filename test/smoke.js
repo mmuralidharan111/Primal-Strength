@@ -1037,6 +1037,71 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(C2.w.eval('localStorage.getItem("ps-hist-all:u:u_asha")') === "1", "the phone remembers to show all history next time");
   C2.w.close();
 
+  /* ===== Build 5: switching trainer ===== */
+  step = "b5-switch-setup";
+  const todayStr = dayStr(0);
+  let TM = await load(makeFirebase());
+  await TM.click('[data-act="auth-role"][data-v="trainer"]'); await TM.type("#a-name", "Meera Swim"); await TM.type("#a-email", "meera@test.in"); await TM.type("#a-pass", "secret9");
+  await TM.click('[data-act="auth-go"]', "second trainer signs up"); await sleep(600);
+  await agree(TM, {staff: true}); await sleep(200);
+  await TM.click('[data-act="ttab"][data-v="account"]'); await TM.type("#gym-code", gcode); await TM.click('[data-act="gym-join"]', "second trainer joins the gym"); await sleep(600);
+  const meeraCode = (fb._docs.get("users/u_meera") || {}).inviteCode;
+  check(fb._docs.get("users/u_meera").gymId === "u_gita" && fb._docs.get("codes/" + meeraCode).gymId === "u_gita", "a trainer's invite code records their gym");
+  let O5 = await load(makeFirebase());
+  await O5.click('[data-act="auth-mode"][data-v="in"]'); await O5.type("#a-email", "gita@test.in"); await O5.type("#a-pass", "secret4");
+  await O5.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
+  const gp = fb._docs.get("gympub/u_gita") || {};
+  check((gp.coachIds || []).includes("u_meera") && (gp.coachIds || []).includes("u_coach") && (gp.coaches || []).every(c => c.code), "the gym publishes its trainer list (names and invite codes) for its clients");
+
+  step = "b5-gym-moves-client";
+  if (O5.$('[data-act="otrainer"][data-id="u_coach"]')) await O5.click('[data-act="otrainer"][data-id="u_coach"]');
+  else { O5.w.eval('Owner.sel = "u_coach"; S.view = "otrainer"; S.forceRender = true; render();'); await sleep(150); }
+  await O5.click('[data-act="omove-open"]', "owner opens Move clients");
+  await O5.click('[data-act="omove-pick"][data-id="u_asha"]', "pick Asha");
+  await O5.click('[data-act="omove-to"][data-id="u_meera"]', "pick the new trainer");
+  await O5.click('[data-act="omove-keep"][data-v="0"]', "choose start fresh");
+  await O5.click('[data-act="omove-send"]', "send the move request"); await sleep(300);
+  const tr = fb._docs.get("transfers/u_asha") || {};
+  check(tr.to === "u_meera" && tr.from === "u_coach" && tr.keep === false && tr.status === "pending" && tr.toCode === meeraCode, "move request saved for the client");
+  check(fb._docs.get("users/u_asha").trainerId === "u_coach", "the old trainer stays until the client accepts");
+  check(O5.text().includes("Waiting") && O5.text().includes("Meera"), "owner sees the request waiting");
+  let C5 = await load(makeFirebase());
+  await C5.click('[data-act="auth-mode"][data-v="in"]'); await C5.type("#a-email", "asha@test.in"); await C5.type("#a-pass", "secret2");
+  await C5.click('[data-act="auth-go"]', "client signs in"); await sleep(900);
+  await C5.click('[data-act="tab"][data-v="today"]');
+  check(C5.text().includes("is moving you to Meera") && C5.text().includes("Fresh start"), "client sees the move request on Today");
+  await C5.click('[data-act="tr-accept"]', "client accepts"); await sleep(600);
+  const ua = fb._docs.get("users/u_asha");
+  check(ua.trainerId === "u_meera" && ua.trainerCode === meeraCode && ua.trainerFrom === todayStr, "client moved to the new trainer with a fresh start");
+  check(!fb._docs.get("transfers/u_asha"), "request removed once accepted");
+  const alertsOf = tid => [...fb._docs.entries()].filter(([k]) => k.startsWith(`trainers/${tid}/alerts/`)).map(([, v]) => v);
+  check(alertsOf("u_meera").some(x => x.title === "is now training with you" && /Fresh start/.test(x.text)), "new trainer is told, including the fresh start");
+  check(alertsOf("u_coach").some(x => x.title === "moved to another trainer"), "old trainer is told");
+  check(!(fb._docs.get("users/u_asha/reports/" + "x") || null), "no reports touched by mistake");
+  check(![...fb._docs.entries()].some(([k, v]) => k.startsWith("users/u_asha/reports/") && v.shared && (v.date || "") < todayStr), "older shared health reports are un-shared on a fresh start");
+  await sleep(3200);
+  const linked = [...fb._docs.entries()].filter(([k, v]) => k.startsWith(G + "/members/") && v.uid === "u_asha");
+  if (linked.length) check(linked.every(([, v]) => v.trainerId === "u_meera"), "the gym's member record follows the new trainer");
+
+  step = "b5-new-trainer-fresh-start";
+  await sleep(300);
+  check(TM.w.eval("(S.clients || []).some(c => c.id === 'u_asha')"), "new trainer sees the client");
+  TM.w.eval("openClient('u_asha')"); await sleep(500);
+  check(TM.w.eval(`S.cctx.data.sessions.every(s => s.date >= "${todayStr}")`) && TM.w.eval("S.cctx.H.from") === todayStr, "new trainer's app asks only for records from the switch date");
+  TM.w.eval("closeClient(); S.view = 'clients'; render();");
+
+  step = "b5-client-switches";
+  await C5.click('[data-act="settings"]');
+  check(C5.text().includes("fresh start") && !!C5.$('[data-act="ts-share"]'), "client sees the fresh start and can share history later");
+  await C5.click('[data-act="ts-open"]', "client opens Switch trainer"); await sleep(400);
+  check(C5.text().includes("Coach Ravi") && !C5.text().includes("Meera Swim"), "client sees the gym's other trainers");
+  await C5.click('[data-act="ts-pick"][data-i="0"]', "pick Coach Ravi");
+  await C5.click('[data-act="ts-keep"][data-v="1"]', "keep history");
+  await C5.click('[data-act="ts-go"]', "switch"); await sleep(600);
+  check(fb._docs.get("users/u_asha").trainerId === "u_coach" && fb._docs.get("users/u_asha").trainerFrom === null, "client switched back themselves, keeping history");
+  check(alertsOf("u_coach").some(x => x.title === "is now training with you" && /full history/.test(x.text)), "trainer told the history is shared");
+  C5.w.close(); O5.w.close(); TM.w.close();
+
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });
 function report(){

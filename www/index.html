@@ -1755,7 +1755,7 @@ function viewToday(){
       out += `<div class="banner bad"><div><b>Back flag.</b> Last session's back pain was ${last.backPain}/10, 2+ above your normal of ${set_().backNormal}. Cut lower-body loads by 20% this week and use goblet squats.</div></div>`;
   }
   const banners = [];
-  out += pauseBanner() + comebackBanner() + reportCardToday();
+  out += transferBanner() + pauseBanner() + comebackBanner() + reportCardToday();
   if (!healthOK()){} else if (ds.state === "overdue") banners.push(`<div class="banner warn"><div><b>DEXA scan overdue.</b> Your last scan was ${shortDate(ds.last)}; the next was due ${shortDate(ds.next)}. <button class="btn ghost" data-act="tab" data-v="body">Add scan</button></div></div>`);
   else if (ds.state === "soon") banners.push(`<div class="banner warn"><div><b>DEXA due in ${ds.left} days</b> (${shortDate(ds.next)}). Book the same machine as last time.</div></div>`);
   else if (ds.state === "none") banners.push(`<div class="banner info"><div><b>Add your last DEXA scan</b> so the app can remind you when the next one is due. <button class="btn ghost" data-act="tab" data-v="body">Add scan</button></div></div>`);
@@ -2214,6 +2214,7 @@ async function deleteAccount(pass){
       if (me.buddyCode) await del(db.collection("buddycodes").doc(me.buddyCode));
       for (const c of COLS) await delAll(uref(uid).collection(c));
       await del(uref(uid).collection("live").doc("now"));
+      await del(db.collection("transfers").doc(uid));
     }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
@@ -2227,6 +2228,9 @@ async function deleteAccount(pass){
       if (g && g.exists && g.data().deskCode) await del(db.collection("gymcodes").doc(g.data().deskCode));
       for (const c of ["members", "payments", "checkins", "plans", "staff", "counters"]) await delAll(db.collection("gyms").doc(uid).collection(c));
       await del(db.collection("gyms").doc(uid));
+      await del(db.collection("gympub").doc(uid));
+      const tq = await db.collection("transfers").where("gymId", "==", uid).get().catch(() => null);
+      if (tq) for (const d of tq.docs) await del(db.collection("transfers").doc(d.id));
     }
     if (me.role === "desk" && me.gymId) await del(db.collection("gyms").doc(me.gymId).collection("staff").doc(uid));
     await uref(uid).delete();
@@ -2537,6 +2541,8 @@ function sheetHTML(){
   else if (k === "event"){ body = eventSheet(); }
   else if (k === "wt"){ body = wtSetupSheet(); }
   else if (k === "pause"){ body = pauseSheet(); }
+  else if (k === "tswitch"){ body = tswitchSheet(); }
+  else if (k === "omove"){ body = omoveSheet(); }
   else if (k === "expick"){ body = pickSheet(); }
   else if (k === "tscope"){ body = scopeSheet(); }
   else if (k === "pain"){ body = painSheet(); }
@@ -2974,7 +2980,7 @@ app.addEventListener("click", async ev => {
   }
   if (a === "otab"){ S.view = t.dataset.v; S.forceRender = true; render(); window.scrollTo(0,0); return; }
   if (a === "otrainer"){ Owner.sel = t.dataset.id; S.view = "otrainer"; S.forceRender = true; render(); window.scrollTo(0,0); return; }
-  if (a === "o-rename"){ const n = val("o-gname"); if (!n) return toast("Enter the gym name."); await uref().update({gymName: n}).catch(()=>{}); await Cloud.db.collection("gyms").doc(Cloud.user.uid).update({name: n}).catch(()=>{}); if (Cloud.me.gymCode) await Cloud.db.collection("gymcodes").doc(Cloud.me.gymCode).update({name: n}).catch(()=>{}); return toast("Gym name saved"); }
+  if (a === "o-rename"){ const n = val("o-gname"); if (!n) return toast("Enter the gym name."); await uref().update({gymName: n}).catch(()=>{}); Cloud.me.gymName = n; syncGymPub(); await Cloud.db.collection("gyms").doc(Cloud.user.uid).update({name: n}).catch(()=>{}); if (Cloud.me.gymCode) await Cloud.db.collection("gymcodes").doc(Cloud.me.gymCode).update({name: n}).catch(()=>{}); return toast("Gym name saved"); }
   if (a === "gym-join") return joinGym(val("gym-code"));
   if (a === "gym-leave"){ S.sheet = {kind:"confirm", title:"Leave the gym?", text:"The gym owner will stop seeing your clients' summaries.", yes:"Leave gym", danger:true, run: () => uref().update({gymId:null, gymCode:null, gymName:null}).catch(() => toast("Couldn't leave."))}; S.forceRender = true; return render(); }
   if (a === "gympick"){ S.view = "gympick"; S.forceRender = true; render(); window.scrollTo(0,0); return; }
@@ -3041,6 +3047,20 @@ app.addEventListener("click", async ev => {
   if (a === "auth-reset"){ const e = val("a-email"); if (!e) return toast("Enter your email first."); try { await firebase.auth().sendPasswordResetEmail(e); toast("Password reset email sent"); } catch(err){ toast("Couldn't send the reset email."); } return; }
   if (a === "signout"){ S.sheet = null; await firebase.auth().signOut(); return; }
   if (a === "connect-trainer") return connectTrainer(val("t-code"));
+  if (a === "ts-open") return tsOpen();
+  if (a === "ts-pick"){ const c = S.sheet.coaches[+t.dataset.i]; if (c) tsPrepare(c); return; }
+  if (a === "ts-keep"){ S.sheet.keep = t.dataset.v === "1"; S.forceRender = true; return render(); }
+  if (a === "ts-go") return switchTrainer({...S.sheet.pick, keep: S.sheet.keep});
+  if (a === "ts-share"){ S.sheet = {kind:"confirm", title:"Share your full history?", text:`${Cloud.me.trainerName || "Your trainer"} will see all your past workouts, cardio, check-ins and scans. Health reports stay private unless you share each one.`, yes:"Share history", run: async () => { await uref().update({trainerFrom: null}).catch(() => toast("Couldn't save.")); toast("Your trainer now sees your full history"); }}; S.forceRender = true; return render(); }
+  if (a === "tr-accept"){ const tr = S.transfer; if (tr) return switchTrainer({id: tr.to, name: tr.toName, code: tr.toCode, keep: tr.keep, byGym: true}); return; }
+  if (a === "tr-decline"){ S.sheet = {kind:"confirm", title:"Stay with your current trainer?", text:"Your gym will see that you said no. You can talk to them about it.", yes:"Stay", run: async () => { await Cloud.db.collection("transfers").doc(Cloud.user.uid).update({status: "declined"}).catch(() => {}); }}; S.forceRender = true; return render(); }
+  if (a === "omove-open"){ S.sheet = {kind: "omove", tid: t.dataset.id, sel: [], to: "", keep: true}; S.forceRender = true; return render(); }
+  if (a === "omove-pick"){ const id = t.dataset.id, sel = S.sheet.sel; S.sheet.sel = sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]; S.forceRender = true; return render(); }
+  if (a === "omove-all"){ const cl = Owner.clients[S.sheet.tid] || []; S.sheet.sel = S.sheet.sel.length === cl.length ? [] : cl.map(c => c.id); S.forceRender = true; return render(); }
+  if (a === "omove-to"){ S.sheet.to = t.dataset.id; S.forceRender = true; return render(); }
+  if (a === "omove-keep"){ S.sheet.keep = t.dataset.v === "1"; S.forceRender = true; return render(); }
+  if (a === "omove-send") return omoveSend();
+  if (a === "omove-cancel"){ await Cloud.db.collection("transfers").doc(t.dataset.id).delete().catch(() => toast("Couldn't cancel.")); return toast("Move request cancelled"); }
   if (a === "ask-disconnect"){ S.sheet = {kind:"confirm", title:"Disconnect from your trainer?", text:"They'll stop seeing your workouts. You keep your log and your current program.", yes:"Disconnect", danger:true, run: () => disconnectTrainer()}; S.forceRender = true; return render(); }
   if (a === "tab"){ S.view = t.dataset.v; S.sub = null; if (S.view === "workouts") S.ui.pw = null; S.forceRender = true; render(); window.scrollTo(0,0); return; }
   if (a === "settings") return openSheet({kind:"settings", back: trackPain()});
@@ -3327,6 +3347,7 @@ async function onAuth(u){
       attachHub();
     } else if (d.role === "trainer"){
       if (Cloud.attached !== "trainer"){ Cloud.attached = "trainer"; attachTrainer(); S.view = "clients"; }
+      syncCodeGym();
     } else {
       S.profile = {program: d.program || emptyProgram(), settings: {...defaultsFor(false).settings, ...(d.settings || {})}, created: "", pauses: d.pauses || [], memberEnd: d.memberEnd || null, since: tsDate(d.createdAt)};
       if (Cloud.attached !== "client"){ Cloud.attached = "client"; attachClient(); if (!["today","workouts","cardio","body","progress","squad","log","onboard"].includes(S.view)) S.view = "today"; }
@@ -3368,6 +3389,7 @@ function attachClient(){
   S.data = emptyData();
   const A = attachData(null, S, "u:" + Cloud.user.uid, () => { render(); scheduleSync(); });
   Cloud.unsub.push(...A.unsubs); S.hist = A.H;
+  Cloud.unsub.push(Cloud.db.collection("transfers").doc(Cloud.user.uid).onSnapshot(sn => { S.transfer = sn.exists ? cleanTransfer(sn.data()) : null; render(); }, () => {}));
   socialStartClient();
   if (S.draft) setTimeout(() => liveSync(true), 1500);
 }
@@ -3412,23 +3434,99 @@ async function connectTrainer(code){
     const d = await Cloud.db.collection("codes").doc(code).get();
     if (!d.exists) return toast("No trainer has that code. Check it and try again.");
     const t = d.data();
-    await uref().update({trainerId: t.trainerId, trainerCode: code, trainerName: t.name || "your trainer"});
+    if (Cloud.me.trainerId && Cloud.me.trainerId !== t.trainerId) return tsPrepare({id: t.trainerId, name: t.name || "", code});
+    await uref().update({trainerId: t.trainerId, trainerCode: code, trainerName: t.name || "your trainer", trainerFrom: null});
     toast(`Connected to ${t.name || "your trainer"}`); S.sheet = null; S.forceRender = true; render();
   } catch(e){ toast("Couldn't connect: " + (e.code || "error")); }
 }
 async function disconnectTrainer(){
   const p = clean(S.profile.program); p.byTrainer = false;
-  await uref().update({trainerId: null, trainerCode: null, trainerName: null, program: p}).catch(() => toast("Couldn't disconnect."));
+  await uref().update({trainerId: null, trainerCode: null, trainerName: null, trainerFrom: null, program: p}).catch(() => toast("Couldn't disconnect."));
   toast("Disconnected from your trainer");
+}
+
+/* ============ Switching trainer ============
+   Two ways: the gym owner sends a move request (transfers/{clientId}) that the client accepts, or the
+   client picks another trainer at their gym (the gym's trainer list is in gympub/{gymId}). Either way the
+   client's own app makes the change, using the new trainer's invite code, which the database rules check.
+   "Start fresh" sets trainerFrom on the client's account: the rules then let the trainer read only records
+   dated from that day, and older shared health reports are un-shared. Nothing is deleted. */
+const cleanTransfer = d => d && typeof d === "object" ? {to: str(d.to, 128) || "", toName: str(d.toName, 120) || "", toCode: str(d.toCode, 12) || "", from: str(d.from, 128) || "",
+  gymName: str(d.gymName, 120) || "", keep: d.keep !== false, status: d.status === "declined" ? "declined" : "pending", created: str(d.created, 10) || ""} : null;
+function transferBanner(){
+  const t = S.transfer; if (!t || t.status !== "pending" || !isCloudClient() || t.to === Cloud.me.trainerId) return "";
+  return `<section class="card" style="border-color:var(--accent)"><span class="eyebrow">Trainer change</span><h3>${esc(t.gymName || "Your gym")} is moving you to ${esc(t.toName || "a new trainer")}</h3>
+  <span class="small">${t.keep ? "Your new trainer will see your past workouts, check-ins and progress." : "Fresh start: your new trainer will only see what you log from the day you accept. Your history stays in your own log."} Until you accept, ${esc(Cloud.me.trainerName || "your current trainer")} stays your trainer.</span>
+  <div class="grid2"><button class="btn primary" data-act="tr-accept">Accept</button><button class="btn" data-act="tr-decline">Not for me</button></div></section>`;
+}
+async function trainerAlert(tid, title, text){
+  if (!tid) return;
+  await Cloud.db.collection("trainers").doc(tid).collection("alerts").add({...clean({clientId: Cloud.user.uid, clientName: String(Cloud.me.name || Cloud.me.email || "").slice(0, 120), kind: "profile",
+    title: title.slice(0, 200), text: text.slice(0, 500), date: today(), read: false}), ts: ts()}).catch(() => {});
+}
+// Make the switch from this client's own app. t = {id, name, code, keep, byGym}
+async function switchTrainer(t){
+  const old = Cloud.me.trainerId || null, oldName = Cloud.me.trainerName || "";
+  if (!t.id || !t.code) return toast("That trainer has no invite code yet. Ask them to open the app once.");
+  if (t.id === old) return toast("That's already your trainer.");
+  const from = t.keep ? null : today();
+  if (old) await trainerAlert(old, "moved to another trainer", `${t.byGym ? "The gym moved this client" : "This client switched"} to ${t.name || "another trainer"}. You no longer see their workouts; your notes stay private to you.`);
+  try { await uref().update({trainerId: t.id, trainerCode: t.code, trainerName: t.name || "your trainer", trainerFrom: from}); }
+  catch(e){ return toast("Couldn't switch: " + (e.code || "error") + ". Check the database rules are up to date."); }
+  if (from) for (const r of (S.data.reports || []).filter(r => r.shared && (r.date || "") < from)) await saveRec("reports", {...r, shared: false}).catch(() => {});
+  await trainerAlert(t.id, "is now training with you", `${t.byGym ? "Moved to you by the gym" : "Switched to you"}${oldName ? ` from ${oldName}` : ""}. ${from ? `Fresh start: you see what they log from ${shortDate(from)}.` : "Their full history is shared with you."} Review their program.`);
+  await Cloud.db.collection("transfers").doc(Cloud.user.uid).delete().catch(() => {});
+  S.transfer = null; S.sheet = null; S.forceRender = true; render();
+  toast(`You're now training with ${t.name || "your new trainer"}`);
+}
+async function tsOpen(){
+  S.sheet = {kind: "tswitch", loading: true, coaches: [], keep: true}; S.forceRender = true; render();
+  let coaches = [], gymName = "";
+  try {
+    const c = Cloud.me.trainerCode ? await Cloud.db.collection("codes").doc(Cloud.me.trainerCode).get() : null;
+    const gid = c && c.exists ? c.data().gymId : null;
+    if (gid){
+      const g = await Cloud.db.collection("gympub").doc(gid).get();
+      if (g.exists){ gymName = str(g.data().name, 120) || ""; coaches = (Array.isArray(g.data().coaches) ? g.data().coaches : []).slice(0, 60).map(x => ({id: str(x && x.id, 128) || "", name: str(x && x.name, 120) || "Trainer", code: str(x && x.code, 12) || ""})).filter(x => x.id && x.code && x.id !== Cloud.me.trainerId); }
+    }
+  } catch(e){}
+  if (!S.sheet || S.sheet.kind !== "tswitch") return;
+  Object.assign(S.sheet, {loading: false, coaches, gymName}); S.forceRender = true; render();
+}
+function tsPrepare(t){ S.sheet = {kind: "tswitch", loading: false, coaches: [], keep: true, pick: t}; S.forceRender = true; render(); }
+function tswitchSheet(){
+  const sh = S.sheet;
+  if (sh.pick){
+    return `<h2>Switch to ${esc(sh.pick.name || "this trainer")}?</h2><span class="small muted">${esc(Cloud.me.trainerName || "Your current trainer")} will stop seeing your workouts. Your log, program and settings stay as they are.</span>
+    <h3>What should your new trainer see?</h3>
+    <button class="wcard" data-act="ts-keep" data-v="1" style="${sh.keep ? "border-color:var(--accent);background:var(--accent-soft)" : ""}"><div style="flex:1"><b>Keep my history</b><div class="small muted">Past workouts, cardio, check-ins and scans, so they can pick up where you left off.</div></div></button>
+    <button class="wcard" data-act="ts-keep" data-v="0" style="${!sh.keep ? "border-color:var(--accent);background:var(--accent-soft)" : ""}"><div style="flex:1"><b>Start fresh</b><div class="small muted">Only what you log from today. Your history stays in your own log, and you can share it later from Account.</div></div></button>
+    <button class="btn primary block" data-act="ts-go">Switch trainer</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+  }
+  let h = `<h2>Switch trainer</h2><span class="small muted">Pick another trainer at ${esc(sh.gymName || "your gym")}, or enter any trainer's invite code.</span>`;
+  if (sh.loading) h += `<div class="empty">Looking up your gym's trainers…</div>`;
+  else if (sh.coaches.length) h += sh.coaches.map((c, i) => `<button class="wcard" data-act="ts-pick" data-i="${i}"><div class="dayblock sm">${esc(initials(c.name))}</div><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="small muted">${esc(sh.gymName || "Your gym")}</div></div></button>`).join("");
+  else h += `<div class="empty">No other trainers found at your gym. Your trainer's gym may not use the gym app yet.</div>`;
+  h += `<label class="f">Or a trainer's invite code<input id="t-code" autocapitalize="characters" placeholder="8 letters and numbers"></label><button class="btn block" data-act="connect-trainer">Use this code</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+  return h;
+}
+// The trainer's invite code records their gym, so their clients can see the gym's other trainers
+async function syncCodeGym(){
+  const me = Cloud.me || {}, k = (me.inviteCode || "") + "|" + (me.gymId || "");
+  if (!me.inviteCode || Cloud.codeGym === k) return; Cloud.codeGym = k;
+  try { const d = await Cloud.db.collection("codes").doc(me.inviteCode).get(); if (d.exists && (d.data().gymId || null) !== (me.gymId || null)) await Cloud.db.collection("codes").doc(me.inviteCode).update({gymId: me.gymId || null}); } catch(e){}
 }
 
 /* ---- Trainer: client context ---- */
 function clientDoc(id){ return (S.clients || []).find(c => c.id === id); }
+// "Start fresh": a client who switched trainer can hide what they logged before that day from the new trainer
+const clientFrom = id => { const f = (clientDoc(id) || {}).trainerFrom; return typeof f === "string" && /^\d{4}-\d\d-\d\d$/.test(f) ? f : null; };
+const sinceFor = (id, d) => { const f = clientFrom(id); return f && f > d ? f : d; };
 function clientProfile(c){ return {program: (c && c.program) || emptyProgram(), settings: {...defaultsFor(false).settings, ...((c && c.settings) || {})}, pauses: (c && c.pauses) || [], memberEnd: (c && c.memberEnd) || null, since: c ? tsDate(c.createdAt) : null}; }
 function openClient(id){
   closeClient();
   S.cctx = {uid: id, data: emptyData(), unsub: []};
-  const A = attachData(id, S.cctx, "c:" + Cloud.user.uid + ":" + id, () => { if (S.cctx && S.cctx.uid === id) render(); });
+  const A = attachData(id, S.cctx, "c:" + Cloud.user.uid + ":" + id, () => { if (S.cctx && S.cctx.uid === id) render(); }, clientFrom(id));
   S.cctx.unsub.push(...A.unsubs); S.cctx.H = A.H;
   S.cctx.notes = [];
   S.cctx.unsub.push(notesRef().where("clientId", "==", id).onSnapshot(q => {
@@ -3718,7 +3816,7 @@ function accountSection(){
   if (!Cloud.user) return `<span class="muted small">Create an account to keep your log safe online, use it on more than one device, and connect with a trainer.</span><div class="grid2"><button class="btn blue" data-act="auth" data-v="up">Create account</button><button class="btn" data-act="auth" data-v="in">Sign in</button></div>`;
   const me = Cloud.me || {};
   return `<span class="muted small">Signed in as ${esc(Cloud.user.email)}. Your log syncs to your account.</span>
-  <h3>Trainer</h3>${me.trainerId ? `<span class="small">Connected to <b>${esc(me.trainerName || "your trainer")}</b>. They can see your workouts and set your program.</span><button class="btn danger block" data-act="ask-disconnect">Disconnect from trainer</button>` : `<label class="f">Trainer's invite code<input id="t-code" autocapitalize="characters" placeholder="8 letters and numbers"></label><button class="btn blue block" data-act="connect-trainer">Connect</button>`}
+  <h3>Trainer</h3>${me.trainerId ? `<span class="small">Connected to <b>${esc(me.trainerName || "your trainer")}</b>. They can see your workouts and set your program.${me.trainerFrom ? ` They see what you've logged since ${shortDate(me.trainerFrom)} ${parse(me.trainerFrom).getFullYear()} (fresh start). <button class="btn ghost" data-act="ts-share">Share my full history</button>` : ""}</span><button class="btn block" data-act="ts-open">Switch to another trainer</button><button class="btn danger block" data-act="ask-disconnect">Disconnect from trainer</button>` : `<label class="f">Trainer's invite code<input id="t-code" autocapitalize="characters" placeholder="8 letters and numbers"></label><button class="btn blue block" data-act="connect-trainer">Connect</button>`}
   <button class="btn block" data-act="signout">Sign out</button>`;
 }
 
@@ -4300,6 +4398,15 @@ function cleanPub(d){
   o.pbs = Array.isArray(o.pbs) ? o.pbs.slice(0, 10).map(e => ({n: str(e && e.n, 80) || "", text: str(e && e.text, 80) || "", date: str(e && e.date, 10) || ""})) : [];
   o.pauses = Array.isArray(o.pauses) ? o.pauses.slice(0, 20).map(x => ({from: str(x && x.from, 10) || "", to: str(x && x.to, 10) || ""})) : [];
   o.buddies = Array.isArray(o.buddies) ? o.buddies.map(x => str(x, 128)) : [];
+  o.trainerFrom = typeof o.trainerFrom === "string" && /^\d{4}-\d\d-\d\d$/.test(o.trainerFrom) ? o.trainerFrom : null;
+  if (o.trainerFrom && Cloud.me && ["trainer", "owner", "desk"].includes(Cloud.me.role)){
+    const f = o.trainerFrom, m = mondayOf(f);
+    o.weekCounts = Object.fromEntries(Object.entries(o.weekCounts).filter(([k]) => k >= m));
+    o.pbs = o.pbs.filter(e => e.date >= f);
+    if (o.lastWorkout && o.lastWorkout.date && o.lastWorkout.date < f) o.lastWorkout = null;
+    if (!o.firstSession || o.firstSession < f) o.firstSession = o.lastWorkout ? f : null;
+    if (!o.joined || o.joined < f) o.joined = f;
+  }
   return o;
 }
 const cleanEntry = e => ({...e, name: str(e.name, 120) || "", value: e.value == null || !Number.isFinite(+e.value) ? null : +e.value});
@@ -4397,7 +4504,7 @@ async function syncSocial(){
     program: hasProgram() ? {name: prog().name || "Program", days: prog().days.length, weeks: blk().weeks, week: weekOf(today()), starter: !!prog().starter, byTrainer: !!prog().byTrainer, event: prog().event && prog().event.date ? prog().event : null} : null,
     firstSession: S.data.sessions.length ? ascSessions()[0].date : null,
     joined: memberSince(), pauses: pubPauses(pauseList()), memberEnd: S.profile.memberEnd || null,
-    joinedChallenges: (set_().joined || []).length});
+    joinedChallenges: (set_().joined || []).length, trainerFrom: Cloud.me.trainerFrom || null});
   const str = JSON.stringify(payload);
   if (str !== Social.lastWritten){ await pubRef().update(payload); Social.lastWritten = str; }
   let joined = set_().joined || [];
@@ -4925,7 +5032,7 @@ async function mwPreview(){
   toast("Reading each client's history…"); st.preview = {};
   await Promise.all(st.sel.map(async cid => {
     let sessions = [];
-    try { const q = await uref(cid).collection("sessions").where("date", ">=", addDays(today(), -120)).get(); sessions = q.docs.map(d => d.data()); } catch(e){}
+    try { const q = await uref(cid).collection("sessions").where("date", ">=", sinceFor(cid, addDays(today(), -120))).get(); sessions = q.docs.map(d => d.data()); } catch(e){}
     st.preview[cid] = {ex: st.day.ex.map(e => personalEx(e, sessions))};
   }));
   st.stage = "preview"; S.forceRender = true; render();
@@ -5107,13 +5214,14 @@ async function fetchHistory(colRef, key, to, want){
   return [...out.values()];
 }
 // Listen to someone's collections into target.data: recent records live, older ones as history
-function attachData(uid, target, key, onChange){
-  const ref = uref(uid), unsubs = [], live = {}, hist = {}, start = liveStart(key);
+function attachData(uid, target, key, onChange, from){
+  const ref = uref(uid), unsubs = [], live = {}, hist = {}, start0 = liveStart(key), start = from && from > start0 ? from : start0;
   const merge = c => { const m = new Map(); (hist[c] || []).forEach(r => m.set(r.id, r)); (live[c] || []).forEach(r => m.set(r.id, r)); target.data[c] = [...m.values()]; };
   COLS.forEach(c => {
     let q = ref.collection(c);
     if (c === "reports" && uid && isTrainer()) q = q.where("shared", "==", true);
     if (DATED_COLS.includes(c)) q = q.where("date", ">=", start);
+    else if (from && c === "dexa") q = q.where("date", ">=", from);
     unsubs.push(q.onSnapshot(sn => {
       live[c] = sn.docs.map(d => d.data()); merge(c);
       if (c === "sessions" && !(sn.metadata && sn.metadata.fromCache)) lsSet("ps-seen:" + key, today());
@@ -5125,15 +5233,18 @@ function attachData(uid, target, key, onChange){
     touch(c, rec, del){ if (!DATED_COLS.includes(c) || !hist[c]) return; hist[c] = hist[c].filter(r => r.id !== (del ? rec : rec.id)); if (!del && rec.date < start) hist[c].push(rec); },
     async load(all){
       if (all){ H.all = true; lsSet("ps-hist-all:" + key, "1"); }
-      H.loading = true; const want = H.all ? "0000-00-00" : addDays(today(), -HISTORY_DAYS);
+      H.loading = true; let want = H.all ? "0000-00-00" : addDays(today(), -HISTORY_DAYS); if (from && want < from) want = from;
       for (const c of DATED_COLS){ hist[c] = await fetchHistory(ref.collection(c), key + ":" + c, start, want); merge(c); }
       H.loading = false; onChange();
     }};
+  if (from){ H.all = true; H.from = from; }
   H.load(false);
   return {unsubs, H};
 }
 function historyNote(){
-  const H = S.cctx ? S.cctx.H : S.hist; if (!H || H.all) return "";
+  const H = S.cctx ? S.cctx.H : S.hist;
+  if (H && H.from) return `<div class="banner info"><div><b>Fresh start.</b> This client joined you on ${shortDate(H.from)} ${parse(H.from).getFullYear()} and chose not to share their earlier history, so you see what they log from that day.</div></div>`;
+  if (!H || H.all) return "";
   return `<div class="row between small" style="flex-wrap:nowrap;gap:12px"><span class="muted">${H.loading ? "Loading history…" : "Showing the last 6 months."}</span><button class="btn ghost" data-act="hist-all">Load older history</button></div>`;
 }
 
@@ -5153,7 +5264,7 @@ function gymStart(){
   if (!Gym.sel.length) return toast("Pick at least one client.");
   Gym.sel.forEach(cid => {
     Gym.data[cid] = emptyData();
-    ["sessions", "dexa"].forEach(c => Gym.unsub.push((c === "sessions" ? uref(cid).collection(c).where("date", ">=", addDays(today(), -LIVE_DAYS)) : uref(cid).collection(c)).onSnapshot(q => { Gym.data[cid][c] = q.docs.map(d => d.data()); if (!document.activeElement || !document.activeElement.matches("[data-gin]")) { S.forceRender = true; render(); } }, () => {})));
+    ["sessions", "dexa"].forEach(c => Gym.unsub.push((c === "sessions" ? uref(cid).collection(c).where("date", ">=", sinceFor(cid, addDays(today(), -LIVE_DAYS))) : clientFrom(cid) ? uref(cid).collection(c).where("date", ">=", clientFrom(cid)) : uref(cid).collection(c)).onSnapshot(q => { Gym.data[cid][c] = q.docs.map(d => d.data()); if (!document.activeElement || !document.activeElement.matches("[data-gin]")) { S.forceRender = true; render(); } }, () => {})));
   });
   S.view = "gym"; keepAwake();
   Gym.timer = setInterval(gymTick, 500);
@@ -5241,19 +5352,20 @@ async function gymSave(cid){
 }
 
 /* ============ Gym owner ============ */
-const Owner = {trainers: [], clients: {}, chals: {}, att: {}, calls: {}, cls: {}, unsub: [], tUnsub: {}, sel: null};
+const Owner = {trainers: [], clients: {}, chals: {}, att: {}, calls: {}, cls: {}, moves: [], unsub: [], tUnsub: {}, sel: null};
 const isOwner = () => !!(Cloud.user && Cloud.me && Cloud.me.role === "owner");
-function ownerStop(){ Owner.unsub.forEach(f => { try { f(); } catch(e){} }); Object.values(Owner.tUnsub).forEach(arr => arr.forEach(f => { try { f(); } catch(e){} })); Object.assign(Owner, {trainers: [], clients: {}, chals: {}, att: {}, calls: {}, cls: {}, unsub: [], tUnsub: {}, sel: null}); }
+function ownerStop(){ Owner.unsub.forEach(f => { try { f(); } catch(e){} }); Object.values(Owner.tUnsub).forEach(arr => arr.forEach(f => { try { f(); } catch(e){} })); Object.assign(Owner, {trainers: [], clients: {}, chals: {}, att: {}, calls: {}, cls: {}, moves: [], unsub: [], tUnsub: {}, sel: null}); }
 function attachOwner(){
+  Owner.unsub.push(Cloud.db.collection("transfers").where("gymId", "==", Cloud.user.uid).onSnapshot(q => { Owner.moves = q.docs.map(d => ({id: d.id, ...cleanTransfer(d.data()), clientName: str(d.data().clientName, 120) || ""})); render(); }, () => {}));
   Owner.unsub.push(Cloud.db.collection("users").where("gymId", "==", Cloud.user.uid).onSnapshot(q => {
     Owner.trainers = q.docs.map(d => ({id: d.id, ...d.data()})).filter(t => t.role === "trainer").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    syncGymTrainers();
+    syncGymTrainers(); syncGymPub();
     const ids = new Set(Owner.trainers.map(t => t.id));
     Object.keys(Owner.tUnsub).forEach(id => { if (!ids.has(id)){ Owner.tUnsub[id].forEach(f => f()); delete Owner.tUnsub[id]; delete Owner.clients[id]; delete Owner.chals[id]; delete Owner.calls[id]; delete Owner.cls[id]; } });
     Owner.trainers.forEach(t => {
       if (Owner.tUnsub[t.id]) return;
       Owner.tUnsub[t.id] = [
-        Cloud.db.collection("public").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.clients[t.id] = q2.docs.map(d => cleanPub({id: d.id, ...d.data()})); render(); }, () => {}),
+        Cloud.db.collection("public").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.clients[t.id] = q2.docs.map(d => cleanPub({id: d.id, ...d.data()})); syncMemberTrainers(); render(); }, () => {}),
         Cloud.db.collection("challenges").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.chals[t.id] = q2.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
         attRef(t.id).where("date", ">=", addDays(today(), -100)).onSnapshot(q2 => { Owner.att[t.id] = q2.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
         callsRef(t.id).where("week", ">=", addDays(weekKey(), -49)).onSnapshot(q2 => { Owner.calls[t.id] = q2.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
@@ -5652,6 +5764,10 @@ function viewOwnerTrainer(){
   <section class="grid3"><div class="stat"><b class="num">${s.n}</b><span>Clients</span></div><div class="stat"><b class="num">${pct(s.retention)}</b><span>Active</span></div><div class="stat"><b class="num">${pct(s.adherence)}</b><span>Adherence, 4 weeks</span></div>
   <div class="stat"><b class="num">${s.n ? fmt(s.perWeek, 1) : "–"}</b><span>Workouts / client / week</span></div><div class="stat"><b class="num">${s.pbs30}</b><span>PBs, 30 days</span></div><div class="stat"><b class="num">${s.risk + s.inactive + s.never}</b><span>At risk or inactive</span></div></section>`;
   const calls = Owner.calls[t.id] || [];
+  const moves = (Owner.moves || []).filter(m => m.from === t.id);
+  out += `<section class="card"><div class="row between"><h3>Move clients</h3>${cl.length && Owner.trainers.length > 1 ? `<button class="btn" data-act="omove-open" data-id="${t.id}">Move to another trainer</button>` : ""}</div>
+  <span class="small muted">${Owner.trainers.length > 1 ? "For when a trainer leaves, or a client would do better with a specialist. Each client gets a request in their app and taps Accept; until then they stay with this trainer." : "Add another trainer to your gym to move clients between trainers."}</span>
+  ${moves.length ? `<div class="tbl"><table><tr><th>Client</th><th>Moving to</th><th>History</th><th>Status</th><th></th></tr>${moves.map(m => `<tr><td>${esc(m.clientName)}</td><td>${esc(m.toName)}</td><td>${m.keep ? "Kept" : "Fresh start"}</td><td>${m.status === "declined" ? `<span class="pill bad">Said no</span>` : `<span class="pill warn">Waiting</span>`}</td><td><button class="btn ghost" data-act="omove-cancel" data-id="${esc(m.id)}">${m.status === "declined" ? "Clear" : "Cancel"}</button></td></tr>`).join("")}</table></div>` : ""}</section>`;
   out += `<section class="card"><h3>Clients</h3>${cl.length ? `<div class="tbl"><table><tr><th>Client</th><th>Status</th><th>Follow-up</th><th>Membership</th><th>Program</th><th>Last workout</th><th>This week</th><th>4 weeks</th><th>Streak</th><th>PBs 30d</th></tr>
   ${cl.map(c => { const pr = c.program, r = riskOf(c), k = lastCall(calls, c.id); return `<tr><td>${esc(c.name)}</td><td style="white-space:normal;min-width:150px">${riskPill(r)}${r.st !== "active" && r.why ? `<div class="small muted">${esc(r.why)}</div>` : ""}</td><td>${k ? `${esc(callLabel(k.outcome))}, ${shortDate(k.date)}` : "–"}</td><td>${c.memberEnd ? (memberEndPill(c.memberEnd) || `ends ${shortDate(c.memberEnd)}`) : "–"}</td><td style="white-space:normal;min-width:140px">${pr ? `${esc(pr.name)} · ${pr.days} d/wk${pr.weeks ? ` · wk ${Math.max(0, Math.min(pr.week, pr.weeks))} of ${pr.weeks}` : ""}${pr.event ? ` · ${esc(pr.event.name || "event")} ${shortDate(pr.event.date)}` : ""}` : "None"}</td><td>${c.lastWorkout ? shortDate(c.lastWorkout.date) : "–"}</td><td>${fresh(c, "weekSessions")}${c.planned ? ` / ${c.planned}` : ""}</td><td>${last4(c)}</td><td>${c.streak ? "🔥" + c.streak : "–"}</td><td>${c.pbs30 || 0}</td></tr>`; }).join("")}</table></div>` : `<div class="empty">No clients yet, or clients haven't opened the latest app.</div>`}</section>`;
   { const att = Owner.att[t.id] || [], months = [...new Set([monthKey(today()), monthKey(addDays(today().slice(0, 8) + "01", -1))])], m = S.ui.oattMonth && months.includes(S.ui.oattMonth) ? S.ui.oattMonth : months[0];
@@ -5666,6 +5782,34 @@ function viewOwnerAccount(){
   <section class="card"><span class="muted small">Signed in as ${esc(Cloud.user.email)} · Gym owner of ${esc(Cloud.me.gymName || "your gym")}</span>
   <label class="f">Gym name<input id="o-gname" value="${esc(Cloud.me.gymName || "")}"></label><button class="btn" data-act="o-rename">Save name</button>
   <button class="btn block" data-act="signout">Sign out</button></section>`;
+}
+
+function omoveSheet(){
+  const sh = S.sheet, from = Owner.trainers.find(x => x.id === sh.tid) || {}, cl = Owner.clients[sh.tid] || [], others = Owner.trainers.filter(x => x.id !== sh.tid);
+  const on = b => b ? "border-color:var(--accent);background:var(--accent-soft)" : "";
+  return `<h2>Move ${esc(from.name || "this trainer")}'s clients</h2>
+  <div class="row between"><h3>Clients</h3><button class="btn ghost" data-act="omove-all">${sh.sel.length === cl.length ? "Clear" : "Select all"}</button></div>
+  ${cl.map(c => `<button class="wcard" data-act="omove-pick" data-id="${esc(c.id)}" style="${on(sh.sel.includes(c.id))}"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b></div>${sh.sel.includes(c.id) ? `<span class="pill blue">Selected</span>` : ""}</button>`).join("")}
+  <h3>New trainer</h3>${others.map(x => `<button class="wcard" data-act="omove-to" data-id="${esc(x.id)}" style="${on(sh.to === x.id)}"><div class="dayblock sm">${esc(initials(x.name))}</div><div style="flex:1"><b>${esc(x.name || x.email)}</b></div></button>`).join("")}
+  <h3>History</h3>
+  <button class="wcard" data-act="omove-keep" data-v="1" style="${on(sh.keep)}"><div style="flex:1"><b>Keep history</b><div class="small muted">The new trainer sees past workouts, check-ins and progress.</div></div></button>
+  <button class="wcard" data-act="omove-keep" data-v="0" style="${on(!sh.keep)}"><div style="flex:1"><b>Start fresh</b><div class="small muted">The new trainer sees only what's logged from the day the client accepts. Nothing is deleted.</div></div></button>
+  <span class="small muted">The old trainer's private notes stay with them. The program carries over until the new trainer changes it.</span>
+  <button class="btn primary block" data-act="omove-send" ${sh.sel.length && sh.to ? "" : "disabled"}>Send ${sh.sel.length || ""} move request${sh.sel.length === 1 ? "" : "s"}</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+async function omoveSend(){
+  const sh = S.sheet, to = Owner.trainers.find(x => x.id === sh.to), cl = Owner.clients[sh.tid] || [];
+  if (!to || !sh.sel.length) return toast("Pick the clients and the new trainer.");
+  if (!to.inviteCode) return toast(`${to.name || "That trainer"} has no invite code yet. Ask them to open the app once.`);
+  let ok = 0;
+  for (const cid of sh.sel){
+    const c = cl.find(x => x.id === cid) || {};
+    try { await Cloud.db.collection("transfers").doc(cid).set({clientId: cid, clientName: String(c.name || "").slice(0, 120), from: sh.tid, to: to.id, toName: String(to.name || "Trainer").slice(0, 120), toCode: to.inviteCode,
+      gymId: Cloud.user.uid, gymName: String(Cloud.me.gymName || "").slice(0, 120), keep: !!sh.keep, status: "pending", created: today()}); ok++; }
+    catch(e){ toast(`Couldn't send for ${c.name || "a client"}: ${e.code || "error"}`); }
+  }
+  S.sheet = null; S.forceRender = true; render();
+  if (ok) toast(`Sent ${ok} move request${ok === 1 ? "" : "s"}. Clients accept in their app.`);
 }
 
 /* ============ Gym web app: members, plans, payments, check-in, front desk ============
@@ -5699,7 +5843,7 @@ function attachHub(){
   const on = () => {
     Hub.unsub.push(gref().onSnapshot(sn => { Hub.gym = sn.exists ? sn.data() : {}; syncGymTrainers(); render(); }, () => {}));
     Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, () => {}));
-    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); }, () => {}));
+    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); render(); }, () => {}));
     Hub.unsub.push(gref("payments").where("date", ">=", monthStart(prevMonth())).onSnapshot(q => { Hub.pays = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))); render(); }, () => {}));
     Hub.unsub.push(gref("checkins").where("date", ">=", addDays(today(), -30)).onSnapshot(q => { Hub.checks = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
     if (isOwner()) Hub.unsub.push(gref("staff").onSnapshot(q => { Hub.staff = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
@@ -5720,6 +5864,21 @@ function syncGymTrainers(){
   const tl = Owner.trainers.map(t => ({id: t.id, name: t.name || t.email || "Trainer"})), k = JSON.stringify(tl);
   if (k === JSON.stringify(Hub.gym.trainers || []) || k === Hub.tSync) return;
   Hub.tSync = k; gref().update({trainers: tl}).catch(() => {});
+}
+// What a gym's clients may see: the gym's name and its trainers (name and invite code), for switching trainer
+function syncGymPub(){
+  if (!isOwner()) return;
+  const coaches = Owner.trainers.filter(t => t.inviteCode).map(t => ({id: t.id, name: t.name || "Trainer", code: t.inviteCode}));
+  const doc = {name: Cloud.me.gymName || "", coaches, coachIds: coaches.map(c => c.id)}, k = JSON.stringify(doc);
+  if (Owner.pubSync === k) return; Owner.pubSync = k;
+  Cloud.db.collection("gympub").doc(Cloud.user.uid).set(doc).catch(() => { Owner.pubSync = ""; });
+}
+// A member record linked to an app account follows that person's trainer
+function syncMemberTrainers(){
+  if (!isOwner() || !Hub.members.length) return;
+  const tOf = {}; Object.entries(Owner.clients).forEach(([tid, cl]) => cl.forEach(c => { tOf[c.id] = tid; }));
+  Hub.mtSync = Hub.mtSync || {};
+  Hub.members.forEach(m => { const tid = m.uid && tOf[m.uid]; if (tid && m.trainerId !== tid && Hub.mtSync[m.id] !== tid){ Hub.mtSync[m.id] = tid; gref("members").doc(m.id).update({trainerId: tid}).catch(() => {}); } });
 }
 
 /* ---- membership state ---- */

@@ -66,6 +66,14 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
     await setDoc(doc(db, "users/asha/live/now"), {sid: "s50", title: "Day A", active: true, ex: [], cmds: []});
     await setDoc(doc(db, "users/asha/sessions/gym1"), {date: "2026-11-20", title: "Day A", loggedOn: "gym screen", loggedBy: "coach", approved: {by: "coach", at: "2026-11-20"}});
     await setDoc(doc(db, "trainers/coach/videos/goblet-squat"), {n: "Goblet squat", url: "https://youtu.be/abcdefghijk", at: "2026-11-29"});
+    // build 5: a second trainer at the gym (coach3) and a client (kiran) who moves from coach to coach3
+    await setDoc(doc(db, "users/coach3"), {role: "trainer", name: "Meera", trainerId: null, gymId: "gita", inviteCode: "MEERA333"});
+    await setDoc(doc(db, "codes/MEERA333"), {trainerId: "coach3", name: "Meera", gymId: "gita"});
+    await setDoc(doc(db, "codes/OTHER999"), {trainerId: "coach2", name: "Other coach"});
+    await setDoc(doc(db, "users/kiran"), {role: "client", name: "Kiran", trainerId: "coach", trainerCode: "ABC123", gymId: null, settings: {}, program: {days: []}});
+    await setDoc(doc(db, "users/kiran/sessions/old"), {date: "2026-11-01", title: "Before the move"});
+    await setDoc(doc(db, "users/kiran/sessions/new"), {date: "2026-11-12", title: "After the move"});
+    await setDoc(doc(db, "users/kiran/dexa/d1"), {date: "2026-10-01"});
   });
   const as = uid => env.authenticatedContext(uid).firestore();
   const anon = env.unauthenticatedContext().firestore();
@@ -296,6 +304,43 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await allow("trainer saves a YouTube form video", () => setDoc(doc(coach, "trainers/coach/videos/back-squat"), {n: "Back squat", url: "https://www.youtube.com/watch?v=abcdefghijk", at: "2026-11-29"}));
   await deny("trainer saves a link to some other website", () => setDoc(doc(coach, "trainers/coach/videos/deadlift"), {n: "Deadlift", url: "https://evil.example.com/x", at: "2026-11-29"}));
   await deny("a client adds a video to their coach's list", () => setDoc(doc(asha, "trainers/coach/videos/x"), {n: "X", url: "https://youtu.be/abcdefghijk", at: "2026-11-29"}));
+
+  console.log("Switching trainer (build 5)");
+  const kiran = as("kiran"), coach3 = as("coach3");
+  const mv = (over = {}) => ({clientId: "kiran", clientName: "Kiran", from: "coach", to: "coach3", toName: "Meera", toCode: "MEERA333", gymId: "gita", gymName: "Primal Gym", keep: false, status: "pending", created: "2026-11-10", ...over});
+  await deny("another gym's owner asks to move the client", () => setDoc(doc(olga, "transfers/kiran"), mv({gymId: "olga"})));
+  await deny("gym owner moves a client to a trainer outside the gym", () => setDoc(doc(gita, "transfers/kiran"), mv({to: "coach2"})));
+  await deny("gym owner moves a client from a trainer they aren't with", () => setDoc(doc(gita, "transfers/kiran"), mv({from: "coach3", to: "coach"})));
+  await deny("a trainer sends a move request", () => setDoc(doc(coach, "transfers/kiran"), mv()));
+  await deny("move request with extra fields", () => setDoc(doc(gita, "transfers/kiran"), mv({note: "x"})));
+  await allow("gym owner asks to move a client to another trainer at the gym", () => setDoc(doc(gita, "transfers/kiran"), mv()));
+  await allow("client reads the move request", () => getDoc(doc(kiran, "transfers/kiran")));
+  await deny("a stranger reads the move request", () => getDoc(doc(bob, "transfers/kiran")));
+  await allow("gym owner lists their gym's move requests", () => getDocs(query(collection(gita, "transfers"), where("gymId", "==", "gita"))));
+  await deny("another owner lists the gym's move requests", () => getDocs(query(collection(olga, "transfers"), where("gymId", "==", "gita"))));
+  await deny("client changes where the request moves them", () => updateDoc(doc(kiran, "transfers/kiran"), {to: "coach2"}));
+  await allow("client says no to the move", () => updateDoc(doc(kiran, "transfers/kiran"), {status: "declined"}));
+  await allow("gym owner sends the request again", () => setDoc(doc(gita, "transfers/kiran"), mv()));
+  await allow("gym owner publishes the gym's trainer list", () => setDoc(doc(gita, "gympub/gita"), {name: "Primal Gym", coaches: [{id: "coach", name: "Ravi", code: "ABC123"}, {id: "coach3", name: "Meera", code: "MEERA333"}], coachIds: ["coach", "coach3"]}));
+  await deny("a trainer edits the gym's trainer list", () => setDoc(doc(coach, "gympub/gita"), {name: "x", coaches: [], coachIds: []}));
+  await allow("a client looks up their gym's trainer list", () => getDoc(doc(kiran, "gympub/gita")));
+  await deny("anyone lists every gym", () => getDocs(collection(bob, "gympub")));
+  await deny("client switches with a code that belongs to someone else", () => updateDoc(doc(kiran, "users/kiran"), {trainerId: "coach2", trainerCode: "MEERA333"}));
+  await allow("client accepts: switches to the new trainer, fresh start", () => updateDoc(doc(kiran, "users/kiran"), {trainerId: "coach3", trainerCode: "MEERA333", trainerName: "Meera", trainerFrom: "2026-11-10"}));
+  await allow("client removes the request once done", () => deleteDoc(doc(kiran, "transfers/kiran")));
+  await deny("the old trainer reads the client's profile", () => getDoc(doc(coach, "users/kiran")));
+  await deny("the old trainer reads the client's workouts", () => getDoc(doc(coach, "users/kiran/sessions/new")));
+  await allow("the new trainer reads the client's profile", () => getDoc(doc(coach3, "users/kiran")));
+  await allow("the new trainer reads a workout from after the switch", () => getDoc(doc(coach3, "users/kiran/sessions/new")));
+  await deny("fresh start: the new trainer reads a workout from before the switch", () => getDoc(doc(coach3, "users/kiran/sessions/old")));
+  await allow("fresh start: the new trainer lists workouts from the switch date", () => getDocs(query(collection(coach3, "users/kiran/sessions"), where("date", ">=", "2026-11-10"))));
+  await deny("fresh start: the new trainer lists all workouts", () => getDocs(collection(coach3, "users/kiran/sessions")));
+  await deny("fresh start: the new trainer lists scans from before the switch", () => getDocs(collection(coach3, "users/kiran/dexa")));
+  await allow("fresh start: the new trainer lists scans from the switch date", () => getDocs(query(collection(coach3, "users/kiran/dexa"), where("date", ">=", "2026-11-10"))));
+  await allow("client shares their full history later", () => updateDoc(doc(kiran, "users/kiran"), {trainerFrom: null}));
+  await allow("after sharing, the new trainer reads older workouts", () => getDoc(doc(coach3, "users/kiran/sessions/old")));
+  await allow("client switches themselves to a trainer at their gym, keeping history", () => updateDoc(doc(kiran, "users/kiran"), {trainerId: "coach", trainerCode: "ABC123", trainerName: "Ravi", trainerFrom: null}));
+  await deny("gym owner reads a client's profile after a move", () => getDoc(doc(gita, "users/kiran")));
 
   console.log("Deleting an account");
   await deny("stranger deletes a client's account", () => deleteDoc(doc(bob, "users/asha")));

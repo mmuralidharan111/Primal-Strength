@@ -46,8 +46,13 @@ service cloud.firestore {
 
       // Workouts, cardio, check-ins, DEXA scans, health reports, and the workout open right now (live/now)
       match /{col}/{doc} {
+        // Their trainer: shared health reports, the open workout, and the rest. After a "fresh start" switch
+        // (trainerFrom on the user doc) only records dated from that day.
         allow read: if isMe(uid)
-          || (isTrainerOf(uid) && (col != 'reports' || resource.data.get('shared', false) == true));
+          || (isTrainerOf(uid) && col == 'reports' && resource.data.get('shared', false) == true)
+          || (isTrainerOf(uid) && col == 'live')
+          || (isTrainerOf(uid) && col != 'reports' && col != 'live'
+              && (userData(uid).get('trainerFrom', null) == null || resource.data.date >= userData(uid).trainerFrom));
         // The person themselves. Only their trainer can approve a workout (approval counts as attendance),
         // so a client can't add, change or remove the approval on their own workouts.
         allow create: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports', 'live']
@@ -77,6 +82,38 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.trainerId == request.auth.uid
         && userData(request.auth.uid).role == 'trainer';
       allow update, delete: if signedIn() && resource.data.trainerId == request.auth.uid;
+    }
+
+    // A gym owner's request to move a client to another trainer at the gym. The client's own app makes the
+    // switch (with the new trainer's invite code) once they accept; they can also say no.
+    match /transfers/{cid} {
+      allow read: if isMe(cid) || (signedIn() && resource.data.gymId == request.auth.uid);
+      allow create, update: if signedIn() && request.resource.data.gymId == request.auth.uid
+        && userData(request.auth.uid).role == 'owner'
+        && request.resource.data.keys().hasOnly(['clientId', 'clientName', 'from', 'to', 'toName', 'toCode', 'gymId', 'gymName', 'keep', 'status', 'created'])
+        && request.resource.data.clientId == cid
+        && request.resource.data.from != request.resource.data.to
+        && userData(cid).get('trainerId', null) == request.resource.data.from
+        && userData(request.resource.data.from).get('gymId', null) == request.auth.uid
+        && userData(request.resource.data.to).get('gymId', null) == request.auth.uid
+        && userData(request.resource.data.to).role == 'trainer'
+        && request.resource.data.keep is bool && request.resource.data.status == 'pending'
+        && textUpTo(request.resource.data, 'clientName', 120) && textUpTo(request.resource.data, 'toName', 120)
+        && textUpTo(request.resource.data, 'gymName', 120) && textUpTo(request.resource.data, 'toCode', 12);
+      allow update: if isMe(cid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'declined';
+      allow delete: if isMe(cid) || (signedIn() && resource.data.gymId == request.auth.uid);
+    }
+
+    // What a gym's clients may see, to switch trainer within the gym: the gym's name and its trainers' names and invite codes
+    match /gympub/{gid} {
+      allow get: if signedIn();   // one gym by id; listing gyms is not allowed
+      allow create, update: if isMe(gid) && userData(gid).role == 'owner'
+        && request.resource.data.keys().hasOnly(['name', 'coaches', 'coachIds'])
+        && request.resource.data.coaches is list && request.resource.data.coaches.size() <= 60
+        && request.resource.data.coachIds is list && request.resource.data.coachIds.size() <= 60
+        && textUpTo(request.resource.data, 'name', 120);
+      allow delete: if isMe(gid);
     }
 
     // Gyms (id = owner's user id) and gym codes

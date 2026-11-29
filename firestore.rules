@@ -217,6 +217,65 @@ service cloud.firestore {
              && request.resource.data.buddies.size() == resource.data.buddies.size() - 1));
     }
 
+    // Race calendar: listings added by members and trainers (the weekly online look writes with a service account,
+    // which these rules don't apply to). Anyone signed in reads them; only the person who added one can delete it;
+    // anyone else may only report it (add themselves to reports).
+    match /races/{rid} {
+      function raceOK(d) {
+        return d.keys().hasOnly(['name', 'kind', 'date', 'ym', 'gm', 'city', 'ck', 'state', 'region', 'country', 'sub', 'cont', 'venue', 'url', 'by', 'byName', 'src', 'created', 'reports'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+          && d.kind is string && d.kind.size() <= 20
+          && d.date is string && d.date.size() == 10 && d.ym is string && d.ym.size() == 7
+          && d.gm is list && d.gm.size() <= 6
+          && textUpTo(d, 'city', 60) && textUpTo(d, 'ck', 60) && textUpTo(d, 'state', 60) && textUpTo(d, 'region', 30)
+          && textUpTo(d, 'country', 4) && textUpTo(d, 'sub', 40) && textUpTo(d, 'cont', 30) && textUpTo(d, 'venue', 120)
+          && textUpTo(d, 'byName', 60) && textUpTo(d, 'created', 10)
+          && (d.get('url', null) == null || (d.url is string && d.url.size() <= 300 && d.url.matches('https://[^ "<>]+')));
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.by == request.auth.uid && request.resource.data.src == 'user'
+        && raceOK(request.resource.data) && request.resource.data.reports.size() == 0;
+      allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reports'])
+        && request.resource.data.reports.size() <= 50
+        && request.resource.data.reports.removeAll(resource.data.get('reports', [])).hasOnly([request.auth.uid])
+        && request.resource.data.reports.size() == resource.data.get('reports', []).size() + 1;
+      allow delete: if signedIn() && resource.data.get('by', null) == request.auth.uid;
+
+      // Who is doing this race (opt in): name, city, goal, result, and training numbers if they share them
+      match /people/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isMe(uid)
+          && request.resource.data.keys().hasOnly(['name', 'city', 'country', 'goal', 'share', 'prep', 'result', 'updated'])
+          && textUpTo(request.resource.data, 'name', 60) && textUpTo(request.resource.data, 'city', 60) && textUpTo(request.resource.data, 'country', 4)
+          && textUpTo(request.resource.data, 'updated', 10) && isNum(request.resource.data, 'goal')
+          && (request.resource.data.get('prep', null) == null || (request.resource.data.prep is map && request.resource.data.prep.keys().hasOnly(['s4', 'km4', 'min4', 'long8'])))
+          && (request.resource.data.get('result', null) == null || (request.resource.data.result is map && request.resource.data.result.keys().hasOnly(['secs', 'place'])));
+        allow delete: if isMe(uid);
+      }
+    }
+
+    // City board (opt in): first name and initial, points, workouts this week and streak
+    match /cityboard/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['name', 'ck', 'city', 'country', 'week', 'cw', 'weekPoints', 'weekSessions', 'streak'])
+        && textUpTo(request.resource.data, 'name', 60) && textUpTo(request.resource.data, 'ck', 60) && textUpTo(request.resource.data, 'city', 60)
+        && textUpTo(request.resource.data, 'country', 4) && textUpTo(request.resource.data, 'week', 10) && textUpTo(request.resource.data, 'cw', 80)
+        && isNum(request.resource.data, 'weekPoints') && isNum(request.resource.data, 'weekSessions') && isNum(request.resource.data, 'streak');
+      allow delete: if isMe(uid);
+    }
+
+    // Found by email (opt in): the id is the SHA-256 of the person's own sign-in email, so no one can claim someone else's
+    match /emaillookup/{hid} {
+      allow get: if signedIn();   // one email at a time; listing is not allowed
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.auth.token.email != null
+        && hid == hashing.sha256(request.auth.token.email.lower()).toHexString().lower()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'code'])
+        && textUpTo(request.resource.data, 'name', 60) && textUpTo(request.resource.data, 'code', 12);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // High-fives from buddies
     match /public/{uid}/fives/{fid} {
       allow read, delete: if isMe(uid);

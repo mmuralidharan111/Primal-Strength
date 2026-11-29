@@ -78,7 +78,7 @@ flowchart LR
 | `firebase.json` | Emulator configuration for the rules tests. |
 | `capacitor.config.json` | Android shell settings: WebView debugging off, mixed content off. |
 | `test/smoke.js` | End-to-end test: loads the app in jsdom with an in-memory Firebase stand-in and clicks through every role's flows. |
-| `test/rules.test.js` | 205 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
+| `test/rules.test.js` | 268 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
 | `.github/workflows/build-apk.yml` | CI: tests, Android build, signing, release, Pages deploy. |
 | `.github/workflows/rules-check.yml` | The same tests on `test/**` branches, with no release. |
 | `docs/play-data-safety.md` | Play Store Data safety answers, kept in step with the privacy policy. |
@@ -186,7 +186,13 @@ erDiagram
 | `gyms/{gid}/checkins` | owner, front desk | one per member per day: `<memberId>_<date>` |
 | `gyms/{gid}/plans` | the owner | membership plans: name, months, price before GST |
 | `gyms/{gid}/staff/{uid}` | the desk user creates it with a `gymcodes` doc of `kind: "desk"`; the owner (or the user) deletes it | front-desk access; deleting it revokes access at once |
-| `codes`, `gymcodes`, `buddycodes` | their owner | 8-character join codes (6-character codes from before still work); readable one at a time with `get`, never listable |
+| `codes`, `gymcodes`, `buddycodes` | their owner | 8-character join codes (6-character codes from before still work); readable one at a time with `get`, never listable. A trainer's `codes` doc also carries their `gymId`, so clients can find their gym |
+| `transfers/{clientId}` | the gym owner creates it (client must be with a trainer of that gym, new trainer must be at the gym); the client reads it, declines (`status`) or deletes it | a request to move the client to another trainer; the client's app makes the switch |
+| `gympub/{gid}` | the owner | gym name and its trainers' names and invite codes, for switching trainer within the gym; `get` only |
+| `races/{id}` | anyone signed in adds (`src: "user"`); the weekly job adds `src: "auto"` with a service account; only the adder deletes; others may only add themselves to `reports` | race listing: name, type, date, place from city to continent, organiser link; `gm` array of `place|month` keys for one-field queries |
+| `races/{id}/people/{uid}` | the person | race group entry (opt in): first name and initial, city, goal, result, 4-week training totals if shared |
+| `cityboard/{uid}` | the person (opt in) | weekly points board per city (`cw` = city|week) |
+| `emaillookup/{sha256}` | the person (opt in); the rule checks the id is the hash of their own sign-in email | uid, name, buddy code, to be found by email; `get` only |
 
 **Units:** everything is stored metric (kg, km, cm). Display conversion is per user.
 
@@ -217,7 +223,9 @@ Security model, in short:
 - **Gym owners** read `public/{uid}` summaries, attendance, call outcomes, challenges and classes for trainers whose `gymId` is theirs (`ownsGymOfTrainer`). They can't read client user documents, logs, notes or alerts.
 - **Alerts** a client writes to their trainer are limited to known fields and lengths.
 - **Gym records** (`gyms/{gid}/…`) are readable and writable only by the gym's team: the owner (`isMe(gid)`) or a front desk with a staff record (`isDeskOf(gid)`, an `exists()` check). Trainers and members can't read them. Payment records are append-only for the front desk.
-- **Tests:** `test/rules.test.js` has 205 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
+- **Switching trainer:** the client's app changes `trainerId`, using the new trainer's invite code, so the same code rule applies. A gym owner can only create a move request (`transfers`). "Start fresh" sets `trainerFrom` on the client: the trainer may then read only log records with `date >= trainerFrom`, so trainer-side queries carry that bound (`attachData(..., from)`, `sinceFor()`).
+- **Community data** (`races`, race groups, `cityboard`, `emaillookup`) is readable by any signed-in user, so everything in it is opt in and limited to first name and initial, city and training totals; the app reads it with one-off `get()`s, never live listeners.
+- **Tests:** `test/rules.test.js` has 268 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
 
 ## 7. Main data flows
 
@@ -281,6 +289,7 @@ The risk score is calculated **in the viewer's app** from the member's public su
 - **Firestore offline persistence** is on (`enablePersistence`), so a signed-in member can log in a gym with no signal.
 - **No account:** the log lives in IndexedDB (`Store`), with backup and restore as a JSON file.
 - **Bounded reads (Spark plan: 50,000 reads a day):** `attachData()` listens live only to the last 42 days of sessions, cardio and body records (`LIVE_DAYS`). Older history comes from the phone's cache and is fetched from the server once per phone, 6 months back by default (`HISTORY_DAYS`); "Load older history" fetches the rest. Challenge leaderboards are listened to only for challenges that ended in the last 30 days. Owner and trainer listeners are scoped by `trainerId` and date (attendance 100 days, calls 8 or 26 weeks).
+- **Races** are read on demand: the calendar is one query per filter change (12 months, at most 300 listings); "Races near you" on Today is one query per phone per day (cached in localStorage); race groups and the city board load when opened.
 - **Known cost hotspot:** the rules call `get()` on user documents (`isTrainerOf`, `ownsGymOfTrainer`, `userData`). Each call is a billed read during rule evaluation, so a large gym's owner dashboard costs more reads than the number of documents it shows.
 
 ## 9. Build, test and release

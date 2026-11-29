@@ -1,0 +1,27 @@
+# Weekly online look for races: adds new races from the approved sources in tools/race-sources.json
+# to the app's race calendar. Needs the repo secret FIREBASE_SERVICE_ACCOUNT; without it, it does nothing.
+name: Weekly race look
+on:
+  schedule:
+    - cron: "17 21 * * 0"   # Sundays 21:17 UTC (Monday 02:47 in India)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fetch-races
+  cancel-in-progress: false
+jobs:
+  races:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: Look for new races
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node tools/fetch-races.js

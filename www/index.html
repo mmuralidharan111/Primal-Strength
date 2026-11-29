@@ -1715,7 +1715,7 @@ function render(){
     else if (S.view === "builder" && S.builder) html = viewBuilder();
     else {
       if (S.view === "client" && !S.cctx) S.view = "clients";
-      html = trainerHeader() + `<main><div class="wrap">${S.view === "alerts" ? viewAlerts() : S.view === "gympick" ? viewGymPick() : S.view === "tsquad" ? viewTrainerSquad() : S.view === "tclasses" ? viewTrainerClasses() : S.view === "tretention" ? viewTrainerRetention() : S.view === "tvideos" ? viewTrainerVideos() : S.view === "account" ? viewTrainerAccount() : S.view === "client" ? viewClient() : viewClients()}</div></main>` + trainerNav();
+      html = trainerHeader() + `<main><div class="wrap">${S.view === "alerts" ? viewAlerts() : S.view === "gympick" ? viewGymPick() : S.view === "tsquad" ? viewTrainerSquad() : S.view === "races" ? viewRaces() : S.view === "race" ? viewRace() : S.view === "tclasses" ? viewTrainerClasses() : S.view === "tretention" ? viewTrainerRetention() : S.view === "tvideos" ? viewTrainerVideos() : S.view === "account" ? viewTrainerAccount() : S.view === "client" ? viewClient() : viewClients()}</div></main>` + trainerNav();
     }
   }
   else if (S.view === "builder" && S.builder && S.builder.self) html = viewBuilder();
@@ -1723,7 +1723,7 @@ function render(){
   else {
     html = header() + `<main><div class="wrap">${
       S.view === "today" ? viewToday() : S.view === "workouts" ? (S.sub ? viewOverview(S.sub) : viewWorkouts()) :
-      S.view === "cardio" ? viewCardio() : S.view === "body" ? viewBody() : S.view === "squad" ? viewSquad() : viewProgress()
+      S.view === "cardio" ? viewCardio() : S.view === "body" ? viewBody() : S.view === "squad" ? viewSquad() : S.view === "races" ? viewRaces() : S.view === "race" ? viewRace() : viewProgress()
     }</div></main>` + nav();
   }
   html += timerHTML() + wtHTML() + sheetHTML();
@@ -1738,7 +1738,8 @@ function header(){
 }
 function nav(){
   const t = [["today","Today",I.today],["workouts","Workouts",I.lift],["cardio","Cardio",I.walk],["body","Body",I.body],["progress","Progress",I.chart],["squad","Troop",I.squad]];
-  return `<nav class="tabs" aria-label="Sections"><div class="wrap">${t.map(([k,l,ic]) => `<button data-act="tab" data-v="${k}" class="${S.view===k?"on":""}" aria-current="${S.view===k?"page":"false"}">${ic}${l}</button>`).join("")}</div></nav>`;
+  const cur = S.view === "races" || S.view === "race" ? "squad" : S.view;
+  return `<nav class="tabs" aria-label="Sections"><div class="wrap">${t.map(([k,l,ic]) => `<button data-act="tab" data-v="${k}" class="${cur===k?"on":""}" aria-current="${cur===k?"page":"false"}">${ic}${l}</button>`).join("")}</div></nav>`;
 }
 
 /* ---- Today ---- */
@@ -1766,7 +1767,7 @@ function viewToday(){
 
   if (!hasProgram()){
     out += `<div class="row" style="gap:8px">${streakChip(G)}${rankBadge(G)}</div>` + countdownCard() + fives + banners.join("");
-    out += trainerWorkoutsCard() + clientClassesCard() + sportWeekCard() + getStartedCard(); return out + todayStatsBlock();
+    out += trainerWorkoutsCard() + clientClassesCard() + sportWeekCard() + racesNearCard() + getStartedCard(); return out + todayStatsBlock();
   }
   out += trainerWorkoutsCard();
   // 1. Your program: today's / next workout
@@ -1793,7 +1794,7 @@ function viewToday(){
   const cardioLine = cp[0] ? `<b>Cardio today:</b> ${esc(cp[0])}${cp[1] ? ` · ${cp[1]} min` : ""}` : st.plan ? `<b>Cardio this week:</b> ${st.cardio} of ${st.plan} min` : `<b>Cardio:</b> ${st.cardio} min this week`;
   out += `<div class="row between small"><span>${I.walk.replace("<svg", '<svg width="18" height="18" style="vertical-align:-4px"')} ${cardioLine}</span><button class="btn ghost" data-act="tab" data-v="cardio">Log</button></div></section>`;
 
-  out += clientClassesCard() + sportWeekCard();
+  out += clientClassesCard() + sportWeekCard() + racesNearCard();
   // 2. Rings and rewards
   const mon = mondayOf(t);
   out += `<section class="card"><div class="row between"><h3>This week</h3><span class="muted small">${G.weekPts} points</span></div>${ringsCard(G)}<div class="strip">`;
@@ -2095,7 +2096,7 @@ function runPlaces(){
 }
 
 /* ============ Privacy: consent, age check, email verification, account deletion ============ */
-const CONSENT_V = 1, POLICY_V = "1.4";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
+const CONSENT_V = 1, POLICY_V = "1.5";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
 const SITE = "https://mmuralidharan111.github.io/Primal-Strength/";
 const PRIVACY_URL = SITE + "privacy.html", DELETE_URL = SITE + "delete-account.html";
 const VERIFY_FROM = "2026-11-07";      // accounts created from this date must confirm their email first
@@ -2215,7 +2216,12 @@ async function deleteAccount(pass){
       for (const c of COLS) await delAll(uref(uid).collection(c));
       await del(uref(uid).collection("live").doc("now"));
       await del(db.collection("transfers").doc(uid));
+      await del(db.collection("cityboard").doc(uid));
+      if (u.email) await emailHash(u.email).then(h => del(db.collection("emaillookup").doc(h))).catch(() => {});
+      for (const r of ((me.settings || {}).races || [])) if (r && r.id) await del(db.collection("races").doc(String(r.id)).collection("people").doc(uid));
     }
+    { const rq = await db.collection("races").where("by", "==", uid).get().catch(() => null);
+      if (rq) for (const d of rq.docs) await del(db.collection("races").doc(d.id)); }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
       for (const c of ["squads","notes","alerts","calls","videos"]) await delAll(db.collection("trainers").doc(uid).collection(c));
@@ -2542,6 +2548,7 @@ function sheetHTML(){
   else if (k === "wt"){ body = wtSetupSheet(); }
   else if (k === "pause"){ body = pauseSheet(); }
   else if (k === "tswitch"){ body = tswitchSheet(); }
+  else if (k === "raceadd"){ body = raceAddSheet(); }
   else if (k === "omove"){ body = omoveSheet(); }
   else if (k === "expick"){ body = pickSheet(); }
   else if (k === "tscope"){ body = scopeSheet(); }
@@ -3048,6 +3055,23 @@ app.addEventListener("click", async ev => {
   if (a === "signout"){ S.sheet = null; await firebase.auth().signOut(); return; }
   if (a === "connect-trainer") return connectTrainer(val("t-code"));
   if (a === "ts-open") return tsOpen();
+  if (a === "races-open"){ S.view = "races"; S.sub = null; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
+  if (a === "rscope"){ S.ui.rscope = t.dataset.v; S.forceRender = true; render(); return loadRaces(false); }
+  if (a === "rgroup"){ S.ui.rgroup = t.dataset.v; S.forceRender = true; return render(); }
+  if (a === "race-open") return openRace(t.dataset.id);
+  if (a === "race-add"){ S.sheet = {kind: "raceadd"}; S.forceRender = true; return render(); }
+  if (a === "race-save") return raceSave();
+  if (a === "race-join") return raceJoin(true);
+  if (a === "race-leave") return raceJoin(false);
+  if (a === "race-goal") return raceGoal();
+  if (a === "rc-save") return raceSaveMine();
+  if (a === "race-share"){ const r = Races.cur, mine = r && (Races.people[r.id] || []).find(x => x.id === Cloud.user.uid); if (!mine) return; mine.share = !mine.share; await peopleRef(r.id).doc(Cloud.user.uid).set(racerDoc(r, mine)).catch(() => toast("Couldn't save.")); return loadPeople(r.id); }
+  if (a === "race-report"){ const r = Races.cur; if (!r) return; S.sheet = {kind:"confirm", title:"Report this listing?", text:"Wrong date, a race that doesn't exist, or something that isn't a race? After three reports it's hidden.", yes:"Report", run: async () => { await racesRef().doc(r.id).update({reports: FV().arrayUnion(Cloud.user.uid)}).catch(e => toast("Couldn't report: " + (e.code || "error"))); r.reported = true; r.nReports++; toast("Thanks, reported"); }}; S.forceRender = true; return render(); }
+  if (a === "race-del"){ const r = Races.cur; if (!r) return; S.sheet = {kind:"confirm", title:"Delete this listing?", text:"It disappears from everyone's calendar. People's race groups for it go too.", yes:"Delete", danger:true, run: async () => { try { const q = await peopleRef(r.id).limit(200).get(); for (const d of q.docs) if (d.id === Cloud.user.uid) await d.ref.delete().catch(() => {}); await racesRef().doc(r.id).delete(); } catch(e){ return toast("Couldn't delete: " + (e.code || "error")); } Races.list = Races.list.filter(x => x.id !== r.id); S.view = "races"; toast("Listing deleted"); }}; S.forceRender = true; return render(); }
+  if (a === "city-toggle"){ S.profile.settings.cityBoard = !set_().cityBoard; await persistProfile(); await syncCityBoard(gameStats()); Races.board = null; S.forceRender = true; render(); return toast(set_().cityBoard ? "You're on your city's board" : "You're off your city's board"); }
+  if (a === "city-load") return loadCityBoard();
+  if (a === "buddy-email") return buddyByEmail(val("buddy-email"));
+  if (a === "email-find") return setFindable(!set_().findByEmail);
   if (a === "ts-pick"){ const c = S.sheet.coaches[+t.dataset.i]; if (c) tsPrepare(c); return; }
   if (a === "ts-keep"){ S.sheet.keep = t.dataset.v === "1"; S.forceRender = true; return render(); }
   if (a === "ts-go") return switchTrainer({...S.sheet.pick, keep: S.sheet.keep});
@@ -3259,6 +3283,7 @@ app.addEventListener("change", ev => {
   if (ev.target.id === "c-type"){ const d = {}; document.querySelectorAll('#cardioForm [id^="c-"]').forEach(el => { if (el.id !== "c-type") d[el.id.slice(2)] = el.value; }); S.ui.cdraft = d; S.ui.ctype = ev.target.value; S.forceRender = true; render(); return; }
   if (ev.target.id === "ev-kind" && S.sheet && S.sheet.kind === "event"){ eventCollect(); const sh = S.sheet, d = sh.ev.date; sh.ev.kind = ev.target.value; sh.ev.splits = {}; S.forceRender = true; render(); const de = document.getElementById("ev-date"); if (de && d) de.value = d; return; }
   if (ev.target.id === "rp-type" && S.sheet && S.sheet.kind === "report"){ const old = S.sheet.type; reportSheetCollect(); S.sheet.type = ev.target.value; if (old !== S.sheet.type) S.sheet.vals = {}; S.forceRender = true; render(); return; }
+  if (ev.target.id === "rc-state" && ev.target.value){ S.profile.settings.loc = {...(set_().loc || {country: "IN"}), state: ev.target.value}; persistProfile(); Races.key = ""; S.forceRender = true; render(); loadRaces(true); return; }
   if (ev.target.id === "restore-file" && ev.target.files[0]) restore(ev.target.files[0]); });
 async function saveDexa(){
   const existing = S.sheet.id ? S.data.dexa.find(x => x.id === S.sheet.id) : null;
@@ -3564,7 +3589,7 @@ function trainerHeader(){
 function trainerNav(){
   const unread = (S.alerts || []).filter(a => !a.read).length;
   const t = [["clients","Clients",I.body],["alerts","Alerts" + (unread ? ` (${unread})` : ""),I.note],["tclasses","Classes",I.clock],["tsquad","Troop",I.squad],["account","Account",I.gear]];
-  const cur = S.view === "client" || S.view === "builder" || S.view === "tretention" ? "clients" : S.view === "tvideos" ? "account" : S.view;
+  const cur = S.view === "client" || S.view === "builder" || S.view === "tretention" ? "clients" : S.view === "tvideos" ? "account" : S.view === "races" || S.view === "race" ? "tsquad" : S.view;
   return `<nav class="tabs" aria-label="Sections"><div class="wrap" style="grid-template-columns:repeat(5,1fr)">${t.map(([k,l,ic]) => `<button data-act="ttab" data-v="${k}" class="${cur===k?"on":""}">${ic}${l}</button>`).join("")}</div></nav>`;
 }
 function lastAlertFor(id){ return (S.alerts || []).find(a => a.clientId === id); }
@@ -4507,6 +4532,7 @@ async function syncSocial(){
     joinedChallenges: (set_().joined || []).length, trainerFrom: Cloud.me.trainerFrom || null});
   const str = JSON.stringify(payload);
   if (str !== Social.lastWritten){ await pubRef().update(payload); Social.lastWritten = str; }
+  syncCityBoard(G).catch(() => {}); syncRacePrep().catch(() => {});
   let joined = set_().joined || [];
   const carry = Social.challenges.filter(c => c.prev && joined.includes(c.prev) && !joined.includes(c.id) && c.end >= today());
   if (carry.length){ joined = [...joined, ...carry.map(c => c.id)]; S.profile.settings.joined = joined; await persistProfile(); }
@@ -4581,6 +4607,8 @@ function viewSquad(){
   out += `<section class="grid3"><div class="stat"><b class="num">🔥 ${G.streak.cur}</b><span>Week streak</span></div><div class="stat"><b class="num">${G.weekPts}</b><span>Points this week</span></div><div class="stat"><b>${G.rank.name}</b><span>${kfmt(G.xp)} pts</span></div></section>`;
   const fives = Social.fives.filter(f => tsDate(f.ts) >= addDays(today(), -7));
   if (fives.length) out += `<section class="card"><h3>🦍 High-fives</h3>${fives.map(f => `<div class="small"><b>${esc(f.fromName)}</b> high-fived your ${esc(f.title)} <span class="muted">· ${f.date ? shortDate(f.date) : ""}</span></div>`).join("")}</section>`;
+  { const nx = myRaces().filter(r => r.date >= today())[0];
+    out += `<section class="card"><div class="row between"><div style="min-width:0"><h3>Races</h3><span class="small muted">${nx ? `Next: <b>${esc(str(nx.name, 120))}</b>, ${shortDate(nx.date)}` : "Find races near you, or anywhere, and train with others doing the same race."}</span></div><button class="btn blue" data-act="races-open">Race calendar</button></div></section>`; }
   // challenges
   out += `<h2>Challenges</h2>`;
   if (!Cloud.me.trainerId) out += `<div class="empty">Challenges are set by your trainer. Add their code under Settings → Trainer.</div>`;
@@ -4601,7 +4629,10 @@ function viewSquad(){
   const buds = Object.values(Social.buddies);
   out += `<h2>Training buddies</h2><section class="card"><div class="row between"><div><span class="eyebrow">Your buddy code</span><div style="font-family:var(--f-display);font-size:30px;letter-spacing:.12em" class="num">${esc(Cloud.me.buddyCode || "······")}</div></div>${Cloud.me.buddyCode ? `<button class="btn" data-act="copy-code" data-v="${esc(Cloud.me.buddyCode)}">Copy</button>` : ""}</div>
   <span class="small muted">Share it with a friend. When they enter it, you're buddies. Buddies see your streak, rank, workouts this week, last workout and new PBs — never your body weight, measurements, pain scores or notes.</span>
-  <div class="row" style="flex-wrap:nowrap"><input id="buddy-code" placeholder="Friend's code" autocapitalize="characters" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)"><button class="btn blue" data-act="buddy-add">Add</button></div></section>`;
+  <div class="row" style="flex-wrap:nowrap"><input id="buddy-code" placeholder="Friend's code" autocapitalize="characters" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)"><button class="btn blue" data-act="buddy-add">Add</button></div>
+  <div class="row" style="flex-wrap:nowrap"><input id="buddy-email" type="email" placeholder="Or your friend's email" autocapitalize="off" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)"><button class="btn" data-act="buddy-email">Find</button></div>
+  <div class="row between small" style="flex-wrap:nowrap"><span>Friends can find me by my email</span><button class="toggle ${set_().findByEmail ? "on" : ""}" data-act="email-find" aria-pressed="${!!set_().findByEmail}" aria-label="Friends can find me by my email"></button></div>
+  <span class="small muted">Off unless you switch it on. Only someone who already knows your email can find you; your email is never shown to anyone.</span></section>`;
   if (buds.length){
     const rows = [...buds.map(b => ({id: b.id, name: b.name, v: fresh(b, "weekPoints"), s: fresh(b, "weekSessions"), k: b.streak || 0})), {id: me, name: dispName(), v: G.weekPts, s: G.weekSessions, k: G.streak.cur}].sort((a, b) => b.v - a.v || b.s - a.s);
     out += `<section class="card"><div class="row between"><h3>Buddy board</h3><span class="small muted">This week</span></div>${boardTable(rows, me, {extra: [["Workouts", r => r.s], ["Streak", r => r.k ? "🔥" + r.k : "–"]]})}</section>`;
@@ -4613,10 +4644,12 @@ function viewSquad(){
       <div class="row">${recent ? `<button class="btn ${Social.fived.has(fid) ? "" : "blue"}" data-act="five" data-id="${b.id}" ${Social.fived.has(fid) ? "disabled" : ""}>🦍 ${Social.fived.has(fid) ? "High-fived" : "High-five"}</button>` : ""}<button class="btn ghost danger" data-act="buddy-rm" data-id="${b.id}" data-n="${esc(b.name)}">Remove</button></div></section>`;
     }).join("");
   } else out += `<div class="empty">No buddies yet. Swap codes with a training partner.</div>`;
+  out += cityBoardCard();
   return out;
 }
 function viewTrainerSquad(){
-  let out = `<div class="row between"><div><span class="eyebrow">Coach</span><h1>Troop</h1></div><button class="btn blue" data-act="chal-new">New challenge</button></div>`;
+  let out = `<div class="row between"><div><span class="eyebrow">Coach</span><h1>Troop</h1></div><button class="btn blue" data-act="chal-new">New challenge</button></div>
+  <section class="card"><div class="row between"><div style="min-width:0"><h3>Race calendar</h3><span class="small muted">See races near you and add ones your clients are doing.</span></div><button class="btn" data-act="races-open">Open</button></div></section>`;
   const list = [...Social.challenges].filter(c => c.end >= addDays(today(), -30) || !c.next).sort((a, b) => b.end.localeCompare(a.end));
   out += list.length ? list.map(c => challengeCard(c, null, true)).join("") : `<div class="empty">Create a challenge, e.g. "Most workouts in November", "Heaviest squat this month" or a custom mix. Your clients see it in their Troop tab and choose to join.</div>`;
   const sq = Social.squads || [];
@@ -4627,6 +4660,311 @@ function viewTrainerSquad(){
   ${boardTable(rows, null, {extra: [["Workouts", r => r.s], ["Streak", r => r.k ? "🔥" + r.k : "–"]], empty: "Clients appear here once they open the latest app."})}</section>`;
   return out;
 }
+/* ============ Races: calendar, races near you, same-race groups, city board, buddies by email ============
+   races/{id}: listings added by members and trainers (src "user") or by the weekly online look (src "auto").
+   Each listing carries gm: place|month keys (e.g. "IN|2026-12", "Asia|2026-12", "W|2026-12"), so every
+   calendar query is one array-contains-any on one field: bounded to 12 months, no extra database indexes.
+   races/{id}/people/{uid}: who is doing that race (opt in), their goal, training numbers if shared, result.
+   cityboard/{uid}: opt-in weekly points board per city. emaillookup/{sha256(email)}: opt-in, to be found by email. */
+const GEO = {IN:["South Asia","Asia"], LK:["South Asia","Asia"], NP:["South Asia","Asia"], BD:["South Asia","Asia"],
+  AE:["Middle East","Asia"], SA:["Middle East","Asia"], QA:["Middle East","Asia"], OM:["Middle East","Asia"], KW:["Middle East","Asia"],
+  SG:["Southeast Asia","Asia"], MY:["Southeast Asia","Asia"], TH:["Southeast Asia","Asia"], ID:["Southeast Asia","Asia"], PH:["Southeast Asia","Asia"],
+  JP:["East Asia","Asia"], HK:["East Asia","Asia"],
+  GB:["Northern Europe","Europe"], IE:["Northern Europe","Europe"], DE:["Western Europe","Europe"], FR:["Western Europe","Europe"], NL:["Western Europe","Europe"], ES:["Southern Europe","Europe"], IT:["Southern Europe","Europe"],
+  US:["Northern America","North America"], CA:["Northern America","North America"], MX:["Central America","North America"], BR:["South America","South America"],
+  AU:["Australia and New Zealand","Oceania"], NZ:["Australia and New Zealand","Oceania"],
+  ZA:["Southern Africa","Africa"], KE:["East Africa","Africa"], NG:["West Africa","Africa"]};
+const IN_REGIONS = {
+  "South India": ["Karnataka","Tamil Nadu","Kerala","Andhra Pradesh","Telangana","Puducherry","Lakshadweep","Andaman and Nicobar Islands"],
+  "West India": ["Maharashtra","Gujarat","Goa","Rajasthan","Dadra and Nagar Haveli and Daman and Diu"],
+  "North India": ["Delhi","Haryana","Punjab","Uttar Pradesh","Uttarakhand","Himachal Pradesh","Jammu and Kashmir","Ladakh","Chandigarh"],
+  "East India": ["West Bengal","Odisha","Bihar","Jharkhand"],
+  "Northeast India": ["Assam","Meghalaya","Manipur","Mizoram","Nagaland","Tripura","Arunachal Pradesh","Sikkim"],
+  "Central India": ["Madhya Pradesh","Chhattisgarh"]};
+const IN_STATES = Object.values(IN_REGIONS).flat().sort();
+const IN_REGION = Object.fromEntries(Object.entries(IN_REGIONS).flatMap(([r, l]) => l.map(s => [s, r])));
+const CITY_STATE = {bengaluru:"Karnataka", bangalore:"Karnataka", mysuru:"Karnataka", mysore:"Karnataka", mangaluru:"Karnataka", mangalore:"Karnataka", hubli:"Karnataka",
+  mumbai:"Maharashtra", bombay:"Maharashtra", pune:"Maharashtra", nagpur:"Maharashtra", nashik:"Maharashtra", thane:"Maharashtra", "navi mumbai":"Maharashtra", lonavala:"Maharashtra",
+  delhi:"Delhi", "new delhi":"Delhi", gurugram:"Haryana", gurgaon:"Haryana", faridabad:"Haryana", noida:"Uttar Pradesh", lucknow:"Uttar Pradesh", agra:"Uttar Pradesh", varanasi:"Uttar Pradesh",
+  chennai:"Tamil Nadu", madras:"Tamil Nadu", coimbatore:"Tamil Nadu", madurai:"Tamil Nadu", ooty:"Tamil Nadu", hyderabad:"Telangana", secunderabad:"Telangana",
+  visakhapatnam:"Andhra Pradesh", vijayawada:"Andhra Pradesh", kolkata:"West Bengal", calcutta:"West Bengal", ahmedabad:"Gujarat", surat:"Gujarat", vadodara:"Gujarat",
+  jaipur:"Rajasthan", udaipur:"Rajasthan", jodhpur:"Rajasthan", kochi:"Kerala", cochin:"Kerala", thiruvananthapuram:"Kerala", trivandrum:"Kerala", kozhikode:"Kerala",
+  goa:"Goa", panaji:"Goa", chandigarh:"Chandigarh", amritsar:"Punjab", ludhiana:"Punjab", dehradun:"Uttarakhand", rishikesh:"Uttarakhand", shimla:"Himachal Pradesh", manali:"Himachal Pradesh",
+  srinagar:"Jammu and Kashmir", leh:"Ladakh", bhubaneswar:"Odisha", patna:"Bihar", ranchi:"Jharkhand", guwahati:"Assam", shillong:"Meghalaya", indore:"Madhya Pradesh", bhopal:"Madhya Pradesh", raipur:"Chhattisgarh", puducherry:"Puducherry", pondicherry:"Puducherry"};
+const cityKey = c => String(c || "").toLowerCase().trim().replace(/\s+/g, " ").slice(0, 60);
+const slug = x => String(x || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+function placeOf(country, city, state){
+  const c = String(country || "XX").slice(0, 4), ck = cityKey(city), st = String(state || (c === "IN" ? CITY_STATE[ck] || "" : "")).slice(0, 60), g = GEO[c] || ["", ""];
+  return {country: c, city: String(city || "").trim().slice(0, 60), ck, state: st, region: c === "IN" ? IN_REGION[st] || "" : "", sub: g[0], cont: g[1]};
+}
+const myPlace = () => { const l = (S.profile && set_().loc) || {}; return placeOf(l.country || "IN", l.city, l.state); };
+const RACE_KINDS = ["5k","10k","half","marathon","ultra","hyrox","tri-sprint","tri-olympic","tri-70","tri-full","duathlon","sportive","tt","openwater","swimrace","spartan","devils","yoddha","ocr","cfcomp","plmeet","wlmeet","physique","other"];
+const RACE_GROUPS = [["all","All"], ["run","Running",["5k","10k","half","marathon","ultra"]], ["hyrox","HYROX",["hyrox"]], ["tri","Triathlon",["tri-sprint","tri-olympic","tri-70","tri-full","duathlon"]],
+  ["bike","Cycling",["sportive","tt"]], ["swim","Swimming",["openwater","swimrace"]], ["ocr","Obstacle",["spartan","devils","yoddha","ocr"]], ["other","Other",["cfcomp","plmeet","wlmeet","physique","other"]]];
+const SCOPES = [["city","City"], ["state","State"], ["region","Region"], ["country","Country"], ["sub","Part of continent"], ["cont","Continent"], ["world","World"]];
+const kindLabel = k => (EVENT_KINDS[k] || EVENT_KINDS.other).l;
+function nextMonths(n){ const out = [], d = parse(today().slice(0, 8) + "01"); for (let i = 0; i < n; i++){ out.push(ymd(d).slice(0, 7)); d.setMonth(d.getMonth() + 1); } return out; }
+// The place|month keys a listing is found by
+const raceGm = (p, ym) => [p.country && p.country !== "XX" ? p.country : null, p.sub || null, p.cont || null, "W"].filter(Boolean).map(k => `${k}|${ym}`);
+// The keys that find races at a scope: [placeKey, client-side filter]
+function scopeKey(scope, p){
+  if (scope === "world") return ["W", () => true];
+  if (scope === "cont") return [p.cont || "W", r => !p.cont || r.cont === p.cont];
+  if (scope === "sub") return [p.sub || p.country, r => !p.sub || r.sub === p.sub];
+  const f = {city: r => r.ck === p.ck, state: r => !!p.state && r.state === p.state, region: r => !!p.region && r.region === p.region, country: () => true}[scope] || (() => true);
+  return [p.country, f];
+}
+const RX_DATE = /^\d{4}-\d\d-\d\d$/;
+function cleanRace(d, id){
+  if (!d || typeof d !== "object") return null;
+  const url = typeof d.url === "string" && /^https:\/\/[^\s"'<>]+$/.test(d.url) ? d.url.slice(0, 300) : "";
+  const reports = Array.isArray(d.reports) ? d.reports : [];
+  return {id: str(id, 150), name: str(d.name, 120) || "Race", kind: EVENT_KINDS[d.kind] ? d.kind : "other", date: RX_DATE.test(d.date) ? d.date : "", city: str(d.city, 60) || "", ck: str(d.ck, 60) || "",
+    state: str(d.state, 60) || "", region: str(d.region, 30) || "", country: str(d.country, 4) || "", sub: str(d.sub, 40) || "", cont: str(d.cont, 30) || "", venue: str(d.venue, 120) || "", url,
+    by: str(d.by, 128) || "", byName: str(d.byName, 60) || "", src: d.src === "auto" ? "auto" : "user", source: str(d.source, 60) || "", nReports: reports.length, reported: !!(Cloud.user && reports.includes(Cloud.user.uid))};
+}
+const cleanRacer = (d, id) => ({id: str(id, 128), name: str(d.name, 60) || "Athlete", city: str(d.city, 60) || "", country: str(d.country, 4) || "",
+  goal: Number.isFinite(+d.goal) && +d.goal > 0 ? +d.goal : null, share: d.share !== false,
+  prep: d.prep && typeof d.prep === "object" ? {s4: +d.prep.s4 || 0, km4: +d.prep.km4 || 0, min4: +d.prep.min4 || 0, long8: +d.prep.long8 || 0} : null,
+  result: d.result && typeof d.result === "object" && Number.isFinite(+d.result.secs) && +d.result.secs > 0 ? {secs: +d.result.secs, place: Number.isFinite(+d.result.place) && +d.result.place > 0 ? Math.round(+d.result.place) : null} : null});
+const raceHidden = r => r.nReports >= 3 && r.by !== (Cloud.user && Cloud.user.uid);
+const placeText = r => [r.city, r.state && r.state !== r.city ? r.state : "", countryName(r.country) || r.country].filter(Boolean).join(", ");
+const Races = {list: [], key: "", loading: false, cur: null, people: {}, pLoad: {}, board: null, lastPrep: {}};
+const racesRef = () => Cloud.db.collection("races");
+const peopleRef = rid => racesRef().doc(rid).collection("people");
+const myRaces = () => (S.profile && set_().races) || [];
+const inRace = id => myRaces().some(r => r.id === id);
+
+async function loadRaces(force){
+  if (!Cloud.user) return;
+  const scope = S.ui.rscope || "country", p = myPlace(), [pk] = scopeKey(scope, p), key = scope + "|" + pk + "|" + p.ck + "|" + p.state + "|" + today();
+  if (!force && Races.key === key) return;
+  Races.key = key; Races.loading = true; render();
+  try {
+    const q = await racesRef().where("gm", "array-contains-any", nextMonths(12).map(m => `${pk}|${m}`)).limit(300).get();
+    Races.list = q.docs.map(d => cleanRace(d.data(), d.id)).filter(r => r && r.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
+  } catch(e){ Races.list = []; toast("Couldn't load races: " + (e.code || "error")); }
+  Races.loading = false; S.forceRender = true; render();
+}
+function racesShown(){
+  const scope = S.ui.rscope || "country", p = myPlace(), [, f] = scopeKey(scope, p), g = S.ui.rgroup || "all", grp = RACE_GROUPS.find(x => x[0] === g);
+  return Races.list.filter(r => f(r) && !raceHidden(r) && (!grp || !grp[2] || grp[2].includes(r.kind)));
+}
+function raceRow(r){
+  const d = parse(r.date), days = daysBetween(today(), r.date);
+  return `<button class="wcard" data-act="race-open" data-id="${esc(r.id)}"><div class="dayblock sm" style="flex-direction:column;line-height:1"><b>${d.getDate()}</b><span style="font-size:10px">${"JanFebMarAprMayJunJulAugSepOctNovDec".substr(d.getMonth() * 3, 3)}</span></div>
+  <div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="small muted">${esc(kindLabel(r.kind))} · ${esc(placeText(r))}${days <= 60 ? ` · in ${days} day${days === 1 ? "" : "s"}` : ""}</div></div>${inRace(r.id) ? `<span class="pill good">You're in</span>` : ""}</button>`;
+}
+function viewRaces(){
+  const p = myPlace(), scope = S.ui.rscope || "country", g = S.ui.rgroup || "all";
+  if (Cloud.user && !Races.loading) setTimeout(() => loadRaces(false), 0);
+  const back = isTrainer() ? `data-act="ttab" data-v="tsquad"` : `data-act="tab" data-v="squad"`;
+  let out = `<div class="row" style="flex-wrap:nowrap"><button class="iconbtn" ${back} aria-label="Back">${I.back}</button><div style="flex:1;min-width:0"><span class="eyebrow">Next 12 months</span><h1>Race calendar</h1></div><button class="btn blue" data-act="race-add">Add a race</button></div>`;
+  if (!Cloud.user) return out + `<div class="empty">Sign in to see and add races.</div>`;
+  const scopes = SCOPES.filter(([k]) => k !== "region" || p.region).filter(([k]) => k !== "state" || p.state).filter(([k]) => k !== "city" || p.ck);
+  const scopeName = k => ({city: p.city, state: p.state, region: p.region, country: countryName(p.country), sub: p.sub, cont: p.cont, world: "World"})[k] || (SCOPES.find(x => x[0] === k) || [, k])[1];
+  out += `<div class="chips">${scopes.map(([k]) => `<button class="chip ${scope === k ? "on" : ""}" data-act="rscope" data-v="${k}">${esc(scopeName(k))}</button>`).join("")}</div>
+  <div class="chips">${RACE_GROUPS.map(([k, l]) => `<button class="chip ${g === k ? "on" : ""}" data-act="rgroup" data-v="${k}">${esc(l)}</button>`).join("")}</div>`;
+  if (!p.ck && !p.state) out += `<span class="small muted">Add your city in your profile to see races near you.</span>`;
+  if (p.country === "IN" && !p.state) out += `<label class="f">Your state<select id="rc-state"><option value="">Pick your state</option>${IN_STATES.map(s => `<option>${esc(s)}</option>`).join("")}</select></label>`;
+  const list = racesShown();
+  out += Races.loading ? `<div class="empty">Loading races…</div>` : list.length ? `<section class="card">${list.map(raceRow).join("")}</section>` : `<div class="empty">No races listed here yet. Know one? Add it, and everyone in the app can find it.</div>`;
+  out += `<span class="small muted">Listings are added by members and trainers, and by a weekly look online. Always check details on the organiser's website before you enter.</span>`;
+  return out;
+}
+async function openRace(id){
+  S.raceId = id; S.view = "race"; Races.cur = Races.list.find(r => r.id === id) || (myRaces().find(r => r.id === id) ? null : Races.cur);
+  if (!Races.cur || Races.cur.id !== id){ try { const d = await racesRef().doc(id).get(); Races.cur = d.exists ? cleanRace(d.data(), d.id) : null; } catch(e){ Races.cur = null; } }
+  loadPeople(id); S.forceRender = true; render(); window.scrollTo(0, 0);
+}
+async function loadPeople(id){
+  Races.pLoad[id] = true;
+  try { const q = await peopleRef(id).limit(200).get(); Races.people[id] = q.docs.map(d => cleanRacer(d.data(), d.id)); } catch(e){ Races.people[id] = []; }
+  Races.pLoad[id] = false; S.forceRender = true; render();
+}
+// Training numbers for a race group: sessions and distance over the last 4 weeks, longest outing in 8 weeks
+function prepStats(){
+  const a4 = addDays(today(), -28), a8 = addDays(today(), -56); let s4 = 0, km4 = 0, min4 = 0, long8 = 0;
+  (S.data.sessions || []).forEach(s => { if (s.date >= a8){ const k = sessionKm(s); long8 = Math.max(long8, k); if (s.date >= a4){ s4++; km4 += k; min4 += sessionCardioMin(s); } } });
+  (S.data.cardio || []).forEach(c => { if (c.date >= a8){ const k = num(c.dist) ? +c.dist : 0; long8 = Math.max(long8, k); if (c.date >= a4){ s4++; km4 += k; min4 += +c.minutes || 0; } } });
+  return {s4, km4: Math.round(km4 * 10) / 10, min4: Math.round(min4), long8: Math.round(long8 * 10) / 10};
+}
+const median = a => { const s = a.filter(x => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
+// My own finish time for this race, if I logged it as an event on race day
+function myRaceResult(r){ const s = (S.data.sessions || []).find(x => x.event && x.date === r.date && x.event.kind === r.kind && x.event.finish); return s ? {secs: s.event.finish, place: +s.event.place || null} : null; }
+function viewRace(){
+  const r = Races.cur, back = `<button class="iconbtn" data-act="races-open" aria-label="Back">${I.back}</button>`;
+  if (!r) return `<div class="row" style="flex-wrap:nowrap">${back}<h1>Race</h1></div><div class="empty">This race isn't listed any more.</div>`;
+  const me = Cloud.user.uid, ppl = Races.people[r.id] || [], mine = ppl.find(x => x.id === me), done = r.date < today(), days = daysBetween(today(), r.date), staff = isTrainer();
+  let out = `<div class="row" style="flex-wrap:nowrap">${back}<div style="min-width:0"><span class="eyebrow">${esc(kindLabel(r.kind))}</span><h1 style="font-size:26px">${esc(r.name)}</h1></div></div>
+  <section class="card"><div><b>${shortDate(r.date)} ${parse(r.date).getFullYear()}</b>${done ? " · finished" : days === 0 ? " · today" : ` · in ${days} day${days === 1 ? "" : "s"}`}</div><div class="small">${esc(placeText(r))}${r.venue ? ` · ${esc(r.venue)}` : ""}</div>
+  ${r.url ? `<a class="btn block" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Organiser's website</a>` : ""}
+  <span class="small muted">${r.src === "auto" ? `Found online${r.source ? ` (${esc(r.source)})` : ""}` : `Added by ${esc(r.byName || "a member")}`}. Check the details with the organiser.</span>
+  ${!staff ? (inRace(r.id) ? `<button class="btn block" data-act="race-leave">Leave this race's group</button>` : `<button class="btn primary block" data-act="race-join" ${done ? "disabled" : ""}>I'm doing this race</button>`) : ""}
+  ${!staff && !trainerManaged() && !done ? `<button class="btn block" data-act="race-goal">Make it my goal race (times my program)</button>` : ""}
+  <div class="row">${r.by === me ? `<button class="btn ghost danger" data-act="race-del">Delete listing</button>` : r.reported ? `<span class="small muted">You reported this listing.</span>` : `<button class="btn ghost" data-act="race-report">Report a wrong listing</button>`}</div></section>`;
+  if (inRace(r.id) && mine){
+    const auto = done ? myRaceResult(r) : null, res = mine.result || auto;
+    out += `<section class="card"><h3>${done ? "Your result" : "Your goal"}</h3><div class="grid2">${done ? `<label class="f">Finish time<input id="rc-res" placeholder="h:mm:ss" value="${res ? esc(fmtTime(res.secs)) : ""}"></label><label class="f">Place (optional)<input id="rc-place" inputmode="numeric" value="${res && res.place ? res.place : ""}"></label>` : `<label class="f">Goal finish time<input id="rc-goal" placeholder="h:mm:ss" value="${mine.goal ? esc(fmtTime(mine.goal)) : ""}"></label>`}</div>
+    <div class="row between small" style="flex-wrap:nowrap"><span>Share my training numbers with this group</span><button class="toggle ${mine.share ? "on" : ""}" data-act="race-share" aria-pressed="${mine.share}" aria-label="Share my training numbers"></button></div>
+    <button class="btn blue block" data-act="rc-save">Save</button><span class="small muted">The group sees your name (first name and initial), city, goal and result${mine.share ? ", and your workouts and distance over the last 4 weeks" : ""}. Never your weight, body measurements, health or notes.</span></section>`;
+  }
+  if (Races.pLoad[r.id] && !ppl.length) return out + `<div class="empty">Loading the group…</div>`;
+  const others = ppl.filter(x => x.id !== me);
+  if (done){
+    const board = ppl.filter(x => x.result).sort((a, b) => a.result.secs - b.result.secs);
+    out += `<section class="card"><div class="row between"><h3>Results</h3><span class="small muted">${board.length} of ${ppl.length}</span></div>${board.length ? `<div class="tbl"><table><tr><th>#</th><th>Name</th><th>Time</th><th>Place</th><th>City</th></tr>${board.map((x, i) => `<tr${x.id === me ? ` style="font-weight:700"` : ""}><td>${i + 1}</td><td>${esc(x.name)}</td><td class="num">${esc(fmtTime(x.result.secs))}</td><td>${x.result.place || "–"}</td><td>${esc(x.city)}</td></tr>`).join("")}</table></div>` : `<div class="empty">No results yet. Add yours above.</div>`}<span class="small muted">Times are entered by each person.</span></section>`;
+  }
+  const shared = others.filter(x => x.share && x.prep);
+  if (!done && inRace(r.id) && shared.length){
+    const myP = prepStats(), cmp = [["Workouts, 4 weeks", "s4", v => fmt(v, 0)], ["Distance, 4 weeks", "km4", v => D(v, 0)], ["Cardio minutes, 4 weeks", "min4", v => fmt(v, 0)], ["Longest outing, 8 weeks", "long8", v => D(v, 1)]];
+    out += `<section class="card"><h3>Your prep vs the group</h3><div class="tbl"><table><tr><th></th><th>You</th><th>Group middle</th></tr>${cmp.map(([l, k, f]) => `<tr><td>${l}</td><td class="num">${f(myP[k])}</td><td class="num">${f(median(shared.map(x => x.prep[k])))}</td></tr>`).join("")}</table></div><span class="small muted">From ${shared.length} ${shared.length === 1 ? "person who shares" : "people who share"} their numbers.</span></section>`;
+  }
+  out += `<section class="card"><div class="row between"><h3>Who's doing it</h3><span class="small muted">${ppl.length} ${ppl.length === 1 ? "person" : "people"}</span></div>${ppl.length ? ppl.slice(0, 100).map(x => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(x.name)}${x.id === me ? " (you)" : ""}</b><div class="muted">${esc([x.city, countryName(x.country)].filter(Boolean).join(", "))}${x.goal ? ` · goal ${esc(fmtTime(x.goal))}` : ""}</div></div>${x.share && x.prep ? `<span class="muted">${+x.prep.s4} workouts · ${D(x.prep.km4, 0)} in 4 wks</span>` : ""}</div>`).join("") : `<div class="empty">No one yet. Be the first: tap "I'm doing this race".</div>`}
+  <span class="small muted">Open to everyone in the app doing this race, wherever they live.</span></section>`;
+  return out;
+}
+function raceAddSheet(){
+  const p = myPlace();
+  return `<h2>Add a race</h2><span class="small muted">Everyone in the app can see listings. Add only public races, and link the organiser's page if you can.</span>
+  <label class="f">Race name<input id="ra-name" maxlength="120" placeholder="e.g. Bengaluru 10K Challenge"></label>
+  <div class="grid2"><label class="f">Type<select id="ra-kind">${RACE_KINDS.map(k => `<option value="${k}">${esc(kindLabel(k))}</option>`).join("")}</select></label><label class="f">Date<input type="date" id="ra-date" min="${today()}"></label></div>
+  <div class="grid2"><label class="f">Country<select id="ra-country">${countryOptions(p.country)}</select></label><label class="f">City<input id="ra-city" maxlength="60" value="${esc(p.city)}"></label></div>
+  <label class="f">State${p.country === "IN" ? " (India)" : " or region"}<input id="ra-state" maxlength="60" list="ra-states" value="${esc(p.state)}"><datalist id="ra-states">${IN_STATES.map(s => `<option value="${esc(s)}">`).join("")}</datalist></label>
+  <label class="f">Venue (optional)<input id="ra-venue" maxlength="120"></label><label class="f">Organiser's website (optional)<input id="ra-url" inputmode="url" placeholder="https://…"></label>
+  <button class="btn primary block" data-act="race-save">Add race</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+async function raceSave(){
+  const name = val("ra-name").trim().slice(0, 120), kind = val("ra-kind"), date = val("ra-date"), country = val("ra-country") || "IN", city = val("ra-city").trim(), url = val("ra-url").trim();
+  if (!name) return toast("Enter the race name.");
+  if (!RX_DATE.test(date) || date < today()) return toast("Pick the race date (today or later).");
+  if (!city) return toast("Enter the city.");
+  if (url && !/^https:\/\/[^\s"'<>]+$/.test(url)) return toast("The website must start with https://");
+  const st = val("ra-state").trim(), p = placeOf(country, city, country === "IN" ? (IN_STATES.find(s => s.toLowerCase() === st.toLowerCase()) || st) : st);
+  const id = `${date}_${slug(p.ck) || "x"}_${slug(name) || "race"}`;
+  try {
+    const ex = await racesRef().doc(id).get();
+    if (ex.exists) return toast("That race is already listed.");
+    await racesRef().doc(id).set({name, kind: EVENT_KINDS[kind] ? kind : "other", date, ym: date.slice(0, 7), gm: raceGm(p, date.slice(0, 7)), city: p.city, ck: p.ck, state: p.state, region: p.region, country: p.country, sub: p.sub, cont: p.cont,
+      venue: val("ra-venue").trim().slice(0, 120) || null, url: url || null, by: Cloud.user.uid, byName: dispName().slice(0, 60), src: "user", created: today(), reports: []});
+  } catch(e){ return toast("Couldn't add the race: " + (e.code || "error")); }
+  S.sheet = null; Races.key = ""; toast("Race added"); openRace(id);
+}
+function racerDoc(r, mine){
+  const p = myPlace(), share = mine ? mine.share : true;
+  return clean({name: dispName().slice(0, 60), city: p.city, country: p.country, goal: mine ? mine.goal : null, share, prep: share ? prepStats() : null, result: mine ? mine.result : null, updated: today()});
+}
+async function raceJoin(on){
+  const r = Races.cur; if (!r || !isCloudClient()) return;
+  const list = myRaces().filter(x => x.id !== r.id);
+  try {
+    if (on){ if (list.length >= 12) return toast("You can be in up to 12 race groups. Leave an old one first."); await peopleRef(r.id).doc(Cloud.user.uid).set(racerDoc(r, null)); list.push({id: r.id, name: r.name, date: r.date, kind: r.kind, city: r.city}); }
+    else await peopleRef(r.id).doc(Cloud.user.uid).delete();
+  } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  S.profile.settings.races = list.sort((a, b) => a.date.localeCompare(b.date)); await persistProfile();
+  toast(on ? "You're in this race's group" : "You've left the group"); loadPeople(r.id);
+}
+async function raceSaveMine(){
+  const r = Races.cur, mine = (Races.people[r.id] || []).find(x => x.id === Cloud.user.uid); if (!r || !mine) return;
+  const upd = {...mine};
+  if (r.date < today()){ const t = parseTime(val("rc-res")), pl = parseInt(val("rc-place"), 10); upd.result = t > 0 ? {secs: t, place: pl > 0 ? pl : null} : null; }
+  else { const g = parseTime(val("rc-goal")); upd.goal = g > 0 ? g : null; }
+  try { await peopleRef(r.id).doc(Cloud.user.uid).set(racerDoc(r, upd)); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  toast("Saved"); loadPeople(r.id);
+}
+// Keep my training numbers in my upcoming race groups up to date (called with the public summary sync)
+async function syncRacePrep(){
+  const p = prepStats(), k = JSON.stringify(p);
+  for (const r of myRaces().filter(x => x.date >= addDays(today(), -1))){
+    if (Races.lastPrep[r.id] === k) continue; Races.lastPrep[r.id] = k;
+    const ref = peopleRef(r.id).doc(Cloud.user.uid);
+    try { const d = await ref.get(); if (d.exists && d.data().share !== false) await ref.update({prep: p, name: dispName().slice(0, 60), updated: today()}); } catch(e){}
+  }
+}
+async function raceGoal(){
+  const r = Races.cur; if (!r) return;
+  const p = prog(); p.event = {...(p.event || {}), name: r.name, date: r.date};
+  const f = hasProgram() ? fitToEvent(p, r.date) : {ok: false, msg: "Pick a program first, then fit it to the race in Settings."};
+  if (f.ok) S.profile.settings.startDate = p.startDate;
+  await persistProfile(); scheduleSync();
+  S.sheet = {kind: "info", title: f.ok ? (f.status === "tooShort" ? "Not enough time to fully prepare" : f.status === "short" ? "Shorter than ideal" : "Program fitted to your race") : "Race saved as your goal", text: f.msg};
+  S.forceRender = true; render();
+}
+// Races near you, on Today: one small look per day per phone (country, next 3 months), saved on the phone
+function racesNearCard(){
+  if (!isCloudClient()) return "";
+  const p = myPlace(), key = "ps-races-near:" + p.country + ":" + today(), mine = myRaces().filter(r => r.date >= today());
+  let near = null; try { near = JSON.parse(lsGet(key) || "null"); } catch(e){}
+  if (!near && !Races.nearLoading){
+    Races.nearLoading = true;
+    racesRef().where("gm", "array-contains-any", nextMonths(3).map(m => `${p.country}|${m}`)).limit(60).get().then(q => {
+      const all = q.docs.map(d => cleanRace(d.data(), d.id)).filter(r => r && r.date >= today() && !raceHidden(r));
+      const rank = r => r.ck === p.ck ? 0 : p.state && r.state === p.state ? 1 : p.region && r.region === p.region ? 2 : 3;
+      lsSet(key, JSON.stringify(all.sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date)).slice(0, 4))); S.forceRender = true; render();
+    }).catch(() => lsSet(key, "[]"));
+  }
+  const list = (near || []).map(r => cleanRace(r, r.id)).filter(r => r && !mine.some(m => m.id === r.id));
+  if (!mine.length && !list.length) return "";
+  const nx = mine[0];
+  return `<section class="card"><div class="row between"><h3>${nx ? "Your next race" : "Races near you"}</h3><button class="btn ghost" data-act="races-open">Calendar</button></div>
+  ${nx ? `<button class="wcard" data-act="race-open" data-id="${esc(nx.id)}"><div style="flex:1;min-width:0"><b>${esc(str(nx.name, 120))}</b><div class="small muted">${shortDate(nx.date)} · in ${daysBetween(today(), nx.date)} days</div></div></button>${list.length ? `<h3>Races near you</h3>` : ""}` : ""}
+  ${list.slice(0, 3).map(raceRow).join("")}</section>`;
+}
+
+/* ---- City board (opt in) ---- */
+const cityRef = uid => Cloud.db.collection("cityboard").doc(uid || Cloud.user.uid);
+async function syncCityBoard(G){
+  const p = myPlace(), on = !!set_().cityBoard && !!p.ck;
+  if (!on){ if (Social.cityOn !== false){ Social.cityOn = false; await cityRef().delete().catch(() => {}); } return; }
+  const doc = {name: dispName().slice(0, 60), ck: p.ck, city: p.city, country: p.country, week: weekKey(), cw: p.ck + "|" + weekKey(), weekPoints: G.weekPts || 0, weekSessions: G.weekSessions || 0, streak: G.streak.cur || 0}, k = JSON.stringify(doc);
+  if (Social.cityLast === k) return; Social.cityOn = true; Social.cityLast = k;
+  await cityRef().set(doc).catch(() => { Social.cityLast = ""; });
+}
+async function loadCityBoard(){
+  const p = myPlace(); if (!p.ck) return toast("Add your city in your profile first.");
+  try { const q = await Cloud.db.collection("cityboard").where("cw", "==", p.ck + "|" + weekKey()).limit(200).get();
+    Races.board = q.docs.map(d => ({id: str(d.id, 128), name: str(d.data().name, 60) || "Athlete", v: +d.data().weekPoints || 0, s: +d.data().weekSessions || 0, k: +d.data().streak || 0})).sort((a, b) => b.v - a.v || b.s - a.s).slice(0, 50);
+  } catch(e){ Races.board = []; toast("Couldn't load the board: " + (e.code || "error")); }
+  S.forceRender = true; render();
+}
+function cityBoardCard(){
+  const p = myPlace(), on = !!set_().cityBoard;
+  let h = `<section class="card"><div class="row between"><h3>${p.city ? esc(p.city) + " board" : "City board"}</h3><span class="small muted">This week</span></div>
+  <div class="row between small" style="flex-wrap:nowrap"><span>Show me on my city's board</span><button class="toggle ${on ? "on" : ""}" data-act="city-toggle" aria-pressed="${on}" aria-label="Show me on my city's board"></button></div>
+  <span class="small muted">Everyone in the app in ${p.city ? esc(p.city) : "your city"} who joins the board sees your name (first name and initial), points, workouts this week and streak. Nothing else.</span>`;
+  if (!p.ck) h += `<span class="small">Add your city in your profile to use the city board.</span>`;
+  else if (Races.board) h += boardTable(Races.board, Cloud.user.uid, {extra: [["Workouts", r => r.s], ["Streak", r => r.k ? "🔥" + r.k : "–"]], empty: "No one from your city has joined yet."});
+  else h += `<button class="btn block" data-act="city-load">Show the ${esc(p.city)} board</button>`;
+  return h + `</section>`;
+}
+
+/* ---- Buddies by email (opt in) ---- */
+async function emailHash(e){
+  const b = new TextEncoder().encode(String(e || "").trim().toLowerCase());
+  const h = await crypto.subtle.digest("SHA-256", b);
+  return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function setFindable(on){
+  if (!Cloud.user.email) return;
+  const ref = Cloud.db.collection("emaillookup").doc(await emailHash(Cloud.user.email));
+  try {
+    if (on){ if (!Cloud.me.buddyCode) await makeBuddyCode(); await ref.set({uid: Cloud.user.uid, name: dispName().slice(0, 60), code: Cloud.me.buddyCode || ""}); }
+    else await ref.delete();
+  } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  S.profile.settings.findByEmail = on; await persistProfile(); S.forceRender = true; render();
+  toast(on ? "Friends can now find you by your email" : "Friends can no longer find you by email");
+}
+async function buddyByEmail(e){
+  e = String(e || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return toast("Enter your friend's email address.");
+  if (e === String(Cloud.user.email || "").toLowerCase()) return toast("That's your own email.");
+  try {
+    const d = await Cloud.db.collection("emaillookup").doc(await emailHash(e)).get();
+    if (!d.exists || !d.data().code) return toast("No one with that email lets friends find them. Ask them for their buddy code, or to switch on \"Friends can find me by email\".");
+    return addBuddy(String(d.data().code));
+  } catch(err){ toast("Couldn't look that up: " + (err.code || "error")); }
+}
+
 /* ============ DEXA-based balance work ============ */
 const UNI = (() => {
   const same = {L:"L", R:"R"}, cross = {L:"R", R:"L"}, m = {};

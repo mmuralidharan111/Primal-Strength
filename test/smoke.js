@@ -31,7 +31,7 @@ function makeFirebase(){
   function snapDoc(p, d){ return {id: p.split("/").pop(), exists: d !== undefined, data: () => d && JSON.parse(JSON.stringify(d))}; }
   function runQuery(q){
     let rows = [...docs.entries()].filter(([p]) => isDirectChild(p, q.path)).map(([p, d]) => ({p, d}));
-    const cmp = {"==": (a, b) => a === b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b};
+    const cmp = {"array-contains-any": (a, b) => Array.isArray(a) && a.some(x => b.includes(x)), "array-contains": (a, b) => Array.isArray(a) && a.includes(b), "==": (a, b) => a === b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b};
     for (const [f, op, v] of q.wh) rows = rows.filter(r => cmp[op] ? r.d[f] != null && cmp[op](r.d[f], v) : true);
     if (q.ob) rows.sort((a, b) => String(b.d[q.ob[0]]).localeCompare(String(a.d[q.ob[0]])) * (q.ob[1] === "desc" ? 1 : -1));
     if (q.lim) rows = rows.slice(0, q.lim);
@@ -105,6 +105,8 @@ async function load(fb){
   const dom = new JSDOM(html, {runScripts: "dangerously", pretendToBeVisual: true, url: "https://localhost/",
     beforeParse(w){
       if (fb) w.firebase = fb;
+      if (!w.crypto || !w.crypto.subtle) Object.defineProperty(w, "crypto", {value: require("crypto").webcrypto, configurable: true});
+      if (!w.TextEncoder) w.TextEncoder = TextEncoder;
       w.scrollTo = () => {};
       w.navigator.vibrate = () => true;
       w.addEventListener("error", e => errors.push(`[${step}] window error: ${e.message}`));
@@ -129,6 +131,14 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 }
 
 (async () => {
+  step = "weekly-race-look";
+  { const FR = require("../tools/fetch-races.js"), G = FR.appGeo();
+    const ev = FR.parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Bengaluru 10K\\, 2027\r\nDTSTART;VALUE=DATE:20270516\r\nLOCATION:Bengaluru\\, India\r\nURL:https://example.com/10k\r\nEND:VEVENT\r\nEND:VCALENDAR");
+    check(ev.length === 1 && ev[0].name === "Bengaluru 10K, 2027" && ev[0].date === "2027-05-16" && ev[0].url === "https://example.com/10k", "weekly race look reads calendar (.ics) feeds");
+    const pl = G.placeOf("IN", "Bangalore");
+    check(pl.state === "Karnataka" && pl.region === "South India" && pl.cont === "Asia" && G.KINDS.includes("hyrox"), "weekly race look uses the app's own place tables");
+    check(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "tools", "race-sources.json"), "utf8")).every(x => x.terms), "every approved race source records where its terms were checked"); }
+
   /* ===== 1. Offline client flow ===== */
   step = "offline";
   let A = await load(null);
@@ -1101,6 +1111,82 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(fb._docs.get("users/u_asha").trainerId === "u_coach" && fb._docs.get("users/u_asha").trainerFrom === null, "client switched back themselves, keeping history");
   check(alertsOf("u_coach").some(x => x.title === "is now training with you" && /full history/.test(x.text)), "trainer told the history is shared");
   C5.w.close(); O5.w.close(); TM.w.close();
+
+  /* ===== Build 5: races, race groups, city board, buddies by email ===== */
+  step = "b5-race-calendar";
+  let C6 = await load(makeFirebase());
+  await C6.click('[data-act="auth-mode"][data-v="in"]'); await C6.type("#a-email", "asha@test.in"); await C6.type("#a-pass", "secret2");
+  await C6.click('[data-act="auth-go"]', "client signs in"); await sleep(900);
+  C6.w.eval('S.profile.settings.loc = {country: "IN", city: "Bengaluru"}; persistProfile();'); await sleep(100);
+  await C6.click('[data-act="tab"][data-v="squad"]');
+  await C6.click('[data-act="races-open"]', "open the race calendar"); await sleep(300);
+  check(C6.text().includes("Race calendar") && ["Bengaluru", "Karnataka", "South India", "India", "South Asia", "Asia", "World"].every(x => C6.text().includes(x)), "filters run from city to state, region, country, part of continent, continent and world");
+  await C6.click('[data-act="race-add"]', "add a race");
+  const raceDate = dayStr(-40), raceYm = raceDate.slice(0, 7);
+  await C6.type("#ra-name", "HSR Runners 10K"); C6.$("#ra-kind").value = "10k"; await C6.type("#ra-date", raceDate); await C6.type("#ra-url", "https://example.com/hsr10k");
+  await C6.click('[data-act="race-save"]', "save the race"); await sleep(500);
+  const rKey = [...fb._docs.keys()].find(k => /^races\/[^/]+$/.test(k) && fb._docs.get(k).name === "HSR Runners 10K"), rDoc = fb._docs.get(rKey) || {};
+  check(rDoc.state === "Karnataka" && rDoc.region === "South India" && rDoc.cont === "Asia" && (rDoc.gm || []).includes("IN|" + raceYm) && (rDoc.gm || []).includes("W|" + raceYm) && rDoc.by === "u_asha", "race saved with its place from city to world");
+  check(C6.text().includes("HSR Runners 10K") && C6.text().includes("I'm doing this race"), "race page opens");
+  await C6.click('[data-act="race-join"]', "join the race's group"); await sleep(400);
+  const rid = rKey.split("/")[1];
+  check(!!fb._docs.get(`races/${rid}/people/u_asha`) && C6.w.eval("set_().races.length") === 1, "joined the race group");
+  await C6.type("#rc-goal", "52:30"); await C6.click('[data-act="rc-save"]', "save my goal"); await sleep(300);
+  check(fb._docs.get(`races/${rid}/people/u_asha`).goal === 3150 && fb._docs.get(`races/${rid}/people/u_asha`).prep, "goal and training numbers saved");
+  await C6.click('[data-act="races-open"]'); await sleep(300);
+  for (const sc of ["city", "state", "region", "world"]){ await C6.click(`[data-act="rscope"][data-v="${sc}"]`); await sleep(200); check(C6.text().includes("HSR Runners 10K"), `race listed at the ${sc} level`); }
+  await fb.firestore().collection("races").doc("evil").set({name: "<img src=x id=pwn20>", kind: "<b id=pwn21>", date: raceDate, gm: ["W|" + raceYm, "IN|" + raceYm], city: "<b id=pwn22>", ck: "bengaluru", country: "IN", url: "javascript:alert(1)", by: "u_evil", byName: "<b id=pwn23>", src: "user", reports: []});
+  await C6.click('[data-act="rscope"][data-v="country"]'); await sleep(300);
+  C6.w.eval("Races.key = ''; loadRaces(true)"); await sleep(300);
+  await C6.click('[data-act="race-open"][data-id="evil"]'); await sleep(300);
+  check(!C6.$('[id^="pwn2"]') && !C6.$('a[href^="javascript"]'), "a tampered race listing can't inject anything");
+  await fb.firestore().collection("races").doc("evil").delete();
+
+  step = "b5-race-results";
+  const past = dayStr(10);
+  await fb.firestore().collection("races").doc("past10k").set({name: "Cubbon Park 10K", kind: "10k", date: past, gm: [], city: "Bengaluru", ck: "bengaluru", country: "IN", by: "u_x", byName: "Ravi K.", src: "user", reports: []});
+  await fb.firestore().collection("races").doc("past10k").collection("people").doc("u_x").set({name: "Ravi K.", city: "Mumbai", country: "IN", result: {secs: 2800, place: 40}});
+  await fb.firestore().collection("races").doc("past10k").collection("people").doc("u_y").set({name: "<b id=pwn24>Bad</b>", city: "Delhi", result: {secs: "<b id=pwn25>"}, prep: {s4: "<b id=pwn26>"}});
+  await fb.firestore().collection("races").doc("past10k").collection("people").doc("u_asha").set({name: "Asha", city: "Bengaluru", country: "IN", result: {secs: 3100}});
+  C6.w.eval("S.profile.settings.races = [...set_().races, {id: 'past10k', name: 'Cubbon Park 10K', date: '" + past + "', kind: '10k', city: 'Bengaluru'}]");
+  C6.w.eval("openRace('past10k')"); await sleep(400);
+  const rtxt = C6.text();
+  check(rtxt.includes("Results") && rtxt.indexOf("Ravi K.") < rtxt.indexOf("Asha (you)") && rtxt.includes("46:40") && rtxt.includes("51:40"), "results leaderboard, fastest first, open to people from any city");
+  check(!C6.$('[id^="pwn2"]'), "tampered race-group entries can't inject anything");
+
+  step = "b5-today-near";
+  C6.w.eval("Object.keys(localStorage).filter(k => k.startsWith('ps-races-near')).forEach(k => localStorage.removeItem(k))");
+  await C6.click('[data-act="tab"][data-v="today"]'); await sleep(400); C6.w.eval("S.forceRender = true; render()"); await sleep(100);
+  check(C6.text().includes("Your next race") && C6.text().includes("HSR Runners 10K"), "Today shows the next race");
+
+  step = "b5-city-board";
+  await C6.click('[data-act="tab"][data-v="squad"]');
+  check(C6.text().includes("Bengaluru board"), "Troop shows the city board");
+  await C6.click('[data-act="city-toggle"]', "join the city board"); await sleep(300);
+  const cbd = fb._docs.get("cityboard/u_asha") || {};
+  check(cbd.ck === "bengaluru" && cbd.name === "Asha" && Object.keys(cbd).every(k => ["name", "ck", "city", "country", "week", "cw", "weekPoints", "weekSessions", "streak"].includes(k)), "city board entry holds only name, city and weekly numbers");
+  await C6.click('[data-act="city-load"]', "show the city board"); await sleep(300);
+  check(C6.w.eval("Races.board.some(r => r.id === 'u_asha')"), "city board lists people in the city");
+  await C6.click('[data-act="city-toggle"]', "leave the city board"); await sleep(300);
+  check(!fb._docs.get("cityboard/u_asha"), "leaving the city board removes the entry");
+
+  step = "b5-buddy-email";
+  await C6.click('[data-act="email-find"]', "let friends find me by email"); await sleep(400);
+  const hk = [...fb._docs.keys()].find(k => k.startsWith("emaillookup/"));
+  check(hk && hk.split("/")[1] === require("crypto").createHash("sha256").update("asha@test.in").digest("hex") && fb._docs.get(hk).uid === "u_asha" && !JSON.stringify(fb._docs.get(hk)).includes("@"), "email stored only as a fingerprint");
+  let C7 = await load(makeFirebase());
+  await C7.type("#a-name", "Neha"); await C7.type("#a-email", "neha@test.in"); await C7.type("#a-pass", "secret8");
+  await C7.click('[data-act="auth-go"]', "a friend signs up"); await sleep(600);
+  await agree(C7); await sleep(200);
+  if (C7.$('[data-act="ob-skip"]')) await C7.click('[data-act="ob-skip"]');
+  await C7.click('[data-act="tab"][data-v="squad"]'); await sleep(300);
+  await C7.type("#buddy-email", "nobody@test.in"); await C7.click('[data-act="buddy-email"]'); await sleep(300);
+  check(!(fb._docs.get("public/u_asha").buddies || []).includes("u_neha"), "an unknown email finds no one");
+  await C7.type("#buddy-email", "Asha@Test.in"); await C7.click('[data-act="buddy-email"]', "find a friend by email"); await sleep(500);
+  check((fb._docs.get("public/u_asha").buddies || []).includes("u_neha"), "friend added as a buddy by email");
+  await C6.click('[data-act="email-find"]', "switch email finding off"); await sleep(300);
+  check(!fb._docs.get(hk), "switching off removes the email fingerprint");
+  C6.w.close(); C7.w.close();
 
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });

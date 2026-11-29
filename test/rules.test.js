@@ -342,6 +342,42 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await allow("client switches themselves to a trainer at their gym, keeping history", () => updateDoc(doc(kiran, "users/kiran"), {trainerId: "coach", trainerCode: "ABC123", trainerName: "Ravi", trainerFrom: null}));
   await deny("gym owner reads a client's profile after a move", () => getDoc(doc(gita, "users/kiran")));
 
+  console.log("Races, race groups, city board, buddies by email (build 5)");
+  const race = (over = {}) => ({name: "Bengaluru 10K", kind: "10k", date: "2027-05-16", ym: "2027-05", gm: ["IN|2027-05", "South Asia|2027-05", "Asia|2027-05", "W|2027-05"], city: "Bengaluru", ck: "bengaluru",
+    state: "Karnataka", region: "South India", country: "IN", sub: "South Asia", cont: "Asia", venue: null, url: "https://example.com/race", by: "kiran", byName: "Kiran", src: "user", created: "2026-11-29", reports: [], ...over});
+  await deny("signed-out visitor reads races", () => getDocs(collection(anon, "races")));
+  await allow("member adds a race", () => setDoc(doc(kiran, "races/r1"), race()));
+  await deny("member adds a race in someone else's name", () => setDoc(doc(bob, "races/r2"), race({by: "kiran"})));
+  await deny("member adds a race pretending it was found online", () => setDoc(doc(kiran, "races/r3"), race({src: "auto"})));
+  await deny("race with a link that isn't https", () => setDoc(doc(kiran, "races/r4"), race({url: "javascript:alert(1)"})));
+  await deny("race with extra fields", () => setDoc(doc(kiran, "races/r5"), race({promo: "x"})));
+  await allow("anyone signed in reads the calendar", () => getDocs(query(collection(bob, "races"), where("gm", "array-contains-any", ["IN|2027-05"]))));
+  await deny("someone else overwrites a listing", () => setDoc(doc(bob, "races/r1"), race({by: "bob", name: "Changed"})));
+  await deny("someone else edits a listing", () => updateDoc(doc(bob, "races/r1"), {name: "Changed"}));
+  await allow("someone reports a wrong listing", () => updateDoc(doc(bob, "races/r1"), {reports: ["bob"]}));
+  await deny("reporting on someone else's behalf", () => updateDoc(doc(asha, "races/r1"), {reports: ["bob", "mallory"]}));
+  await deny("someone removes the reports", () => updateDoc(doc(mallory, "races/r1"), {reports: []}));
+  await deny("someone else deletes a listing", () => deleteDoc(doc(bob, "races/r1")));
+  await allow("member joins a race's group", () => setDoc(doc(kiran, "races/r1/people/kiran"), {name: "Kiran", city: "Bengaluru", country: "IN", goal: 3000, share: true, prep: {s4: 12, km4: 80, min4: 600, long8: 15}, result: null, updated: "2026-11-29"}));
+  await deny("member adds someone else to a race's group", () => setDoc(doc(bob, "races/r1/people/asha"), {name: "Asha"}));
+  await deny("race group entry with body weight", () => setDoc(doc(bob, "races/r1/people/bob"), {name: "Bob", prep: {s4: 1, weight: 90}}));
+  await allow("anyone signed in sees who's doing the race", () => getDocs(collection(bob, "races/r1/people")));
+  await allow("member adds their result", () => updateDoc(doc(kiran, "races/r1/people/kiran"), {result: {secs: 2950, place: 120}}));
+  await deny("someone changes another person's result", () => updateDoc(doc(bob, "races/r1/people/kiran"), {result: {secs: 100, place: 1}}));
+  await allow("the person who added the race deletes it", () => deleteDoc(doc(kiran, "races/r1")));
+  await allow("member joins their city board", () => setDoc(doc(kiran, "cityboard/kiran"), {name: "Kiran", ck: "bengaluru", city: "Bengaluru", country: "IN", week: "2026-11-23", cw: "bengaluru|2026-11-23", weekPoints: 40, weekSessions: 3, streak: 2}));
+  await deny("member puts someone else on the city board", () => setDoc(doc(bob, "cityboard/asha"), {name: "Asha", weekPoints: 999}));
+  await deny("city board entry with extra fields", () => setDoc(doc(bob, "cityboard/bob"), {name: "Bob", weekPoints: 1, trainerId: "coach"}));
+  await allow("anyone signed in reads a city board", () => getDocs(query(collection(bob, "cityboard"), where("cw", "==", "bengaluru|2026-11-23"))));
+  const sha = e => require("crypto").createHash("sha256").update(e).digest("hex");
+  const kiranE = env.authenticatedContext("kiran", {email: "Kiran@Example.com"}).firestore();
+  await allow("member lets friends find them by their own email", () => setDoc(doc(kiranE, "emaillookup/" + sha("kiran@example.com")), {uid: "kiran", name: "Kiran", code: "KIRAN777"}));
+  await deny("member claims someone else's email", () => setDoc(doc(kiranE, "emaillookup/" + sha("asha@example.com")), {uid: "kiran", name: "Kiran", code: "KIRAN777"}));
+  await allow("a friend looks up one email", () => getDoc(doc(bob, "emaillookup/" + sha("kiran@example.com"))));
+  await deny("anyone lists every email", () => getDocs(collection(bob, "emaillookup")));
+  await deny("someone else removes the email entry", () => deleteDoc(doc(bob, "emaillookup/" + sha("kiran@example.com"))));
+  await allow("member switches email finding off", () => deleteDoc(doc(kiranE, "emaillookup/" + sha("kiran@example.com"))));
+
   console.log("Deleting an account");
   await deny("stranger deletes a client's account", () => deleteDoc(doc(bob, "users/asha")));
   await deny("trainer deletes their client's account", () => deleteDoc(doc(coach, "users/asha")));

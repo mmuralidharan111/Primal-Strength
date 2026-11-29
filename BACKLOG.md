@@ -44,7 +44,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Decisions (29 Nov 2026): a trainer's change to an upcoming workout → the trainer picks "Just this session" or "Every week from now" each time. Live changes apply straight away on the client's phone with a banner and Undo (exercises already started are never removed). "Tell my coach" pain button during a workout (where + 0–10), trainer alerted; only for clients with health consent. Videos: Claude drafts the list for the top 30–40 exercises, Manas or a trainer approves each; exercises without an approved video fall back to a YouTube search for "<exercise> form".
 - Later (needs the paid Firebase plan): MuscleWiki videos (B).
 
-**5. Events, community and trainer switching — agreed 29 Nov 2026, next to build**
+**5. Events, community and trainer switching — BUILT 29 Nov 2026, waiting to release (see Built, events and community build)**
 - Switching a client's trainer (see the section of that name below): the gym moves clients, or a client picks another trainer at their gym; keep history or start fresh. Decision: when the gym moves a client, the client gets a notice and taps Accept; until then the old trainer stays.
 - Event calendar of races, filtered city → state → region → country → part of a continent → continent → world.
 - Same-event community: find people targeting the same event (HYROX, CrossFit…), compare prep, option to share event-prep progress.
@@ -205,6 +205,16 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (November 2026, events and community build)
+- Switching trainer. Gym owner: trainer detail → "Move clients" → pick clients, the new trainer, and "Keep history" or "Start fresh" → each client gets a request on Today and taps Accept (or "Not for me"); until then the old trainer stays. The owner sees Waiting / Said no and can cancel. Client: Settings → Trainer → "Switch to another trainer" lists the gym's other trainers (or enter any invite code), with the same keep/fresh choice. Old and new trainer get an alert; the old trainer's notes stay private to them; the program carries over; the gym's member record follows the new trainer. "Start fresh" means the database only lets the new trainer read records dated from the switch day (older shared health reports are un-shared); the client can share their full history later from Account.
+- Race calendar (Troop → Race calendar; trainers: Troop → Race calendar): next 12 months, filtered City → State → Region (India: North/South/East/West/Northeast/Central) → Country → Part of continent → Continent → World, and by race type. Members and trainers add races (name, type, date, place, venue, organiser link); duplicates (same date, city and name) are refused; "Report a wrong listing" hides a listing after 3 reports; the person who added it can delete it.
+- Race groups: "I'm doing this race" joins that race's group, open to everyone in the app wherever they live: goal time, result after the race (filled in from the event you logged that day), results leaderboard (fastest first), "Your prep vs the group" (workouts, distance and cardio minutes over 4 weeks, longest outing in 8 weeks; sharing can be switched off). "Make it my goal race" times the member's own program to race day.
+- Today: "Your next race" and "Races near you" (one small look per phone per day).
+- City board (Troop, opt in): weekly points board for everyone in the app in the same city.
+- Buddies by email: "Friends can find me by my email" (off by default; only a SHA-256 fingerprint of the email is stored, and the database checks it is the person's own sign-in email); a friend types the email to add them.
+- Weekly online look for races: GitHub Actions job (`.github/workflows/fetch-races.yml`, Sundays 21:17 UTC) runs `tools/fetch-races.js` (no packages) on the sources in `tools/race-sources.json`, which is **empty until Manas approves sources**. Needs the repo secret `FIREBASE_SERVICE_ACCOUNT`.
+- Privacy policy 1.5 (no new agreement needed: everything new is opt in). Database rules: transfers, gympub, "start fresh" read limit, races and race groups, city board, email lookup. 268 rule checks pass.
 
 ## Built (November 2026, workout editing build)
 - Searchable exercise picker everywhere an exercise is chosen (program builder, one workout to many, swap, add exercise): search as you type by name, muscle or equipment; filters by type and equipment; suggested swaps and recently used at the top; rows show muscles and equipment; "add your own exercise" when nothing matches.

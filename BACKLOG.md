@@ -44,13 +44,14 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Decisions (29 Nov 2026): a trainer's change to an upcoming workout → the trainer picks "Just this session" or "Every week from now" each time. Live changes apply straight away on the client's phone with a banner and Undo (exercises already started are never removed). "Tell my coach" pain button during a workout (where + 0–10), trainer alerted; only for clients with health consent. Videos: Claude drafts the list for the top 30–40 exercises, Manas or a trainer approves each; exercises without an approved video fall back to a YouTube search for "<exercise> form".
 - Later (needs the paid Firebase plan): MuscleWiki videos (B).
 
-**5. Events and community**
+**5. Events, community and trainer switching — agreed 29 Nov 2026, next to build**
+- Switching a client's trainer (see the section of that name below): the gym moves clients, or a client picks another trainer at their gym; keep history or start fresh. Decision: when the gym moves a client, the client gets a notice and taps Accept; until then the old trainer stays.
 - Event calendar of races, filtered city → state → region → country → part of a continent → continent → world.
 - Same-event community: find people targeting the same event (HYROX, CrossFit…), compare prep, option to share event-prep progress.
 - Event leaderboard not limited by location.
 - Nearby race suggestions, and gym city for city-wide leaderboards.
 - Buddies by email (with permission).
-- Decision needed: where race listings come from (added by trainers/users, or a paid race-data source).
+- Race listings (decided 29 Nov 2026): trainers and members add races, and the app also looks online once a week and adds new races to the list. The weekly look needs a scheduled job: plan a free GitHub Actions weekly job that writes to the database with a Firebase service-account key (stored as a GitHub secret; Manas creates it in the Firebase console), so no paid Firebase plan is needed. Sources still to choose: only race sites or feeds whose terms allow automated collection (check each before use); never scrape sites that forbid it. Duplicates merged by name + date + city; members can report a wrong listing.
 
 **6. Play Store and phone features**
 - Play Store readiness: signed release bundle (.aab), target Android 16 (API 36), final app ID decision, store listing, Data safety and health declarations, 12-tester / 14-day closed test.
@@ -79,7 +80,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 
 **Alongside: iPhone app** — starts once the Apple Developer account exists (TestFlight, then App Store, then Apple Health).
 
-## Switching a client's trainer (requested 29 Nov 2026, not yet in a build)
+## Switching a client's trainer (requested 29 Nov 2026, in build 5)
 - **Gym moves clients to another trainer:** when a trainer leaves, the gym owner moves their clients (one, several or all) to another trainer at the gym, from the gym web app. Also usable when a new trainer starts for a specific sport (e.g. a HYROX or swimming coach).
 - **Client switches trainer in the app:** a client picks another trainer at their gym (e.g. the gym's new sport coach), without needing a new invite code.
 - **Keep history or start fresh:** whoever makes the switch chooses whether the new trainer sees the client's past workouts, check-ins and progress, or only what's logged from the switch date. The client's own log is never deleted by the gym (it's the client's data); "start fresh" hides older history from the new trainer.

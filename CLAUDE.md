@@ -70,6 +70,6 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 - Latest release: workout editing build = build-58 (29 Nov 2026), with the security-review fixes. Release = push to `main`. Database rules changed; Manas was given the full rules (confirm he managed to publish — the gym-release rules once failed with "unknown error").
 - Trainer-facing release notes: Claude Doc "Primal Strength: What's New" (https://claude.ai/artifact/LMNFLqDpUS8HWYtwYFx3bc); add each release there.
-- Next: number 5 in `BACKLOG.md`, events and community. Ask where race listings come from.
+- Next build: number 5 in `BACKLOG.md` (events, community and trainer switching), agreed 29 Nov 2026; wait for Manas's go. Race listings: user-added + weekly online look (GitHub Actions job + service account; sources to choose).
 - Parallel: iPhone app is his priority — needs his Apple Developer Program account first.
 - See `BACKLOG.md` for the build plan and full details.

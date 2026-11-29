@@ -995,6 +995,19 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(!!C.$('a[href*="youtube.com/results?search_query=Romanian%20deadlift"]') && !C.$("iframe"), "without a chosen video, a YouTube search");
   await C.click('[data-act="sheet-close"]');
 
+  step = "security-untrusted-summaries";
+  await fb.firestore().collection("public").doc("u_evil").set({name: "Evil <i id=pwn0>x</i>", trainerId: "u_coach", buddies: [], showOnBoard: true, week: monAgo(0),
+    streak: "<img src=x id=pwn1>", planned: "<b id=pwn2>1</b>", pbs30: "<b id=pwn3>", weekSessions: "<b id=pwn4>", weekCounts: {[monAgo(0)]: "<b id=pwn5>"},
+    program: {name: "<b id=pwn6>P</b>", days: "<b id=pwn7>", weeks: 4, week: "<b id=pwn8>"}, lastWorkout: {title: "<b id=pwn9>", date: dAgo(1)}});
+  await sleep(300);
+  await T.click('[data-act="ttab"][data-v="tsquad"]'); await sleep(150);
+  await T.click('[data-act="ttab"][data-v="clients"]'); await sleep(150);
+  await T.click('[data-act="ttab"][data-v="tretention"]'); await sleep(150);
+  check(!T.$('[id^="pwn"]'), "a member's tampered summary can't inject anything into the trainer's screens");
+  check(T.w.eval("(Social.tBoard.find(c => c.id === 'u_evil') || {}).streak") === 0, "summary numbers are cleaned on arrival");
+  await fb.firestore().collection("public").doc("u_evil").delete();
+  await T.click('[data-act="ttab"][data-v="clients"]');
+
   step = "b4-self-builder";
   let SB = await load(null);
   await agree(SB); await sleep(200);

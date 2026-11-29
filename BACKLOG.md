@@ -40,6 +40,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Clients, during a workout (D): add an exercise (from the library or search), remove/skip an exercise, start an empty workout. For trainer-managed clients this changes that session only; the trainer's alert shows what was added or skipped.
 - Self-coached clients edit their own program with the program builder (E).
 - Trainers add or remove individual exercises in a client's workout that isn't logged yet: an upcoming session, or the session the client is doing right now (live). Reason: pain during a session, or not enough work. Needs the in-progress workout shared through the database (new rules).
+- Decisions (29 Nov 2026): a trainer's change to an upcoming workout → the trainer picks "Just this session" or "Every week from now" each time. Live changes apply straight away on the client's phone with a banner and Undo (exercises already started are never removed). "Tell my coach" pain button during a workout (where + 0–10), trainer alerted; only for clients with health consent. Videos: Claude drafts the list for the top 30–40 exercises, Manas or a trainer approves each; exercises without an approved video fall back to a YouTube search for "<exercise> form".
 - Later (needs the paid Firebase plan): MuscleWiki videos (B).
 
 **5. Events and community**

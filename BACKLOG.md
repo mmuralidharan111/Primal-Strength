@@ -34,7 +34,15 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Owner action lists: clients needing a new program, new clients without a program, defaulters (overdue or unpaid), memberships ending in 30 days.
 - Extras from the retention backlog: revenue at risk (item 20), owner win-back list (item 11), exit reason (item 16), trainer retention ranking (item 17).
 
-**4. Events and community**
+**4. Workout editing and form videos — agreed 29 Nov 2026, next to build** (Events and community moves to 5)
+- Form videos (A): a "How to do it" button on every exercise. Curated YouTube demo videos (played in the app, or opened in the YouTube app if the player is blocked); trainers can add their own demo video link per exercise. Start with the most-used 30–40 exercises; Manas or a trainer approves each video. OPEX: confirm their channel/playlist and ask permission.
+- Trainers delete workouts they logged for a client (gym screen) and one-offs they sent (C). Client-logged history stays the client's.
+- Clients, during a workout (D): add an exercise (from the library or search), remove/skip an exercise, start an empty workout. For trainer-managed clients this changes that session only; the trainer's alert shows what was added or skipped.
+- Self-coached clients edit their own program with the program builder (E).
+- Trainers add or remove individual exercises in a client's workout that isn't logged yet: an upcoming session, or the session the client is doing right now (live). Reason: pain during a session, or not enough work. Needs the in-progress workout shared through the database (new rules).
+- Later (needs the paid Firebase plan): MuscleWiki videos (B).
+
+**5. Events and community**
 - Event calendar of races, filtered city → state → region → country → part of a continent → continent → world.
 - Same-event community: find people targeting the same event (HYROX, CrossFit…), compare prep, option to share event-prep progress.
 - Event leaderboard not limited by location.
@@ -42,26 +50,26 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Buddies by email (with permission).
 - Decision needed: where race listings come from (added by trainers/users, or a paid race-data source).
 
-**5. Play Store and phone features**
+**6. Play Store and phone features**
 - Play Store readiness: signed release bundle (.aab), target Android 16 (API 36), final app ID decision, store listing, Data safety and health declarations, 12-tester / 14-day closed test.
 - Firebase App Check.
 - Wearables via Health Connect (steps, heart rate, sleep, workouts, VO2 max; covers Fitbit, Samsung, Oura, Whoop, Strava, Ultrahuman and others).
 - Wearable data on the gym big screen (coach chooses what to show).
 - Email verification back on, after Firebase emails are sent through your own Gmail (SMTP).
 
-**6. Blaze plan: storage, notifications, AI** (switch on Firebase's paid Blaze plan once)
+**7. Blaze plan: storage, notifications, AI** (switch on Firebase's paid Blaze plan once)
 - Health report files on all devices (shared with the trainer only when the report is shared).
 - Progress photos for bodybuilding/physique.
 - Push notifications for trainer alerts and buddy high-fives.
 - AI insights for trainers and AI coaching (Claude API key).
 - Age verification and parental consent for under-18s (DPDP Act).
 
-**7. Video coaching**
+**8. Video coaching**
 - Scheduled call links per session (Google Meet / Jitsi), logged against the client.
-- Form-check videos: client records a set, trainer replies later (needs storage from build 6).
+- Form-check videos: client records a set, trainer replies later (needs storage from build 7).
 - In-app video calls through a provider (100ms, Agora, Daily).
 
-**8. Online payments**
+**9. Online payments**
 - Paid client plans: app only / weekly check-in without or with video / video every workout.
 - Billing and payouts for independent trainers (Razorpay Route, trainer KYC).
 - Members pay online through Razorpay, with GST invoices (needs the Blaze plan, a Razorpay business account with KYC, and a small server). Builds on the gym web app's hand-recorded payments (build 3).
@@ -93,7 +101,7 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 15. **Anniversary badges.** 3, 6 and 12 months as a member.
 16. **Exit reason.** (Going into build 3, gym web app.) One question when a member goes inactive or deletes their account: cost, time, injury, moved, lost interest, other. Owner sees totals.
 17. **Trainer retention ranking.** (Going into build 3, gym web app.) Owner view ranking trainers by how long their clients keep training.
-18. **Member reminders by push**, e.g. "You planned Mon/Wed/Fri, missed Wednesday", plus a streak-saver reminder. Needs push notifications (Blaze plan, build 6).
+18. **Member reminders by push**, e.g. "You planned Mon/Wed/Fri, missed Wednesday", plus a streak-saver reminder. Needs push notifications (Blaze plan, build 7).
 19. **WhatsApp automated reminders** through the WhatsApp Business API. Charged per message; later.
 20. **Revenue at risk.** (Going into build 3, gym web app.) At-risk members × membership fee. Needs membership fees (payments build) or a fee entered by hand.
 

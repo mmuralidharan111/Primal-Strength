@@ -68,6 +68,6 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 - Latest release: gym web app = build-56 (25 Nov 2026). Release = push to `main`.
 - Manas got "unknown error" publishing the gym-web-app rules in the console; `firestore.rules` was then rewritten without inline `? :` conditionals (same behaviour, 187 checks pass). That rewrite is on branch `claude/inspiring-euler-p66uye`, not yet on `main`; confirm he managed to publish.
-- Next after that: number 4, events and community. Ask where race listings should come from.
+- Next build: number 4 in `BACKLOG.md` (workout editing + form videos), agreed 29 Nov 2026; wait for Manas's go. Then 5, events and community (ask where race listings come from).
 - Parallel: iPhone app is his priority — needs his Apple Developer Program account first.
 - See `BACKLOG.md` for the build plan and full details.

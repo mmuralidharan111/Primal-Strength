@@ -79,6 +79,12 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 
 **Alongside: iPhone app** — starts once the Apple Developer account exists (TestFlight, then App Store, then Apple Health).
 
+## Switching a client's trainer (requested 29 Nov 2026, not yet in a build)
+- **Gym moves clients to another trainer:** when a trainer leaves, the gym owner moves their clients (one, several or all) to another trainer at the gym, from the gym web app. Also usable when a new trainer starts for a specific sport (e.g. a HYROX or swimming coach).
+- **Client switches trainer in the app:** a client picks another trainer at their gym (e.g. the gym's new sport coach), without needing a new invite code.
+- **Keep history or start fresh:** whoever makes the switch chooses whether the new trainer sees the client's past workouts, check-ins and progress, or only what's logged from the switch date. The client's own log is never deleted by the gym (it's the client's data); "start fresh" hides older history from the new trainer.
+- To work out when building: does the client need to agree before a gym-initiated move (their data goes to a new trainer, so recommended: the client gets a notice and taps Accept); whether the old trainer's private notes, program and one-offs carry over (notes stay with the old trainer unless the gym chooses to hand them over); the gym member record and attendance follow the new trainer; the old trainer loses access at once. Needs new database rules (today only the client can change their trainer, through an invite code).
+
 ## Retention features (requested 24 Nov 2026)
 
 Goal: spot members slipping earlier, get trainers and owners to act, give members reasons to stay, and show owners what works. Most of this runs on the free Firebase plan; exceptions are marked.

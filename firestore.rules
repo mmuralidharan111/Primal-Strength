@@ -44,22 +44,30 @@ service cloud.firestore {
       // Deleting your own account
       allow delete: if isMe(uid);
 
-      // Workouts, cardio, check-ins, DEXA scans and health reports
+      // Workouts, cardio, check-ins, DEXA scans, health reports, and the workout open right now (live/now)
       match /{col}/{doc} {
         allow read: if isMe(uid)
           || (isTrainerOf(uid) && (col != 'reports' || resource.data.get('shared', false) == true));
         // The person themselves. Only their trainer can approve a workout (approval counts as attendance),
         // so a client can't add, change or remove the approval on their own workouts.
-        allow create: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports']
+        allow create: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports', 'live']
           && (col != 'sessions' || request.resource.data.get('approved', null) == null);
-        allow update: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports']
+        allow update: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports', 'live']
           && (col != 'sessions' || request.resource.data.get('approved', null) == resource.data.get('approved', null));
-        allow delete: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports'];
+        allow delete: if isMe(uid) && col in ['sessions', 'cardio', 'body', 'dexa', 'reports', 'live'];
         // Trainer logging a client's workout on the gym screen
         allow create: if col == 'sessions' && isTrainerOf(uid);
         // Trainer approving a workout: the approval is the only thing they may change in what a client logged
         allow update: if col == 'sessions' && isTrainerOf(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approved']);
+        // Trainer deleting a workout they logged themselves (gym screen); what the client logged stays theirs
+        allow delete: if col == 'sessions' && isTrainerOf(uid)
+          && (resource.data.get('loggedBy', null) == request.auth.uid
+              || (resource.data.get('loggedOn', null) == 'gym screen' && resource.data.get('approved', {}).get('by', null) == request.auth.uid));
+        // Trainer changing the client's workout while it's open: they may only add commands (add or remove an exercise)
+        allow update: if col == 'live' && isTrainerOf(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cmds'])
+          && request.resource.data.cmds is list && request.resource.data.cmds.size() <= 60;
       }
     }
 
@@ -236,6 +244,16 @@ service cloud.firestore {
       allow delete: if isMe(tid);
     }
 
+    // A trainer's form videos: one link per exercise; their clients watch them
+    match /trainers/{tid}/videos/{vid} {
+      allow read: if isMe(tid) || (signedIn() && userData(request.auth.uid).get('trainerId', null) == tid);
+      allow create, update: if isMe(tid) && request.resource.data.keys().hasOnly(['n', 'url', 'at'])
+        && request.resource.data.url is string && request.resource.data.url.size() <= 300
+        && request.resource.data.url.matches('https://(www[.]|m[.])?(youtube[.]com|youtu[.]be|vimeo[.]com|drive[.]google[.]com|instagram[.]com)/.*')
+        && textUpTo(request.resource.data, 'n', 80);
+      allow delete: if isMe(tid);
+    }
+
     // A trainer's squads (client groups)
     match /trainers/{tid}/squads/{sid} {
       allow read, write: if isMe(tid);
@@ -257,7 +275,7 @@ service cloud.firestore {
         && userData(request.auth.uid).get('trainerId', null) == tid
         && request.resource.data.keys().hasOnly(['clientId', 'clientName', 'kind', 'sessionId', 'title', 'text', 'day', 'date',
              'week', 'sets', 'durationMin', 'backPain', 'result', 'weight', 'notes', 'read', 'ts'])
-        && request.resource.data.get('kind', 'workout') in ['workout', 'profile', 'deleted']
+        && request.resource.data.get('kind', 'workout') in ['workout', 'profile', 'deleted', 'pain']
         && request.resource.data.get('read', false) == false
         && textUpTo(request.resource.data, 'clientName', 120) && textUpTo(request.resource.data, 'title', 200)
         && textUpTo(request.resource.data, 'text', 500) && textUpTo(request.resource.data, 'result', 300)

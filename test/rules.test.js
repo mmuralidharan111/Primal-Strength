@@ -62,6 +62,10 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
     await setDoc(doc(db, "gyms/gita/members/m1"), {name: "Ravi Kumar", phone: "9845000001", status: "active", due: 0, uid: null});
     await setDoc(doc(db, "gyms/gita/payments/p1"), {memberId: "m1", memberName: "Ravi Kumar", total: 1770, paid: 1770, mode: "cash", receipt: "PG/2026-27/0001", by: "gita", date: "2026-11-02"});
     await setDoc(doc(db, "gyms/gita/counters/receipt-2026-27"), {n: 1});
+    // build 4: live workout, a gym-screen workout logged by the coach, a coach's form video
+    await setDoc(doc(db, "users/asha/live/now"), {sid: "s50", title: "Day A", active: true, ex: [], cmds: []});
+    await setDoc(doc(db, "users/asha/sessions/gym1"), {date: "2026-11-20", title: "Day A", loggedOn: "gym screen", loggedBy: "coach", approved: {by: "coach", at: "2026-11-20"}});
+    await setDoc(doc(db, "trainers/coach/videos/goblet-squat"), {n: "Goblet squat", url: "https://youtu.be/abcdefghijk", at: "2026-11-29"});
   });
   const as = uid => env.authenticatedContext(uid).firestore();
   const anon = env.unauthenticatedContext().firestore();
@@ -272,6 +276,26 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("a client turns themselves into front desk", () => updateDoc(doc(bob, "users/bob"), {role: "desk"}));
   await allow("owner removes a front desk's access", () => deleteDoc(doc(gita, "gyms/gita/staff/newdesk")));
   await deny("removed front desk records a payment", () => setDoc(doc(newdesk, "gyms/gita/payments/p6"), pay("newdesk")));
+
+  console.log("Build 4: live workout edits, pain alerts, trainer deletes, form videos");
+  await allow("client shares the workout they're doing", () => setDoc(doc(asha, "users/asha/live/now"), {sid: "s51", title: "Day B", active: true, ex: [], cmds: []}));
+  await allow("trainer reads their client's live workout", () => getDoc(doc(coach, "users/asha/live/now")));
+  await allow("trainer adds an exercise to the live workout", () => updateDoc(doc(coach, "users/asha/live/now"), {cmds: [{id: "c1", op: "add", n: "Goblet squat"}]}));
+  await deny("trainer changes anything else in the live workout", () => updateDoc(doc(coach, "users/asha/live/now"), {title: "Hacked"}));
+  await deny("another trainer changes the live workout", () => updateDoc(doc(coach2, "users/asha/live/now"), {cmds: []}));
+  await deny("a stranger reads the live workout", () => getDoc(doc(bob, "users/asha/live/now")));
+  await deny("gym owner reads the live workout", () => getDoc(doc(gita, "users/asha/live/now")));
+  await allow("client ends their live workout", () => deleteDoc(doc(asha, "users/asha/live/now")));
+  await deny("trainer deletes a workout the client logged", () => deleteDoc(doc(coach, "users/asha/sessions/s9")));
+  await deny("another trainer deletes the gym-screen workout", () => deleteDoc(doc(coach2, "users/asha/sessions/gym1")));
+  await allow("trainer deletes a workout they logged on the gym screen", () => deleteDoc(doc(coach, "users/asha/sessions/gym1")));
+  await allow("client tells their coach something hurts", () => addDoc(collection(asha, "trainers/coach/alerts"), {clientId: "asha", clientName: "Asha", kind: "pain", title: "Knee pain 6/10", text: "Sharp on squats", date: "2026-11-29", read: false}));
+  await deny("client sends an alert of an unknown kind", () => addDoc(collection(asha, "trainers/coach/alerts"), {clientId: "asha", kind: "promo", title: "x", read: false}));
+  await allow("client watches their coach's form videos", () => getDocs(collection(asha, "trainers/coach/videos")));
+  await deny("someone else's client reads the coach's videos", () => getDocs(collection(bob, "trainers/coach/videos")));
+  await allow("trainer saves a YouTube form video", () => setDoc(doc(coach, "trainers/coach/videos/back-squat"), {n: "Back squat", url: "https://www.youtube.com/watch?v=abcdefghijk", at: "2026-11-29"}));
+  await deny("trainer saves a link to some other website", () => setDoc(doc(coach, "trainers/coach/videos/deadlift"), {n: "Deadlift", url: "https://evil.example.com/x", at: "2026-11-29"}));
+  await deny("a client adds a video to their coach's list", () => setDoc(doc(asha, "trainers/coach/videos/x"), {n: "X", url: "https://youtu.be/abcdefghijk", at: "2026-11-29"}));
 
   console.log("Deleting an account");
   await deny("stranger deletes a client's account", () => deleteDoc(doc(bob, "users/asha")));

@@ -34,7 +34,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Owner action lists: clients needing a new program, new clients without a program, defaulters (overdue or unpaid), memberships ending in 30 days.
 - Extras from the retention backlog: revenue at risk (item 20), owner win-back list (item 11), exit reason (item 16), trainer retention ranking (item 17).
 
-**4. Workout editing and form videos — agreed 29 Nov 2026, next to build** (Events and community moves to 5)
+**4. Workout editing and form videos — BUILT 29 Nov 2026 (see Built, workout editing build)** (Events and community moves to 5)
 - Form videos (A): a "How to do it" button on every exercise. Curated YouTube demo videos (played in the app, or opened in the YouTube app if the player is blocked); trainers can add their own demo video link per exercise. Start with the most-used 30–40 exercises; Manas or a trainer approves each video. OPEX: confirm their channel/playlist and ask permission.
 - Trainers delete workouts they logged for a client (gym screen) and one-offs they sent (C). Client-logged history stays the client's.
 - Clients, during a workout (D): add an exercise (from the library or search), remove/skip an exercise, start an empty workout. For trainer-managed clients this changes that session only; the trainer's alert shows what was added or skipped.
@@ -198,6 +198,17 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (November 2026, workout editing build)
+- Searchable exercise picker everywhere an exercise is chosen (program builder, one workout to many, swap, add exercise): search as you type by name, muscle or equipment; filters by type and equipment; suggested swaps and recently used at the top; rows show muscles and equipment; "add your own exercise" when nothing matches.
+- Clients during a workout: add an exercise, remove one (from the exercise's ⓘ menu), and start an empty workout (Workouts tab). Changes are saved on the workout and listed on the trainer's alert ("Added: …; Skipped: …").
+- Self-coached clients edit or build their own program with the program builder (Settings → Program).
+- Trainers on a client's Program tab: "+ Add exercise" and × per exercise, then "Just this session" (shown as "Added/Skipped for next session") or "Every week from now".
+- Live: while a client trains, the trainer sees "Training now" on the client's overview (exercises and sets done) and can add or remove exercises; the client's phone applies them straight away with a notice and Undo; exercises already started aren't removed.
+- "Something hurts? Tell my coach" during a workout (health consent only): where + 0–10 + note → trainer alert; opens the client's overview to adjust the live workout.
+- Trainers delete workouts they logged on the gym screen (and their attendance) and remove one-off workouts they sent. Client-logged workouts stay the client's (database rule).
+- Form videos: ▶ on every exercise in a workout and "How to do it" in its ⓘ menu. Trainers choose a video per exercise (Account → Form videos; YouTube, Vimeo, Google Drive or Instagram links only); clients see it embedded. Without one, a YouTube search for the exercise.
+- Database rules: live workout doc (client writes, trainer may only add commands), trainer delete of their own gym-screen workouts, pain alerts, trainers' videos (host-restricted). 205 rule checks pass. Privacy policy v1.4.
 
 ## Built (November 2026, gym web app build)
 - Gym owners and a new **Front desk** login get a web app with a side menu on big screens (front-desk PC, laptop, tablet) and bottom tabs on phones. Owner: Dashboard, Members, Check-in, Payments, Retention, Settings. Front desk: Check-in, Members, Payments, Account.

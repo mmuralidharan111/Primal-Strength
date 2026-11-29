@@ -1,6 +1,6 @@
 # Primal Strength: architecture and code review guide
 
-This guide is for an outside developer reviewing the app's code, security and build. It describes the code as of the gym web app build (25 Nov 2026). Diagrams use Mermaid, so GitHub draws them.
+This guide is for an outside developer reviewing the app's code, security and build. It describes the code as of the workout editing build (29 Nov 2026). Diagrams use Mermaid, so GitHub draws them.
 
 **Contents**
 1. What the app is
@@ -78,7 +78,7 @@ flowchart LR
 | `firebase.json` | Emulator configuration for the rules tests. |
 | `capacitor.config.json` | Android shell settings: WebView debugging off, mixed content off. |
 | `test/smoke.js` | End-to-end test: loads the app in jsdom with an in-memory Firebase stand-in and clicks through every role's flows. |
-| `test/rules.test.js` | 149 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
+| `test/rules.test.js` | 205 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
 | `.github/workflows/build-apk.yml` | CI: tests, Android build, signing, release, Pages deploy. |
 | `.github/workflows/rules-check.yml` | The same tests on `test/**` branches, with no release. |
 | `docs/play-data-safety.md` | Play Store Data safety answers, kept in step with the privacy policy. |
@@ -175,6 +175,8 @@ erDiagram
 | `trainers/{tid}/notes`, `squads` | the trainer | private notes; client groups ("troops") |
 | `trainers/{tid}/attendance` | the trainer | approved workouts and class roll calls, for billing |
 | `trainers/{tid}/calls` | the trainer | weekly call list outcomes: called, back, lost |
+| `trainers/{tid}/videos` | the trainer (YouTube, Vimeo, Drive or Instagram links only); their clients read | one demo video link per exercise |
+| `users/{uid}/live/now` | the client; their trainer may only append `cmds` | the workout open right now, mirrored for live trainer edits; deleted when the workout ends |
 | `challenges/{cid}` + `entries/{uid}` | trainer; each client writes their own entry | coach challenges and leaderboards |
 | `classes/{cid}` | the trainer | recurring classes |
 | `gyms/{ownerUid}` | the owner | gym name, GSTIN, GST rate, SAC, address, receipt prefix, win-back message, front-desk code, trainer list (copied by the owner's app so the desk can assign trainers) |
@@ -215,7 +217,7 @@ Security model, in short:
 - **Gym owners** read `public/{uid}` summaries, attendance, call outcomes, challenges and classes for trainers whose `gymId` is theirs (`ownsGymOfTrainer`). They can't read client user documents, logs, notes or alerts.
 - **Alerts** a client writes to their trainer are limited to known fields and lengths.
 - **Gym records** (`gyms/{gid}/…`) are readable and writable only by the gym's team: the owner (`isMe(gid)`) or a front desk with a staff record (`isDeskOf(gid)`, an `exists()` check). Trainers and members can't read them. Payment records are append-only for the front desk.
-- **Tests:** `test/rules.test.js` has 149 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
+- **Tests:** `test/rules.test.js` has 205 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
 
 ## 7. Main data flows
 

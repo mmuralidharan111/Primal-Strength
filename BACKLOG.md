@@ -44,7 +44,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Decisions (29 Nov 2026): a trainer's change to an upcoming workout → the trainer picks "Just this session" or "Every week from now" each time. Live changes apply straight away on the client's phone with a banner and Undo (exercises already started are never removed). "Tell my coach" pain button during a workout (where + 0–10), trainer alerted; only for clients with health consent. Videos: Claude drafts the list for the top 30–40 exercises, Manas or a trainer approves each; exercises without an approved video fall back to a YouTube search for "<exercise> form".
 - Later (needs the paid Firebase plan): MuscleWiki videos (B).
 
-**5. Events, community and trainer switching — BUILT 29 Nov 2026, waiting to release (see Built, events and community build)**
+**5. Events, community and trainer switching — BUILT and released as build-59, 29 Nov 2026 (see Built, events and community build)**
 - Switching a client's trainer (see the section of that name below): the gym moves clients, or a client picks another trainer at their gym; keep history or start fresh. Decision: when the gym moves a client, the client gets a notice and taps Accept; until then the old trainer stays.
 - Event calendar of races, filtered city → state → region → country → part of a continent → continent → world.
 - Same-event community: find people targeting the same event (HYROX, CrossFit…), compare prep, option to share event-prep progress.

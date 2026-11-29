@@ -70,8 +70,8 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 ## Current state (24 Nov 2026)
 
-- Build 5 (events, community, trainer switching) is built on branch `claude/inspiring-euler-p66uye`, waiting for Manas to say release. Race sources for the weekly look still to be approved (list empty); Manas needs to create the service-account secret.
-- Latest release: workout editing build = build-58 (29 Nov 2026), with the security-review fixes. Release = push to `main`. Database rules changed; Manas was given the full rules (confirm he managed to publish — the gym-release rules once failed with "unknown error").
+- Latest release: events, community and trainer switching = build-59 (29 Nov 2026). Release = push to `main`. Database rules changed; Manas was given the full rules (confirm he published them). Still open: race sources for the weekly look (list empty, candidates RunSignup, World Triathlon, RunDida, Race Roster — terms not yet checked) and the `FIREBASE_SERVICE_ACCOUNT` secret.
+- Previous: workout editing = build-58 (29 Nov 2026).
 - Trainer-facing release notes: Claude Doc "Primal Strength: What's New" (https://claude.ai/artifact/LMNFLqDpUS8HWYtwYFx3bc); add each release there.
 - Parallel: iPhone app is his priority — needs his Apple Developer Program account first.
 - See `BACKLOG.md` for the build plan and full details.

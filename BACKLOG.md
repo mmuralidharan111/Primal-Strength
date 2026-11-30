@@ -53,33 +53,55 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Buddies by email (with permission).
 - Race listings (decided 29 Nov 2026): trainers and members add races, and the app also looks online once a week and adds new races to the list. The weekly look needs a scheduled job: plan a free GitHub Actions weekly job that writes to the database with a Firebase service-account key (stored as a GitHub secret; Manas creates it in the Firebase console), so no paid Firebase plan is needed. Sources still to choose: only race sites or feeds whose terms allow automated collection (check each before use); never scrape sites that forbid it. Duplicates merged by name + date + city; members can report a wrong listing.
 
-**6. Play Store and phone features**
+**6. Gym rewards, referrals, seasons and naming — proposed 30 Nov 2026 as the next build (waiting for Manas's go)**
 - Rename "client" in the app (decided 30 Nov 2026): people on the gym's side (the gym's member list, owner and front-desk screens, gym reports) are **members**; people using the app for training or a sport, with or without a trainer, are **athletes** (e.g. a trainer's "Clients" tab becomes "Athletes"). On-screen words only: no change to accounts or data, code identifiers can stay. Also update the privacy policy wording, the What's New doc and the store listing.
+- Gym rewards shop (gamification idea 1): members spend points on real rewards the gym sets up (free PT session, protein shake, merch, ₹ off renewal); front desk marks a reward redeemed; owner sees what was redeemed and what it cost.
+- Bring-a-friend quests (idea 2): invite a friend for a trial, badge + reward when they join; the gym sees who referred whom (referral count per member, joined/not yet).
+- Seasons (idea 3): 6–8 week themed seasons (e.g. "Monsoon Season", "Road to HYROX") lined up with program blocks; season boards reset so newcomers can compete; season badges; a natural renewal moment.
+- Gym Hall of Fame (idea 4): gym records board (heaviest lifts, fastest 5 km, longest streak…), records confirmed by a trainer, shown on the gym TV screen.
+
+**7. Play Store and phone features**
 - Play Store readiness: signed release bundle (.aab), target Android 16 (API 36), final app ID decision, store listing, Data safety and health declarations, 12-tester / 14-day closed test.
 - Firebase App Check.
 - Wearables via Health Connect (steps, heart rate, sleep, workouts, VO2 max; covers Fitbit, Samsung, Oura, Whoop, Strava, Ultrahuman and others).
 - Wearable data on the gym big screen (coach chooses what to show).
 - Email verification back on, after Firebase emails are sent through your own Gmail (SMTP).
 
-**7. Blaze plan: storage, notifications, AI** (switch on Firebase's paid Blaze plan once)
+**8. Blaze plan: storage, notifications, AI** (switch on Firebase's paid Blaze plan once)
 - Health report files on all devices (shared with the trainer only when the report is shared).
 - Progress photos for bodybuilding/physique.
 - Push notifications for trainer alerts and buddy high-fives.
 - AI insights for trainers and AI coaching (Claude API key).
 - Age verification and parental consent for under-18s (DPDP Act).
 
-**8. Video coaching**
+**9. Video coaching**
 - Scheduled call links per session (Google Meet / Jitsi), logged against the client.
-- Form-check videos: client records a set, trainer replies later (needs storage from build 7).
+- Form-check videos: client records a set, trainer replies later (needs storage from build 8).
 - In-app video calls through a provider (100ms, Agora, Daily).
 
-**9. Online payments**
+**10. Online payments**
 - Paid client plans: app only / weekly check-in without or with video / video every workout.
 - Billing and payouts for independent trainers (Razorpay Route, trainer KYC).
 - Members pay online through Razorpay, with GST invoices (needs the Blaze plan, a Razorpay business account with KYC, and a small server). Builds on the gym web app's hand-recorded payments (build 3).
 - Privacy documents: gym terms, 72-hour breach plan, retention rule for inactive accounts.
 
 **Alongside: iPhone app** — starts once the Apple Developer account exists (TestFlight, then App Store, then Apple Health).
+
+## Gamification for gyms and trainers (requested 30 Nov 2026)
+Ideas from a look at other gamified fitness apps, chosen for what gyms and trainers pay for (members who stay longer, come more often, bring friends and buy PT; clients who stick with a trainer). Ideas 1–4 are proposed for build 6.
+1. **Gym rewards shop** — points buy real rewards the gym chooses; front desk redeems. *(build 6)*
+2. **Bring-a-friend quests** — referral badge + reward; gym sees who referred whom. *(build 6)*
+3. **Seasons** — 6–8 week themed seasons tied to program blocks, season boards and badges. *(build 6)*
+4. **Gym Hall of Fame** — trainer-confirmed gym records on the TV screen. *(build 6)*
+5. **Gym vs gym league** — monthly league between gyms or branches ("guilds" = gyms); spreads the app to other gyms.
+6. **Team battles** — troops compete inside the gym with team points, a captain and team badges (builds on troops and challenges).
+7. **Weekly quests** — small weekly goals set by the trainer or picked automatically ("3 workouts, 1 mobility, 1 class"), bonus points.
+8. **Athlete stats** — stat card (Strength, Endurance, Mobility, Consistency) from logged data; type (Lifter, Runner, Hybrid) from sport.
+9. **Streak freezes** — earn a freeze every 4 consistent weeks; spend it to save a streak.
+10. **Rescue a buddy** — nudge a buddy who's gone quiet; points for bringing them back.
+11. **Group journeys** — a troop or the whole gym covers a shared route ("Kashmir to Kanyakumari") with a progress map.
+12. **Trainer badges and boards** — badges for client retention and attendance (builds on the trainer ranking).
+- Keep light / skip: full RPG story, character art and classes (costly content that wears off; seasons and group journeys give the story feel); mental-health prompts only as a light weekly check-in under the health consent, no medical advice; no paid items or loot boxes.
 
 ## Switching a client's trainer (requested 29 Nov 2026, in build 5)
 - **Gym moves clients to another trainer:** when a trainer leaves, the gym owner moves their clients (one, several or all) to another trainer at the gym, from the gym web app. Also usable when a new trainer starts for a specific sport (e.g. a HYROX or swimming coach).
@@ -111,7 +133,7 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 15. **Anniversary badges.** 3, 6 and 12 months as a member.
 16. **Exit reason.** (Going into build 3, gym web app.) One question when a member goes inactive or deletes their account: cost, time, injury, moved, lost interest, other. Owner sees totals.
 17. **Trainer retention ranking.** (Going into build 3, gym web app.) Owner view ranking trainers by how long their clients keep training.
-18. **Member reminders by push**, e.g. "You planned Mon/Wed/Fri, missed Wednesday", plus a streak-saver reminder. Needs push notifications (Blaze plan, build 7).
+18. **Member reminders by push**, e.g. "You planned Mon/Wed/Fri, missed Wednesday", plus a streak-saver reminder. Needs push notifications (Blaze plan, build 8).
 19. **WhatsApp automated reminders** through the WhatsApp Business API. Charged per message; later.
 20. **Revenue at risk.** (Going into build 3, gym web app.) At-risk members × membership fee. Needs membership fees (payments build) or a fee entered by hand.
 

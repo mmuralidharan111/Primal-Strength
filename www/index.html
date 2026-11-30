@@ -1618,6 +1618,32 @@ function nextWorkout(){
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const fmt = (v, d=1) => v == null || v === "" || isNaN(v) ? "–" : (+v).toFixed(d).replace(/\.0+$/,"");
 let toastT;
+/* ============ Safety net for the screen ============
+   Every screen is built as an HTML string and then parsed in an inert <template> (nothing in it runs or loads),
+   cleaned, and only then put on the page. The app itself never uses inline event handlers, scripts, plugins
+   or javascript: links, so any that turn up came from someone's data: they are removed. This sits behind esc(),
+   which remains the first line of defence. */
+const DROP_TAGS = new Set(["SCRIPT", "OBJECT", "EMBED", "APPLET", "BASE", "META", "LINK", "STYLE", "NOSCRIPT", "TEMPLATE", "FRAME", "FRAMESET", "ANIMATE", "SET", "ANIMATEMOTION", "ANIMATETRANSFORM", "FOREIGNOBJECT", "HANDLER", "LISTENER"]);
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "xlink:href", "poster", "background", "lowsrc", "dynsrc", "ping", "cite", "data", "codebase"]);
+const SAFE_FRAME = /^https:\/\/www\.youtube-nocookie\.com\/embed\/[A-Za-z0-9_-]{6,20}\?/;
+function scrub(root){
+  const w = document.createTreeWalker(root, 1), kill = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()){
+    const tag = String(n.tagName || "").toUpperCase();
+    if (DROP_TAGS.has(tag) || (tag === "IFRAME" && !SAFE_FRAME.test(n.getAttribute("src") || ""))){ kill.push(n); continue; }
+    for (const a of [...n.attributes]){
+      const k = a.name.toLowerCase(), v = a.value.toLowerCase().replace(/[\s\u0000-\u001f]+/g, "");
+      if (k.startsWith("on") || k === "srcdoc" || k === "formaction" || k === "srcset" || k === "is"
+        || (URL_ATTRS.has(k) && /^(javascript|vbscript|data|file):/.test(v) && !(k === "src" && tag === "IMG" && /^data:image\/(png|jpe?g|gif|webp);/.test(v))))
+        n.removeAttribute(a.name);
+    }
+  }
+  kill.forEach(n => n.remove());
+}
+function setHTML(el, html){
+  const t = document.createElement("template"); t.innerHTML = html; scrub(t.content);
+  el.replaceChildren(t.content);
+}
 function toast(msg){
   let el = document.getElementById("toast");
   if (!el){ el = document.createElement("div"); el.id = "toast"; el.className = "toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
@@ -1691,7 +1717,7 @@ function barChart(rows, {h=170} = {}){
 const app = document.getElementById("app");
 let pendingRender = false;
 function render(){
-  if (!S.ready){ app.innerHTML = `<main><div class="wrap"><p class="muted">Opening your log…</p></div></main>`; return; }
+  if (!S.ready){ setHTML(app, `<main><div class="wrap"><p class="muted">Opening your log…</p></div></main>`); return; }
   const ae = document.activeElement;
   if (!S.forceRender && (S.view === "log" || S.view === "builder" || S.view === "onboard")) return;
   if (!S.forceRender && S.view === "gym" && ae && ae.matches && ae.matches("[data-gin]")){ pendingRender = true; return; }
@@ -1727,7 +1753,7 @@ function render(){
     }</div></main>` + nav();
   }
   html += timerHTML() + wtHTML() + sheetHTML();
-  app.innerHTML = html;
+  setHTML(app, html);
 }
 function header(){
   const w = weekOf(today()), ph = phaseOf(w);
@@ -2220,7 +2246,7 @@ async function deleteAccount(pass){
       if (u.email) await emailHash(u.email).then(h => del(db.collection("emaillookup").doc(h))).catch(() => {});
       for (const r of ((me.settings || {}).races || [])) if (r && r.id) await del(db.collection("races").doc(String(r.id)).collection("people").doc(uid));
     }
-    { const rq = await db.collection("races").where("by", "==", uid).get().catch(() => null);
+    { const rq = await db.collection("races").where("by", "==", uid).limit(300).get().catch(() => null);
       if (rq) for (const d of rq.docs) await del(db.collection("races").doc(d.id)); }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
@@ -3223,10 +3249,10 @@ function applyAutofill(){
 }
 app.addEventListener("input", ev => {
   const el = ev.target;
-  if (el.id === "xp-q" && S.sheet && S.sheet.pk){ S.sheet.pk.q = el.value; const r = document.getElementById("xp-res"); if (r) r.innerHTML = pickResults(S.sheet.pk); const nm = document.getElementById("xp-name"); if (nm) nm.value = el.value; return; }
-  if (el.id === "vq"){ S.ui.vq = el.value; const r = document.getElementById("vq-res"); if (r){ const q = el.value.toLowerCase(); r.innerHTML = videoRows(LIB.filter(e => !q || pickText(e).includes(q)), Social.videos || {}); } return; }
-  if (el.id === "g-q"){ S.ui.gq = el.value; const r = document.getElementById("g-res"); if (r) r.innerHTML = checkinResults(); return; }
-  if (el.id === "gm-q"){ S.ui.gmq = el.value; const r = document.getElementById("gm-body"); if (r) r.innerHTML = memberRows(); return; }
+  if (el.id === "xp-q" && S.sheet && S.sheet.pk){ S.sheet.pk.q = el.value; const r = document.getElementById("xp-res"); if (r) setHTML(r, pickResults(S.sheet.pk)); const nm = document.getElementById("xp-name"); if (nm) nm.value = el.value; return; }
+  if (el.id === "vq"){ S.ui.vq = el.value; const r = document.getElementById("vq-res"); if (r){ const q = el.value.toLowerCase(); setHTML(r, videoRows(LIB.filter(e => !q || pickText(e).includes(q)), Social.videos || {})); } return; }
+  if (el.id === "g-q"){ S.ui.gq = el.value; const r = document.getElementById("g-res"); if (r) setHTML(r, checkinResults()); return; }
+  if (el.id === "gm-q"){ S.ui.gmq = el.value; const r = document.getElementById("gm-body"); if (r) setHTML(r, memberRows()); return; }
   if (el.dataset && el.dataset.bp && S.builder){
     let v = el.value; const path = el.dataset.bp;
     if (path.startsWith("block.")){ S.builder.p.block.peak = null; S.builder.p.block.base = 0; }
@@ -3240,7 +3266,7 @@ app.addEventListener("input", ev => {
   }
   if (el.dataset && el.dataset.gin){ const D = Gym.drafts[el.dataset.u]; if (D) D.exercises[+el.dataset.x].sets[+el.dataset.s][el.dataset.gin] = el.value.replace(",", "."); return; }
   if (S.sheet && S.sheet.kind === "chal" && (el.dataset.chf === "title" || el.dataset.chf === "target" || el.dataset.chmix)){ if (el.dataset.chf) S.sheet.ch[el.dataset.chf] = el.value; else S.sheet.ch.mix[+el.dataset.chmix][el.dataset.k] = el.value; return; }
-  if (el.id === "swap-q" && S.sheet){ const sel = document.getElementById("swap-sel"); if (sel) sel.innerHTML = libOptions(el.value, S.sheet.current, S.sheet.cat); return; }
+  if (el.id === "swap-q" && S.sheet){ const sel = document.getElementById("swap-sel"); if (sel) setHTML(sel, libOptions(el.value, S.sheet.current, S.sheet.cat)); return; }
   if (el.dataset && el.dataset.xin && S.draft){ const v = el.value.replace(",", "."); S.draft.exercises[+el.dataset.x][el.dataset.xin] = el.dataset.xin === "speed" ? dIn(v) : v; saveDraft(); return; }
   const f = el.dataset && el.dataset.in; if (!f || !S.draft) return;
   if (f === "notes"){ S.draft.notes = el.value; } else { const xx = S.draft.exercises[+el.dataset.x], s = xx.sets[+el.dataset.s]; s[f] = fieldStore(xx.type, f, el.value.replace(",", ".")); if (f === "kg") refreshAdj(+el.dataset.x); }

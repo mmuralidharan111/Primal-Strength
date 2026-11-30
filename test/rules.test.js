@@ -4,7 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, addDoc } = require("firebase/firestore");
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, addDoc, limit } = require("firebase/firestore");
 
 let failed = 0, passed = 0;
 async function expect(kind, label, fn){
@@ -353,7 +353,9 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("member adds a race pretending it was found online", () => setDoc(doc(kiran, "races/r3"), race({src: "auto"})));
   await deny("race with a link that isn't https", () => setDoc(doc(kiran, "races/r4"), race({url: "javascript:alert(1)"})));
   await deny("race with extra fields", () => setDoc(doc(kiran, "races/r5"), race({promo: "x"})));
-  await allow("anyone signed in reads the calendar", () => getDocs(query(collection(bob, "races"), where("gm", "array-contains-any", ["IN|2027-05"]))));
+  await allow("anyone signed in reads the calendar", () => getDocs(query(collection(bob, "races"), where("gm", "array-contains-any", ["IN|2027-05"]), limit(300))));
+  await deny("listing races without a cap (flooding)", () => getDocs(query(collection(bob, "races"), where("gm", "array-contains-any", ["IN|2027-05"]))));
+  await deny("listing more than 300 races at once", () => getDocs(query(collection(bob, "races"), limit(1000))));
   await deny("someone else overwrites a listing", () => setDoc(doc(bob, "races/r1"), race({by: "bob", name: "Changed"})));
   await deny("someone else edits a listing", () => updateDoc(doc(bob, "races/r1"), {name: "Changed"}));
   await allow("someone reports a wrong listing", () => updateDoc(doc(bob, "races/r1"), {reports: ["bob"]}));
@@ -363,14 +365,16 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await allow("member joins a race's group", () => setDoc(doc(kiran, "races/r1/people/kiran"), {name: "Kiran", city: "Bengaluru", country: "IN", goal: 3000, share: true, prep: {s4: 12, km4: 80, min4: 600, long8: 15}, result: null, updated: "2026-11-29"}));
   await deny("member adds someone else to a race's group", () => setDoc(doc(bob, "races/r1/people/asha"), {name: "Asha"}));
   await deny("race group entry with body weight", () => setDoc(doc(bob, "races/r1/people/bob"), {name: "Bob", prep: {s4: 1, weight: 90}}));
-  await allow("anyone signed in sees who's doing the race", () => getDocs(collection(bob, "races/r1/people")));
+  await allow("anyone signed in sees who's doing the race", () => getDocs(query(collection(bob, "races/r1/people"), limit(200))));
+  await deny("listing a race group without a cap", () => getDocs(collection(bob, "races/r1/people")));
   await allow("member adds their result", () => updateDoc(doc(kiran, "races/r1/people/kiran"), {result: {secs: 2950, place: 120}}));
   await deny("someone changes another person's result", () => updateDoc(doc(bob, "races/r1/people/kiran"), {result: {secs: 100, place: 1}}));
   await allow("the person who added the race deletes it", () => deleteDoc(doc(kiran, "races/r1")));
   await allow("member joins their city board", () => setDoc(doc(kiran, "cityboard/kiran"), {name: "Kiran", ck: "bengaluru", city: "Bengaluru", country: "IN", week: "2026-11-23", cw: "bengaluru|2026-11-23", weekPoints: 40, weekSessions: 3, streak: 2}));
   await deny("member puts someone else on the city board", () => setDoc(doc(bob, "cityboard/asha"), {name: "Asha", weekPoints: 999}));
   await deny("city board entry with extra fields", () => setDoc(doc(bob, "cityboard/bob"), {name: "Bob", weekPoints: 1, trainerId: "coach"}));
-  await allow("anyone signed in reads a city board", () => getDocs(query(collection(bob, "cityboard"), where("cw", "==", "bengaluru|2026-11-23"))));
+  await allow("anyone signed in reads a city board", () => getDocs(query(collection(bob, "cityboard"), where("cw", "==", "bengaluru|2026-11-23"), limit(200))));
+  await deny("listing a city board without a cap", () => getDocs(query(collection(bob, "cityboard"), where("cw", "==", "bengaluru|2026-11-23"))));
   const sha = e => require("crypto").createHash("sha256").update(e).digest("hex");
   const kiranE = env.authenticatedContext("kiran", {email: "Kiran@Example.com"}).firestore();
   await allow("member lets friends find them by their own email", () => setDoc(doc(kiranE, "emaillookup/" + sha("kiran@example.com")), {uid: "kiran", name: "Kiran", code: "KIRAN777"}));

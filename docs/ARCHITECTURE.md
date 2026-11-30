@@ -78,7 +78,7 @@ flowchart LR
 | `firebase.json` | Emulator configuration for the rules tests. |
 | `capacitor.config.json` | Android shell settings: WebView debugging off, mixed content off. |
 | `test/smoke.js` | End-to-end test: loads the app in jsdom with an in-memory Firebase stand-in and clicks through every role's flows. |
-| `test/rules.test.js` | 270 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
+| `test/rules.test.js` | 274 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
 | `.github/workflows/build-apk.yml` | CI: tests, Android build, signing, release, Pages deploy. |
 | `.github/workflows/rules-check.yml` | The same tests on `test/**` branches, with no release. |
 | `docs/play-data-safety.md` | Play Store Data safety answers, kept in step with the privacy policy. |
@@ -225,7 +225,7 @@ Security model, in short:
 - **Gym records** (`gyms/{gid}/…`) are readable and writable only by the gym's team: the owner (`isMe(gid)`) or a front desk with a staff record (`isDeskOf(gid)`, an `exists()` check). Trainers and members can't read them. Payment records are append-only for the front desk.
 - **Switching trainer:** the client's app changes `trainerId`, using the new trainer's invite code, so the same code rule applies. A gym owner can only create a move request (`transfers`). "Start fresh" sets `trainerFrom` on the client: the trainer may then read only log records with `date >= trainerFrom`, so trainer-side queries carry that bound (`attachData(..., from)`, `sinceFor()`).
 - **Community data** (`races`, race groups, `cityboard`, `emaillookup`) is readable by any signed-in user, so everything in it is opt in and limited to first name and initial, city and training totals; the app reads it with one-off `get()`s, never live listeners.
-- **Tests:** `test/rules.test.js` has 270 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
+- **Tests:** `test/rules.test.js` has 274 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
 
 ## 7. Main data flows
 
@@ -321,7 +321,7 @@ These are the points a reviewer should weigh. Severity is our own estimate.
 | # | Area | Detail | Severity |
 | --- | --- | --- | --- |
 | 1 | **Trust in the public summary** | `public/{uid}` is written by the member's own app. The rules check the trainer link and buddy-list size but not the numbers, so a modified client could inflate its own streak, points, weekly counts or challenge entries. Leaderboards, the risk score and the owner's statistics are only as honest as the member's app. A server (Cloud Functions, Blaze plan) would be needed to compute them. | Medium (integrity, not privacy) |
-| 2 | **XSS** | The UI is built from template strings with `innerHTML`. Safety depends on `esc()` being used on every user-supplied value; there is no Content-Security-Policy. A missed `esc()` in a trainer or owner view would let one user run script in another user's app. The 29 Nov 2026 review found numbers from public summaries, alerts, intake answers and live workouts shown unescaped in trainer/owner/buddy views; these are now coerced on arrival (`cleanPub`, `cleanEntry`, `cleanClass`) or shown as numbers, with a test that plants HTML in a summary. The 30 Nov 2026 review found record ids (a client's workout id in a trainer alert, ids written directly to the database) placed in `data-*` attributes unescaped; every snapshot now drops records with unsafe ids (`okDocs`). | Medium: review every template |
+| 2 | **XSS** | The UI is built from template strings with `innerHTML`. Safety depends on `esc()` being used on every user-supplied value; there is no Content-Security-Policy. A missed `esc()` in a trainer or owner view would let one user run script in another user's app. The 29 Nov 2026 review found numbers from public summaries, alerts, intake answers and live workouts shown unescaped in trainer/owner/buddy views; these are now coerced on arrival (`cleanPub`, `cleanEntry`, `cleanClass`) or shown as numbers, with a test that plants HTML in a summary. The 30 Nov 2026 review found record ids (a client's workout id in a trainer alert, ids written directly to the database) placed in `data-*` attributes unescaped; every snapshot now drops records with unsafe ids (`okDocs`). Safety net since 30 Nov 2026: every screen goes through `setHTML()`, which parses the HTML in an inert template and strips scripts, event handlers, javascript:/data: links and unknown frames before display. No Content-Security-Policy (Capacitor injects its own inline script on Android). | Low-medium |
 | 3 | **Single 5,500-line file** | No modules, types or linter; global state. Easy to ship, hard to review and refactor. | Maintainability |
 | 4 | **Rules deployed by hand** | `firestore.rules` is pasted into the console, so the live rules can drift from the repository. | Medium (process) |
 | 5 | **Signing key** | The keystore is a GitHub secret with a weak, documented password (`android`), alias `androiddebugkey`. Protection rests on the secret itself. Play Store release should move to Play App Signing with a new upload key. | Medium before Play Store |

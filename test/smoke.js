@@ -142,6 +142,18 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   /* ===== 1. Offline client flow ===== */
   step = "offline";
   let A = await load(null);
+  step = "safety-net";
+  { const out = A.w.eval(`(() => { const d = document.createElement("div");
+      setHTML(d, '<img src="x" onerror="window.pwned=1" id="i1"><a href=" JaVa\\tScript:alert(1)" id="a1">x</a><a href="https://wa.me/91" id="a2">ok</a><script>window.pwned=2<\\/script>'
+        + '<iframe src="https://evil.example/x" id="f1"></iframe><iframe src="https://www.youtube-nocookie.com/embed/abcdefghijk?rel=0" id="f2"></iframe><svg><animate attributeName="href" values="javascript:alert(1)"/><a xlink:href="javascript:alert(1)" id="s1">s</a></svg>'
+        + '<img src="data:image/png;base64,AAAA" id="i2"><img src="data:text/html,x" id="i3"><button data-act="x" id="b1" style="color:red">b</button>');
+      return JSON.stringify({onerr: d.querySelector("#i1").hasAttribute("onerror"), js: d.querySelector("#a1").hasAttribute("href"), wa: d.querySelector("#a2").getAttribute("href"),
+        script: !!d.querySelector("script"), evilFrame: !!d.querySelector("#f1"), ytFrame: !!d.querySelector("#f2"), animate: !!d.querySelector("animate"), svgJs: d.querySelector("#s1") && d.querySelector("#s1").hasAttribute("xlink:href"),
+        png: d.querySelector("#i2").hasAttribute("src"), dataHtml: d.querySelector("#i3").hasAttribute("src"), btn: d.querySelector("#b1").dataset.act + d.querySelector("#b1").getAttribute("style")}); })()`);
+    const r = JSON.parse(out);
+    check(!r.onerr && !r.js && !r.script && !r.evilFrame && !r.animate && !r.svgJs && !r.dataHtml, "safety net strips event handlers, scripts, javascript: links, unknown frames and data: pages");
+    check(r.wa === "https://wa.me/91" && r.ytFrame && r.png && r.btn === "xcolor:red", "safety net keeps normal links, YouTube demo videos, images, buttons and styles");
+    check(!A.w.pwned, "nothing ran"); }
   step = "consent";
   check(!A.$('[data-act="tab"]') && !A.text().includes("I'm your Primal Strength coach"), "nothing opens before the privacy screen");
   await A.click('[data-act="cg-go"]'); await sleep(100);

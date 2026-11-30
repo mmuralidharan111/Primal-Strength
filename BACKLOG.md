@@ -54,6 +54,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Race listings (decided 29 Nov 2026): trainers and members add races, and the app also looks online once a week and adds new races to the list. The weekly look needs a scheduled job: plan a free GitHub Actions weekly job that writes to the database with a Firebase service-account key (stored as a GitHub secret; Manas creates it in the Firebase console), so no paid Firebase plan is needed. Sources still to choose: only race sites or feeds whose terms allow automated collection (check each before use); never scrape sites that forbid it. Duplicates merged by name + date + city; members can report a wrong listing.
 
 **6. Play Store and phone features**
+- Rename "client" in the app (decided 30 Nov 2026): people on the gym's side (the gym's member list, owner and front-desk screens, gym reports) are **members**; people using the app for training or a sport, with or without a trainer, are **athletes** (e.g. a trainer's "Clients" tab becomes "Athletes"). On-screen words only: no change to accounts or data, code identifiers can stay. Also update the privacy policy wording, the What's New doc and the store listing.
 - Play Store readiness: signed release bundle (.aab), target Android 16 (API 36), final app ID decision, store listing, Data safety and health declarations, 12-tester / 14-day closed test.
 - Firebase App Check.
 - Wearables via Health Connect (steps, heart rate, sleep, workouts, VO2 max; covers Fitbit, Samsung, Oura, Whoop, Strava, Ultrahuman and others).

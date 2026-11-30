@@ -70,7 +70,7 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 ## Current state (24 Nov 2026)
 
-- Latest release: security fixes = build-60 (30 Nov 2026), after events, community and trainer switching = build-59 (29 Nov 2026). The safety net (`setHTML`) and list caps are committed on the branch, not yet released (build 61, waiting for Manas). Manas had not published the build-59 rules; he was given the build-61 rules (they also work with build 60). Release = push to `main`. Database rules changed; Manas was given the full rules (confirm he published them). Still open: race sources for the weekly look (list empty, candidates RunSignup, World Triathlon, RunDida, Race Roster — terms not yet checked) and the `FIREBASE_SERVICE_ACCOUNT` secret.
+- Latest release: safety net (`setHTML`) + list caps = build-61 (30 Nov 2026); security fixes = build-60; events, community and trainer switching = build-59 (29 Nov 2026). Database rules changed: Manas was given the build-61 rules; confirm he published them (he hadn't published the build-59 ones). Release = push to `main`. Database rules changed; Manas was given the full rules (confirm he published them). Still open: race sources for the weekly look (list empty, candidates RunSignup, World Triathlon, RunDida, Race Roster — terms not yet checked) and the `FIREBASE_SERVICE_ACCOUNT` secret.
 - Previous: workout editing = build-58 (29 Nov 2026).
 - Trainer-facing release notes: Claude Doc "Primal Strength: What's New" (https://claude.ai/artifact/LMNFLqDpUS8HWYtwYFx3bc); add each release there.
 - Parallel: iPhone app is his priority — needs his Apple Developer Program account first.

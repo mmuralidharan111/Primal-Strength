@@ -71,7 +71,7 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 ## Current state (24 Nov 2026)
 
-- Latest release: rewards, bring-a-friend, seasons, Hall of Fame, members/athletes wording = build-62 (30 Nov 2026). Rules changed: Manas was given the full file; confirm he published them. Next ideas from the Iconic Fitness / Yoactiv comparison (QR check-in, leads, membership freeze, UPI pay, reminder list, class booking) proposed for build 7, not yet agreed.
+- Latest release: rewards, bring-a-friend, seasons, Hall of Fame, members/athletes wording = build-62 (30 Nov 2026). Rules changed: Manas was given the full file; confirm he published them. Build 7 in `BACKLOG.md` = front office to sell against Yoactiv (QR + card + fingerprint check-in, leads, freeze, UPI pay, reminder list, class booking); which items go in still to agree with Manas. Fingerprint needs a receiver (Cloud Functions on Blaze, or a free bridge on the desk PC).
 - Earlier: safety net (`setHTML`) + list caps = build-61 (30 Nov 2026); security fixes = build-60; events, community and trainer switching = build-59 (29 Nov 2026). Manas published the build-61 rules on 30 Nov 2026 (live rules match `firestore.rules`). Release = push to `main`. Still open: race sources for the weekly look (list empty, candidates RunSignup, World Triathlon, RunDida, Race Roster — terms not yet checked) and the `FIREBASE_SERVICE_ACCOUNT` secret.
 - Previous: workout editing = build-58 (29 Nov 2026).
 - Trainer-facing release notes: Claude Doc "Primal Strength: What's New" (https://claude.ai/artifact/LMNFLqDpUS8HWYtwYFx3bc); add each release there.

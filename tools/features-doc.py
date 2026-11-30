@@ -91,12 +91,10 @@ sec("Privacy, security and running costs", "", [
  ("Low running cost", "Runs on Google Firebase, on its free plan at current size.", "Affordable for gyms of any size."),
 ])
 sec("Rewards, seasons and Hall of Fame", "Turns showing up into something members can see and spend.", [
- ("Gym points for real visits", "Members earn points only for visits the gym can vouch for: a desk check-in, a workout or class their trainer approves, or a friend who joins. The gym sets how many points each is worth.", "Rewards that can't be gamed, and they reward exactly what the gym wants: coming in."),
- ("Gym rewards shop", "Members spend points on rewards the gym chooses: a free PT session, a protein shake, merchandise or money off renewal. The front desk looks up the member's balance and redeems in seconds; the owner sees what was redeemed and what it cost.", "Points become real, which brings members in more often and drives PT and renewal sales."),
+ ("Gym rewards shop", "Members earn points only for visits the gym can vouch for (desk check-in, a workout or class the trainer approves, a friend who joins) and spend them on rewards the gym chooses: a free PT session, a protein shake, merchandise or money off renewal. The front desk redeems in seconds; the owner sees what was redeemed and what it cost.", "Points become real, which brings members in more often and drives PT and renewal sales."),
  ("Bring-a-friend", "Members invite friends on WhatsApp. The desk records who referred a new member, and the referrer gets bonus points automatically when the friend first pays, plus a Recruiter badge.", "New members at almost no cost, and the owner sees who brings them."),
  ("Seasons", "Themed seasons of 4–12 weeks (for example \"Monsoon Season\" or \"Road to HYROX\") with a season board, progress on members' Today screen and a badge for reaching the visit target.", "A fresh start for newcomers and a natural renewal moment."),
- ("Gym Hall of Fame", "Gym records (squat, bench, deadlift, overhead press, 5 km, longest streak; Open, Men and Women) confirmed by a trainer, shown in the app and full screen on the gym TV.", "Pride in the gym, and something members talk about."),
- ("Members choose", "Members can keep themselves off the season board and Hall of Fame with one switch.", "Gamification without anyone feeling exposed."),
+ ("Gym Hall of Fame", "Gym records (squat, bench, deadlift, overhead press, 5 km, longest streak; Open, Men and Women) confirmed by a trainer, shown in the app and full screen on the gym TV. Members can keep themselves off the boards with one switch.", "Pride in the gym, and something members talk about."),
 ])
 
 def build(for_pdf):

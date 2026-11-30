@@ -81,7 +81,9 @@ service cloud.firestore {
       allow get: if signedIn();   // look up one code; listing all codes is not allowed
       allow create: if signedIn() && request.resource.data.trainerId == request.auth.uid
         && userData(request.auth.uid).role == 'trainer';
-      allow update, delete: if signedIn() && resource.data.trainerId == request.auth.uid;
+      allow update: if signedIn() && resource.data.trainerId == request.auth.uid
+        && request.resource.data.trainerId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.trainerId == request.auth.uid;
     }
 
     // A gym owner's request to move a client to another trainer at the gym. The client's own app makes the
@@ -117,9 +119,9 @@ service cloud.firestore {
     }
 
     // Gyms (id = owner's user id) and gym codes
+    // The gym record holds the front-desk code, so only the owner and the front desk read it (not trainers)
     match /gyms/{gid} {
-      allow read: if isMe(gid) || isDeskOf(gid)
-        || (signedIn() && userData(request.auth.uid).get('gymId', null) == gid && userData(request.auth.uid).role == 'trainer');
+      allow read: if isMe(gid) || isDeskOf(gid);
       allow create: if isMe(gid) && request.resource.data.ownerId == gid && userData(gid).role == 'owner';
       allow update, delete: if isMe(gid);
     }

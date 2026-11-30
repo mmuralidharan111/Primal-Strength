@@ -894,6 +894,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(O4.text().includes("Deepa Desk"), "owner sees front-desk staff");
   await O4.click('[data-act="g-staffdel"][data-id="u_deepa"]', "remove front desk"); await O4.click('[data-act="confirm-yes"]', "confirm removal"); await sleep(500);
   check(!fb._docs.get("gyms/u_gita/staff/u_deepa") && DK.text().includes("Join your gym"), "removed front desk loses access straight away");
+  { const nc = fb._docs.get(G).deskCode; check(nc && nc !== deskCode && !fb._docs.get("gymcodes/" + deskCode) && fb._docs.get("gymcodes/" + nc).kind === "desk", "removing front desk changes the desk code, so they can't rejoin with the old one"); }
   DK.w.close(); O4.w.close();
 
   /* ===== Build 4: exercise picker, session edits, trainer edits (upcoming + live), pain alert, trainer deletes, form videos, self-built program ===== */
@@ -1013,7 +1014,18 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await T.click('[data-act="ttab"][data-v="tsquad"]'); await sleep(150);
   await T.click('[data-act="ttab"][data-v="clients"]'); await sleep(150);
   await T.click('[data-act="ttab"][data-v="tretention"]'); await sleep(150);
+  await fb.firestore().collection("trainers").doc("u_coach").collection("alerts").doc("evilalert").set({clientId: "u_asha", clientName: "Asha", title: "Day A", sessionId: '"><img src=x id=pwn10>', date: dAgo(0), read: false, ts: new Date().toISOString()});
+  await fb.firestore().collection("trainers").doc("u_coach").collection("alerts").doc('x"><b id=pwn11>').set({clientId: "u_asha", clientName: "Asha", title: "Day A", date: dAgo(0), read: false, ts: new Date().toISOString()});
+  await fb.firestore().collection("users").doc("u_asha").collection("sessions").doc('s"><b id=pwn12>').set({id: 's"><b id=pwn12>', date: dAgo(0), title: "Evil", week: 1, day: "A", exercises: []});
+  await sleep(300);
+  await T.click('[data-act="ttab"][data-v="alerts"]'); await sleep(200);
+  T.w.eval("openClient('u_asha')"); await sleep(400); T.w.eval("S.ctab = 'history'; S.forceRender = true; render()"); await sleep(100);
   check(!T.$('[id^="pwn"]'), "a member's tampered summary can't inject anything into the trainer's screens");
+  check(!T.w.eval("S.cctx.data.sessions.some(s => s.id.includes('<'))"), "records with tampered ids are dropped on arrival");
+  T.w.eval("closeClient()");
+  await fb.firestore().collection("trainers").doc("u_coach").collection("alerts").doc("evilalert").delete();
+  await fb.firestore().collection("trainers").doc("u_coach").collection("alerts").doc('x"><b id=pwn11>').delete();
+  await fb.firestore().collection("users").doc("u_asha").collection("sessions").doc('s"><b id=pwn12>').delete();
   check(T.w.eval("(Social.tBoard.find(c => c.id === 'u_evil') || {}).streak") === 0, "summary numbers are cleaned on arrival");
   await fb.firestore().collection("public").doc("u_evil").delete();
   await T.click('[data-act="ttab"][data-v="clients"]');

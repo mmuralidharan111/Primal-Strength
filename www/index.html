@@ -2970,7 +2970,7 @@ app.addEventListener("click", async ev => {
   if (a === "g-plarch"){ const p = Hub.plans.find(x => x.id === t.dataset.id) || {}; await gref("plans").doc(t.dataset.id).update({archived: !p.archived}).catch(() => {}); S.sheet = null; S.forceRender = true; return render(); }
   if (a === "g-gsave") return saveGymDetails();
   if (a === "g-deskcode") return newDeskCode();
-  if (a === "g-staffdel"){ const st = Hub.staff.find(x => x.id === t.dataset.id) || {}; S.sheet = {kind:"confirm", title:`Remove ${st.name || "this person"}?`, text:"They will no longer see your members or payments. Payments they recorded stay.", yes:"Remove access", danger:true, run: () => gref("staff").doc(t.dataset.id).delete().catch(e => toast("Couldn't remove: " + (e.code || "error")))}; S.forceRender = true; return render(); }
+  if (a === "g-staffdel"){ const st = Hub.staff.find(x => x.id === t.dataset.id) || {}; S.sheet = {kind:"confirm", title:`Remove ${st.name || "this person"}?`, text:"They will no longer see your members or payments. Payments they recorded stay.", yes:"Remove access", danger:true, run: async () => { try { await gref("staff").doc(t.dataset.id).delete(); } catch(e){ return toast("Couldn't remove: " + (e.code || "error")); } await newDeskCode(); toast("Access removed. Your front-desk code has changed: give the new one to staff who join later."); }}; S.forceRender = true; return render(); }
   if (a === "pause-open") return openSheet({kind:"pause", cid: t.dataset.c || null});
   if (a === "pause-save") return pauseSave();
   if (a === "pause-end") return pauseEnd();
@@ -3422,11 +3422,11 @@ function attachTrainer(){
   S.clients = []; S.alerts = [];
   socialStartTrainer();
   Cloud.unsub.push(Cloud.db.collection("users").where("trainerId", "==", Cloud.user.uid).onSnapshot(q => {
-    S.clients = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => (a.name||"").localeCompare(b.name||""));
+    S.clients = okDocs(q).map(d => cleanClientDoc({id: d.id, ...d.data()})).sort((a,b) => (a.name||"").localeCompare(b.name||""));
     render();
   }, e => toast("Couldn't load your clients.")));
   Cloud.unsub.push(Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("alerts").orderBy("ts", "desc").limit(80).onSnapshot(q => {
-    S.alerts = q.docs.map(d => ({id: d.id, ...d.data()})); render(); cleanupDeletedClients();
+    S.alerts = okDocs(q).map(d => ({id: d.id, ...d.data(), clientId: safeId(d.data().clientId), sessionId: safeId(d.data().sessionId)})); render(); cleanupDeletedClients();
   }, () => {}));
 }
 async function cloudSaveRec(col, rec){
@@ -3556,7 +3556,7 @@ function openClient(id){
   S.cctx.notes = [];
   S.cctx.unsub.push(notesRef().where("clientId", "==", id).onSnapshot(q => {
     if (!S.cctx || S.cctx.uid !== id) return;
-    S.cctx.notes = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => (b.date + (b.created||"")).localeCompare(a.date + (a.created||"")));
+    S.cctx.notes = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a,b) => (b.date + (b.created||"")).localeCompare(a.date + (a.created||"")));
     render();
   }, () => {}));
   liveWatch(id);
@@ -4411,13 +4411,23 @@ const Social = {unsub:[], tUnsub:[], buddyUnsub:{}, entryUnsub:{}, me:null, budd
 /* ---- Records written by other people's apps are untrusted: coerce them before any screen uses them ---- */
 const PUB_NUMS = ["weekSessions", "weekPoints", "weekCardio", "streak", "xp", "totalSessions", "strength", "planned", "pbs30", "joinedChallenges"];
 const str = (v, n) => v == null ? v : String(v).slice(0, n || 200);
+/* Record ids written by someone else's app end up inside data-* attributes: drop any record whose id has odd characters */
+const SAFE_ID = /^[A-Za-z0-9_\-.:@|]{1,150}$/;
+const okDocs = q => (q && q.docs || []).filter(d => SAFE_ID.test(d.id));
+// A client's own program (self-built, or from an earlier trainer) is shown in the trainer's builder: keep its day ids plain
+function cleanClientDoc(c){
+  const p = c && c.program;
+  if (p && typeof p === "object"){ ["days", "oneoffs"].forEach(k => { if (Array.isArray(p[k])) p[k] = p[k].filter(d => d && typeof d === "object").map(d => ({...d, id: safeId(d.id) || "A"})); else if (p[k] != null) p[k] = []; }); }
+  return c;
+}
+const safeId = v => v == null ? v : String(v).replace(/[^A-Za-z0-9_\-.:@|]/g, "").slice(0, 150);
 function cleanPub(d){
   if (!d || typeof d !== "object") return d;
   const o = {...d};
   PUB_NUMS.forEach(k => { if (o[k] != null) o[k] = Number.isFinite(+o[k]) ? +o[k] : 0; });
   ["name", "rank", "week", "firstSession", "joined", "memberEnd", "trainerId"].forEach(k => { if (o[k] != null) o[k] = str(o[k], k === "name" ? 120 : 40); });
   o.weekCounts = o.weekCounts && typeof o.weekCounts === "object" ? Object.fromEntries(Object.entries(o.weekCounts).slice(0, 20).map(([k, v]) => [str(k, 10), Number.isFinite(+v) ? +v : 0])) : {};
-  o.lastWorkout = o.lastWorkout && typeof o.lastWorkout === "object" ? {title: str(o.lastWorkout.title, 200) || "", date: str(o.lastWorkout.date, 10) || null, sid: str(o.lastWorkout.sid, 80) || null} : null;
+  o.lastWorkout = o.lastWorkout && typeof o.lastWorkout === "object" ? {title: str(o.lastWorkout.title, 200) || "", date: str(o.lastWorkout.date, 10) || null, sid: safeId(o.lastWorkout.sid) || null} : null;
   o.program = o.program && typeof o.program === "object" ? {...o.program, name: str(o.program.name, 120) || "Program", days: +o.program.days || 0, weeks: +o.program.weeks || 0, week: +o.program.week || 0,
     event: o.program.event && typeof o.program.event === "object" ? {name: str(o.program.event.name, 120) || "", date: str(o.program.event.date, 10) || null} : null} : null;
   o.pbs = Array.isArray(o.pbs) ? o.pbs.slice(0, 10).map(e => ({n: str(e && e.n, 80) || "", text: str(e && e.text, 80) || "", date: str(e && e.date, 10) || ""})) : [];
@@ -4451,7 +4461,7 @@ function socialStop(){
 async function socialStartClient(){
   const uid = Cloud.user.uid;
   Social.unsub.push(pubRef().onSnapshot(sn => { Social.me = sn.exists ? sn.data() : null; syncBuddyListeners(); render(); }, () => {}));
-  Social.unsub.push(pubRef().collection("fives").orderBy("ts", "desc").limit(30).onSnapshot(q => { Social.fives = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+  Social.unsub.push(pubRef().collection("fives").orderBy("ts", "desc").limit(30).onSnapshot(q => { Social.fives = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   try {
     const sn = await pubRef().get();
     if (!sn.exists) await pubRef().set({name: dispName(), trainerId: Cloud.me.trainerId || null, buddies: [], showOnBoard: false, week: weekKey()});
@@ -4469,26 +4479,26 @@ function socialTrainerSync(){
   Social.challenges = []; Social.board = []; Social.classes = []; Social.videos = {};
   if (!tid) return render();
   Social.tUnsub.push(Cloud.db.collection("challenges").where("trainerId", "==", tid).onSnapshot(q => {
-    Social.challenges = q.docs.map(d => ({id: d.id, ...d.data()})); syncEntryListeners(); render();
+    Social.challenges = okDocs(q).map(d => ({id: d.id, ...d.data()})); syncEntryListeners(); render();
   }, () => {}));
-  Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", tid).onSnapshot(q => { Social.classes = q.docs.map(d => cleanClass({id: d.id, ...d.data()})); render(); }, () => {}));
-  Social.tUnsub.push(videosRef(tid).onSnapshot(q => { Social.videos = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); render(); }, () => {}));
+  Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", tid).onSnapshot(q => { Social.classes = okDocs(q).map(d => cleanClass({id: d.id, ...d.data()})); render(); }, () => {}));
+  Social.tUnsub.push(videosRef(tid).onSnapshot(q => { Social.videos = Object.fromEntries(okDocs(q).map(d => [d.id, d.data()])); render(); }, () => {}));
   Social.tUnsub.push(Cloud.db.collection("public").where("trainerId", "==", tid).where("showOnBoard", "==", true).onSnapshot(q => {
-    Social.board = q.docs.map(d => cleanPub({id: d.id, ...d.data()})); render();
+    Social.board = okDocs(q).map(d => cleanPub({id: d.id, ...d.data()})); render();
   }, () => {}));
 }
 function socialStartTrainer(){
   const uid = Cloud.user.uid;
   Social.tUnsub.push(Cloud.db.collection("challenges").where("trainerId", "==", uid).onSnapshot(q => {
-    Social.challenges = q.docs.map(d => ({id: d.id, ...d.data()})); syncEntryListeners(); render(); rollChallenges();
+    Social.challenges = okDocs(q).map(d => ({id: d.id, ...d.data()})); syncEntryListeners(); render(); rollChallenges();
   }, () => {}));
-  Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", uid).onSnapshot(q => { Social.classes = q.docs.map(d => cleanClass({id: d.id, ...d.data()})).sort((a, b) => (a.time || "").localeCompare(b.time || "")); render(); }, () => {}));
-  Social.tUnsub.push(attRef().where("date", ">=", addDays(today(), -100)).onSnapshot(q => { Social.att = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
-  Social.tUnsub.push(videosRef().onSnapshot(q => { Social.videos = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); render(); }, () => {}));
-  Social.tUnsub.push(callsRef().where("week", ">=", addDays(weekKey(), -7 * 26)).onSnapshot(q => { Social.calls = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
-  Social.tUnsub.push(squadsRef().onSnapshot(q => { Social.squads = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => a.name.localeCompare(b.name)); render(); }, () => {}));
+  Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", uid).onSnapshot(q => { Social.classes = okDocs(q).map(d => cleanClass({id: d.id, ...d.data()})).sort((a, b) => (a.time || "").localeCompare(b.time || "")); render(); }, () => {}));
+  Social.tUnsub.push(attRef().where("date", ">=", addDays(today(), -100)).onSnapshot(q => { Social.att = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+  Social.tUnsub.push(videosRef().onSnapshot(q => { Social.videos = Object.fromEntries(okDocs(q).map(d => [d.id, d.data()])); render(); }, () => {}));
+  Social.tUnsub.push(callsRef().where("week", ">=", addDays(weekKey(), -7 * 26)).onSnapshot(q => { Social.calls = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+  Social.tUnsub.push(squadsRef().onSnapshot(q => { Social.squads = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => a.name.localeCompare(b.name)); render(); }, () => {}));
   Social.tUnsub.push(Cloud.db.collection("public").where("trainerId", "==", uid).onSnapshot(q => {
-    Social.tBoard = q.docs.map(d => cleanPub({id: d.id, ...d.data()})); render();
+    Social.tBoard = okDocs(q).map(d => cleanPub({id: d.id, ...d.data()})); render();
   }, () => {}));
 }
 function syncEntryListeners(){
@@ -4497,7 +4507,7 @@ function syncEntryListeners(){
   Object.keys(Social.entryUnsub).forEach(id => { if (!ids.has(id)){ Social.entryUnsub[id](); delete Social.entryUnsub[id]; delete Social.entries[id]; } });
   Social.challenges.forEach(c => {
     if (!ids.has(c.id) || Social.entryUnsub[c.id]) return;
-    Social.entryUnsub[c.id] = Cloud.db.collection("challenges").doc(c.id).collection("entries").onSnapshot(q => { Social.entries[c.id] = q.docs.map(d => cleanEntry({id: d.id, ...d.data()})); render(); }, () => {});
+    Social.entryUnsub[c.id] = Cloud.db.collection("challenges").doc(c.id).collection("entries").onSnapshot(q => { Social.entries[c.id] = okDocs(q).map(d => cleanEntry({id: d.id, ...d.data()})); render(); }, () => {});
   });
 }
 function syncBuddyListeners(){
@@ -4742,7 +4752,7 @@ async function loadRaces(force){
   Races.key = key; Races.loading = true; render();
   try {
     const q = await racesRef().where("gm", "array-contains-any", nextMonths(12).map(m => `${pk}|${m}`)).limit(300).get();
-    Races.list = q.docs.map(d => cleanRace(d.data(), d.id)).filter(r => r && r.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
+    Races.list = okDocs(q).map(d => cleanRace(d.data(), d.id)).filter(r => r && r.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   } catch(e){ Races.list = []; toast("Couldn't load races: " + (e.code || "error")); }
   Races.loading = false; S.forceRender = true; render();
 }
@@ -4779,7 +4789,7 @@ async function openRace(id){
 }
 async function loadPeople(id){
   Races.pLoad[id] = true;
-  try { const q = await peopleRef(id).limit(200).get(); Races.people[id] = q.docs.map(d => cleanRacer(d.data(), d.id)); } catch(e){ Races.people[id] = []; }
+  try { const q = await peopleRef(id).limit(200).get(); Races.people[id] = okDocs(q).map(d => cleanRacer(d.data(), d.id)); } catch(e){ Races.people[id] = []; }
   Races.pLoad[id] = false; S.forceRender = true; render();
 }
 // Training numbers for a race group: sessions and distance over the last 4 weeks, longest outing in 8 weeks
@@ -4898,7 +4908,7 @@ function racesNearCard(){
   if (!near && !Races.nearLoading){
     Races.nearLoading = true;
     racesRef().where("gm", "array-contains-any", nextMonths(3).map(m => `${p.country}|${m}`)).limit(60).get().then(q => {
-      const all = q.docs.map(d => cleanRace(d.data(), d.id)).filter(r => r && r.date >= today() && !raceHidden(r));
+      const all = okDocs(q).map(d => cleanRace(d.data(), d.id)).filter(r => r && r.date >= today() && !raceHidden(r));
       const rank = r => r.ck === p.ck ? 0 : p.state && r.state === p.state ? 1 : p.region && r.region === p.region ? 2 : 3;
       lsSet(key, JSON.stringify(all.sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date)).slice(0, 4))); S.forceRender = true; render();
     }).catch(() => lsSet(key, "[]"));
@@ -4923,7 +4933,7 @@ async function syncCityBoard(G){
 async function loadCityBoard(){
   const p = myPlace(); if (!p.ck) return toast("Add your city in your profile first.");
   try { const q = await Cloud.db.collection("cityboard").where("cw", "==", p.ck + "|" + weekKey()).limit(200).get();
-    Races.board = q.docs.map(d => ({id: str(d.id, 128), name: str(d.data().name, 60) || "Athlete", v: +d.data().weekPoints || 0, s: +d.data().weekSessions || 0, k: +d.data().streak || 0})).sort((a, b) => b.v - a.v || b.s - a.s).slice(0, 50);
+    Races.board = okDocs(q).map(d => ({id: str(d.id, 128), name: str(d.data().name, 60) || "Athlete", v: +d.data().weekPoints || 0, s: +d.data().weekSessions || 0, k: +d.data().streak || 0})).sort((a, b) => b.v - a.v || b.s - a.s).slice(0, 50);
   } catch(e){ Races.board = []; toast("Couldn't load the board: " + (e.code || "error")); }
   S.forceRender = true; render();
 }
@@ -5370,7 +5380,7 @@ async function mwPreview(){
   toast("Reading each client's history…"); st.preview = {};
   await Promise.all(st.sel.map(async cid => {
     let sessions = [];
-    try { const q = await uref(cid).collection("sessions").where("date", ">=", sinceFor(cid, addDays(today(), -120))).get(); sessions = q.docs.map(d => d.data()); } catch(e){}
+    try { const q = await uref(cid).collection("sessions").where("date", ">=", sinceFor(cid, addDays(today(), -120))).get(); sessions = okDocs(q).map(d => d.data()); } catch(e){}
     st.preview[cid] = {ex: st.day.ex.map(e => personalEx(e, sessions))};
   }));
   st.stage = "preview"; S.forceRender = true; render();
@@ -5543,7 +5553,7 @@ function liveStart(key){ const seen = lsGet("ps-seen:" + key), d = addDays(today
 // Records dated from `want` up to (not including) `to`: from this phone's copy where the server copy was already fetched here
 async function fetchHistory(colRef, key, to, want){
   const have = lsGet("ps-hist-from:" + key), out = new Map();
-  const add = q => { if (q) q.docs.forEach(d => out.set(d.id, d.data())); };
+  const add = q => { if (q) okDocs(q).forEach(d => out.set(d.id, {...d.data(), id: d.id})); };
   if (have && have < to) add(await colRef.where("date", ">=", have > want ? have : want).where("date", "<", to).get({source: "cache"}).catch(() => null));
   if (!have || have > want){
     const q = await colRef.where("date", ">=", want).where("date", "<", have && have < to ? have : to).get().catch(() => null);
@@ -5561,7 +5571,7 @@ function attachData(uid, target, key, onChange, from){
     if (DATED_COLS.includes(c)) q = q.where("date", ">=", start);
     else if (from && c === "dexa") q = q.where("date", ">=", from);
     unsubs.push(q.onSnapshot(sn => {
-      live[c] = sn.docs.map(d => d.data()); merge(c);
+      live[c] = okDocs(sn).map(d => ({...d.data(), id: d.id})); merge(c);
       if (c === "sessions" && !(sn.metadata && sn.metadata.fromCache)) lsSet("ps-seen:" + key, today());
       onChange();
     }, () => {}));
@@ -5602,7 +5612,7 @@ function gymStart(){
   if (!Gym.sel.length) return toast("Pick at least one client.");
   Gym.sel.forEach(cid => {
     Gym.data[cid] = emptyData();
-    ["sessions", "dexa"].forEach(c => Gym.unsub.push((c === "sessions" ? uref(cid).collection(c).where("date", ">=", sinceFor(cid, addDays(today(), -LIVE_DAYS))) : clientFrom(cid) ? uref(cid).collection(c).where("date", ">=", clientFrom(cid)) : uref(cid).collection(c)).onSnapshot(q => { Gym.data[cid][c] = q.docs.map(d => d.data()); if (!document.activeElement || !document.activeElement.matches("[data-gin]")) { S.forceRender = true; render(); } }, () => {})));
+    ["sessions", "dexa"].forEach(c => Gym.unsub.push((c === "sessions" ? uref(cid).collection(c).where("date", ">=", sinceFor(cid, addDays(today(), -LIVE_DAYS))) : clientFrom(cid) ? uref(cid).collection(c).where("date", ">=", clientFrom(cid)) : uref(cid).collection(c)).onSnapshot(q => { Gym.data[cid][c] = okDocs(q).map(d => ({...d.data(), id: d.id})); if (!document.activeElement || !document.activeElement.matches("[data-gin]")) { S.forceRender = true; render(); } }, () => {})));
   });
   S.view = "gym"; keepAwake();
   Gym.timer = setInterval(gymTick, 500);
@@ -5694,20 +5704,20 @@ const Owner = {trainers: [], clients: {}, chals: {}, att: {}, calls: {}, cls: {}
 const isOwner = () => !!(Cloud.user && Cloud.me && Cloud.me.role === "owner");
 function ownerStop(){ Owner.unsub.forEach(f => { try { f(); } catch(e){} }); Object.values(Owner.tUnsub).forEach(arr => arr.forEach(f => { try { f(); } catch(e){} })); Object.assign(Owner, {trainers: [], clients: {}, chals: {}, att: {}, calls: {}, cls: {}, moves: [], unsub: [], tUnsub: {}, sel: null}); }
 function attachOwner(){
-  Owner.unsub.push(Cloud.db.collection("transfers").where("gymId", "==", Cloud.user.uid).onSnapshot(q => { Owner.moves = q.docs.map(d => ({id: d.id, ...cleanTransfer(d.data()), clientName: str(d.data().clientName, 120) || ""})); render(); }, () => {}));
+  Owner.unsub.push(Cloud.db.collection("transfers").where("gymId", "==", Cloud.user.uid).onSnapshot(q => { Owner.moves = okDocs(q).map(d => ({id: d.id, ...cleanTransfer(d.data()), clientName: str(d.data().clientName, 120) || ""})); render(); }, () => {}));
   Owner.unsub.push(Cloud.db.collection("users").where("gymId", "==", Cloud.user.uid).onSnapshot(q => {
-    Owner.trainers = q.docs.map(d => ({id: d.id, ...d.data()})).filter(t => t.role === "trainer").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    Owner.trainers = okDocs(q).map(d => ({id: d.id, ...d.data()})).filter(t => t.role === "trainer").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     syncGymTrainers(); syncGymPub();
     const ids = new Set(Owner.trainers.map(t => t.id));
     Object.keys(Owner.tUnsub).forEach(id => { if (!ids.has(id)){ Owner.tUnsub[id].forEach(f => f()); delete Owner.tUnsub[id]; delete Owner.clients[id]; delete Owner.chals[id]; delete Owner.calls[id]; delete Owner.cls[id]; } });
     Owner.trainers.forEach(t => {
       if (Owner.tUnsub[t.id]) return;
       Owner.tUnsub[t.id] = [
-        Cloud.db.collection("public").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.clients[t.id] = q2.docs.map(d => cleanPub({id: d.id, ...d.data()})); syncMemberTrainers(); render(); }, () => {}),
-        Cloud.db.collection("challenges").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.chals[t.id] = q2.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
-        attRef(t.id).where("date", ">=", addDays(today(), -100)).onSnapshot(q2 => { Owner.att[t.id] = q2.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
-        callsRef(t.id).where("week", ">=", addDays(weekKey(), -49)).onSnapshot(q2 => { Owner.calls[t.id] = q2.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
-        Cloud.db.collection("classes").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.cls[t.id] = q2.docs.map(d => cleanClass({id: d.id, ...d.data()})); render(); }, () => {})
+        Cloud.db.collection("public").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.clients[t.id] = okDocs(q2).map(d => cleanPub({id: d.id, ...d.data()})); syncMemberTrainers(); render(); }, () => {}),
+        Cloud.db.collection("challenges").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.chals[t.id] = okDocs(q2).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
+        attRef(t.id).where("date", ">=", addDays(today(), -100)).onSnapshot(q2 => { Owner.att[t.id] = okDocs(q2).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
+        callsRef(t.id).where("week", ">=", addDays(weekKey(), -49)).onSnapshot(q2 => { Owner.calls[t.id] = okDocs(q2).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}),
+        Cloud.db.collection("classes").where("trainerId", "==", t.id).onSnapshot(q2 => { Owner.cls[t.id] = okDocs(q2).map(d => cleanClass({id: d.id, ...d.data()})); render(); }, () => {})
       ];
     });
     render();
@@ -6180,11 +6190,11 @@ function attachHub(){
   hubStop(); Hub.gid = gid; if (!gid) return render();
   const on = () => {
     Hub.unsub.push(gref().onSnapshot(sn => { Hub.gym = sn.exists ? sn.data() : {}; syncGymTrainers(); render(); }, () => {}));
-    Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, () => {}));
-    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); render(); }, () => {}));
-    Hub.unsub.push(gref("payments").where("date", ">=", monthStart(prevMonth())).onSnapshot(q => { Hub.pays = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))); render(); }, () => {}));
-    Hub.unsub.push(gref("checkins").where("date", ">=", addDays(today(), -30)).onSnapshot(q => { Hub.checks = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
-    if (isOwner()) Hub.unsub.push(gref("staff").onSnapshot(q => { Hub.staff = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+    Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, () => {}));
+    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); render(); }, () => {}));
+    Hub.unsub.push(gref("payments").where("date", ">=", monthStart(prevMonth())).onSnapshot(q => { Hub.pays = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))); render(); }, () => {}));
+    Hub.unsub.push(gref("checkins").where("date", ">=", addDays(today(), -30)).onSnapshot(q => { Hub.checks = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+    if (isOwner()) Hub.unsub.push(gref("staff").onSnapshot(q => { Hub.staff = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   };
   if (isOwner()){ Hub.joined = true; on(); return; }
   // Front desk: access lasts while the owner keeps their staff record
@@ -6500,7 +6510,7 @@ async function paysFor(month){
   if (month >= monthKey(monthStart(prevMonth()))) return Hub.pays.filter(p => monthKey(p.date) === month);
   if (Hub.payCache[month]) return Hub.payCache[month];
   const q = await gref("payments").where("date", ">=", monthStart(month)).where("date", "<=", monthEnd(month)).get().catch(() => null);
-  Hub.payCache[month] = q ? q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))) : [];
+  Hub.payCache[month] = q ? okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))) : [];
   render(); return Hub.payCache[month];
 }
 function viewPayments(){
@@ -6541,7 +6551,7 @@ function viewGymSettings(){
   <section class="card"><h3>Front desk</h3><span class="small">Receptionists install the app (or open the website), create an account as <b>Front desk</b> and enter this code. They can add members, record payments and check people in. They don't see gym figures, trainer follow-ups or these settings.</span>
   <div class="row between"><div><span class="eyebrow">Front-desk code</span><div style="font-family:var(--f-display);font-size:30px;letter-spacing:.12em" class="num">${esc(g.deskCode || "········")}</div></div><div class="row" style="gap:6px">${g.deskCode ? `<button class="btn" data-act="copy-code" data-v="${esc(g.deskCode)}">Copy</button>` : ""}<button class="btn" data-act="g-deskcode">${g.deskCode ? "New code" : "Create code"}</button></div></div>
   ${Hub.staff.length ? Hub.staff.map(s => `<div class="row between" style="border-top:1px solid var(--line);padding-top:8px"><span>${esc(s.name || s.email || "Staff")} <span class="small muted">· ${esc(s.email || "")} · since ${s.added ? shortDate(s.added) : ""}</span></span><button class="btn ghost danger" data-act="g-staffdel" data-id="${s.id}">Remove</button></div>`).join("") : `<div class="empty">No front-desk staff yet.</div>`}
-  <span class="small muted">A new code stops the old one working for new joiners; staff already added keep access until you remove them.</span></section>
+  <span class="small muted">A new code stops the old one working for new joiners; staff already added keep access until you remove them. Removing someone also changes the code, so they can't rejoin with it.</span></section>
   <section class="card"><h3>Account</h3><span class="muted small">Signed in as ${esc(Cloud.user.email)} · Gym owner</span><button class="btn block" data-act="signout">Sign out</button><button class="btn danger block" data-act="ask-delete-account">Delete my account</button></section>`;
 }
 const DEFAULT_OFFER = "Hi {name}, we miss you at {gym}! Come back this month and your first session with your trainer is on us. Reply here and we'll book you in.";
@@ -6949,7 +6959,7 @@ async function resetAccount(){
     if (isCloudClient()){
       for (const c of COLS){
         const q = await uref().collection(c).get();
-        await Promise.all(q.docs.map(d => uref().collection(c).doc(d.id).delete()));
+        await Promise.all(okDocs(q).map(d => uref().collection(c).doc(d.id).delete()));
       }
       const fresh = defaultsFor(false); Object.assign(fresh.settings, keepOnReset());
       await uref().update({program: clean(fresh.program), settings: clean(fresh.settings), trainerId: null, trainerCode: null, trainerName: null});

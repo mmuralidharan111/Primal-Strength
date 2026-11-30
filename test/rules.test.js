@@ -110,6 +110,8 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
 
   console.log("Codes");
   await allow("signed-in user looks up one invite code", () => getDoc(doc(bob, "codes/ABC123")));
+  await deny("trainer hands their invite code over to another trainer", () => updateDoc(doc(coach, "codes/ABC123"), {trainerId: "coach2"}));
+  await allow("trainer records their gym on their invite code", () => updateDoc(doc(coach, "codes/ABC123"), {gymId: "gita"}));
   await deny("signed-in user lists all invite codes", () => getDocs(collection(bob, "codes")));
   await deny("signed-in user lists all buddy codes", () => getDocs(collection(bob, "buddycodes")));
   await deny("signed-in user lists all gym codes", () => getDocs(collection(bob, "gymcodes")));
@@ -124,7 +126,7 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("buddy adds someone else as a buddy", () => updateDoc(doc(bob, "public/asha"), {buddies: ["bob", "eve"], joinCode: "ASHA77"}));
   await allow("buddy removes themselves", () => updateDoc(doc(bob, "public/asha"), {buddies: [], joinCode: "ASHA77"}));
   await allow("gym owner reads their gym", () => getDoc(doc(gita, "gyms/gita")));
-  await allow("trainer in the gym reads the gym", () => getDoc(doc(coach, "gyms/gita")));
+  await deny("trainer in the gym reads the gym record (it holds the front-desk code)", () => getDoc(doc(coach, "gyms/gita")));
   await deny("client reads someone's gym", () => getDoc(doc(bob, "gyms/gita")));
 
   console.log("Challenges, notes and alerts");

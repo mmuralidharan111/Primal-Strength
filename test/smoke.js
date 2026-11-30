@@ -386,7 +386,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(!T.text().includes("Confirm your email"), "no email confirmation step");
   await agree(T, {staff: true});
   check(!!fb._docs.get("users/u_coach").consent && fb._docs.get("users/u_coach").consent.v === 1, "trainer's consent saved");
-  check(T.text().includes("Clients") || T.text().includes("clients"), "trainer lands on Clients");
+  check(T.text().includes("Athletes") || T.text().includes("athletes"), "trainer lands on Athletes");
   check(T.text().includes(", Coach"), "trainer greeted by name");
   const code = [...fb._docs.keys()].find(k => k.startsWith("codes/"));
   check(!!code, "invite code created"); const inviteCode = code && code.split("/")[1];
@@ -618,12 +618,12 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   step = "coach-send-many";
   await T.click('[data-act="ttab"][data-v="clients"]');
   await T.click('[data-act="mw-new"]', "send one workout to several clients");
-  check(T.text().includes("One workout, many clients") && !T.$('[data-act="b-addday"]'), "multi-client builder opens");
+  check(T.text().includes("One workout, many athletes") && !T.$('[data-act="b-addday"]'), "multi-client builder opens");
   await T.type('[data-bp="days.0.title"]', "Saturday WOD");
   await T.click('[data-act="b-pickex"][data-d="0"][data-e="0"]'); await T.type("#xp-q", "back squat"); await T.click('[data-act="xp-pick"][data-v="Back squat"]', "pick from search");
   await T.type('[data-bp="days.0.ex.0.reps"]', "5");
   await T.click('[data-act="b-save"]', "next: choose clients");
-  check(T.text().includes("Send to clients"), "client picker shown");
+  check(T.text().includes("Send to athletes"), "athlete picker shown");
   const mwc = T.$('[data-mwc="u_asha"]'); mwc.checked = true; mwc.dispatchEvent(new T.w.Event("change", {bubbles: true}));
   await T.click('[data-act="mw-preview"]', "preview loads"); await sleep(400);
   check(T.text().includes("Check and send") && T.text().includes("Back squat") && /from their back squat|no history/.test(T.text()), "preview shows each client's personalised load");
@@ -668,7 +668,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await O2.click('[data-act="auth-mode"][data-v="in"]'); await O2.type("#a-email", "gita@test.in"); await O2.type("#a-pass", "secret4");
   await O2.click('[data-act="auth-go"]', "owner signs in"); await sleep(800);
   await O2.click('[data-act="otrainer"]', "open trainer"); await sleep(300);
-  check(O2.text().includes("Attendance") && O2.text().includes("Asha") && O2.text().includes("All clients"), "gym owner sees the trainer's attendance for billing");
+  check(O2.text().includes("Attendance") && O2.text().includes("Asha") && O2.text().includes("All members"), "gym owner sees the trainer's attendance for billing");
   O2.w.close();
 
   /* ===== Retention: risk score, call list, pause, comeback, report card, dashboard, membership, badges ===== */
@@ -1211,6 +1211,107 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await C6.click('[data-act="email-find"]', "switch email finding off"); await sleep(300);
   check(!fb._docs.get(hk), "switching off removes the email fingerprint");
   C6.w.close(); C7.w.close();
+
+  /* ===== Build 6: gym points, rewards, bring-a-friend, seasons, Hall of Fame ===== */
+  step = "b6-rewards-setup";
+  let O6 = await load(makeFirebase());
+  await O6.click('[data-act="auth-mode"][data-v="in"]'); await O6.type("#a-email", "gita@test.in"); await O6.type("#a-pass", "secret4");
+  await O6.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
+  await O6.click('[data-act="otab"][data-v="grewards"]', "open Rewards");
+  check(O6.text().includes("Redeem or look up points") && O6.text().includes("Seasons"), "owner sees the Rewards page");
+  await O6.type("#gp-visit", "10"); await O6.type("#gp-ref", "200"); await O6.click('[data-act="gp-save"]', "save points settings"); await sleep(200);
+  await O6.click('[data-act="grw-open"]', "add a reward"); await O6.type("#grw-name", "Protein shake"); await O6.type("#grw-pts", "30"); await O6.type("#grw-val", "150");
+  await O6.click('[data-act="grw-save"]', "save reward"); await sleep(300);
+  check([...fb._docs.entries()].some(([k, v]) => k.startsWith(G + "/rewards/") && v.name === "Protein shake" && v.pts === 30 && v.value === 150), "reward saved");
+  await O6.click('[data-act="gs-open"]', "new season"); await O6.type("#gsn-name", "Monsoon Season"); await O6.type("#gsn-from", dayStr(-3)); await O6.type("#gsn-target", "2");
+  await O6.click('[data-act="gsn-save"]', "create season"); await sleep(500);
+  const seas = (fb._docs.get(G).seasons || [])[0] || {};
+  check(seas.name === "Monsoon Season" && seas.from === dayStr(-3) && seas.target === 2, "season saved");
+  const pubG = fb._docs.get("gympub/u_gita") || {};
+  check((pubG.rewards || []).some(r => r.name === "Protein shake" && r.pts === 30) && !JSON.stringify(pubG.rewards).includes("150") && pubG.visitPts === 10 && (pubG.seasons || []).length === 1, "members see rewards and seasons, not what rewards cost the gym");
+  const ashaMid = ([...fb._docs.entries()].find(([k, v]) => k.startsWith(G + "/members/") && v.uid === "u_asha") || [""])[0].split("/").pop();
+  check(!!ashaMid && (fb._docs.get("memberlinks/u_asha") || {}).gid === "u_gita", "a linked member can find their gym");
+
+  step = "b6-earn-points";
+  O6.w.eval(`checkIn("${ashaMid}")`); await sleep(400);
+  const ci = fb._docs.get(`${G}/points/ci_${ashaMid}_${todayStr}`) || {};
+  check(ci.pts === 10 && ci.uid === "u_asha" && ci.kind === "checkin", "desk check-in earns 10 points");
+  let TC = await load(makeFirebase());
+  await TC.click('[data-act="auth-mode"][data-v="in"]'); await TC.type("#a-email", "coach@test.in"); await TC.type("#a-pass", "secret1");
+  await TC.click('[data-act="auth-go"]', "trainer signs in"); await sleep(900);
+  await fb.firestore().collection("users").doc("u_asha").collection("sessions").doc("sq1").set({id: "sq1", date: todayStr, title: "Heavy squat", week: 1, day: "A", exercises: [{base: "Back squat", performedAs: "Back squat", type: "load", sets: [{label: "1", reps: "3", kg: "100", done: true}]}]});
+  await sleep(200);
+  TC.w.eval("approveSession('u_asha', 'sq1')"); await sleep(600);
+  const wk = fb._docs.get(`${G}/points/w_sq1`) || {};
+  check(wk.pts === 10 && wk.uid === "u_asha" && wk.kind === "workout" && wk.by === "u_coach", "a workout the trainer approves earns points");
+
+  step = "b6-member-rewards";
+  let C8 = await load(makeFirebase());
+  await C8.click('[data-act="auth-mode"][data-v="in"]'); await C8.type("#a-email", "asha@test.in"); await C8.type("#a-pass", "secret2");
+  await C8.click('[data-act="auth-go"]', "member signs in"); await sleep(2200);
+  await C8.click('[data-act="tab"][data-v="squad"]'); await sleep(300);
+  const ledger = () => [...fb._docs.entries()].filter(([k]) => k.startsWith(G + "/points/")).map(([, v]) => v);
+  const balU = () => ledger().filter(e => e.uid === "u_asha").reduce((a, e) => a + e.pts, 0);
+  const bal0 = balU();
+  check(bal0 >= 20 && C8.text().includes("Gym points") && C8.text().includes("⭐ " + bal0) && (bal0 >= 30 ? C8.text().includes("ask at the desk") : C8.text().includes((30 - bal0) + " more for Protein shake")), "member sees their gym points and the next reward");
+  check(C8.text().includes("Next season: Monsoon Season"), "member sees the next season");
+  check(C8.text().includes("Bring a friend") && !!C8.$('a[href^="https://wa.me/?text="]'), "member can invite a friend on WhatsApp");
+
+  step = "b6-redeem";
+  O6.w.eval(`gptOpen("${ashaMid}")`); await sleep(500);
+  const balM = () => { const seen = new Map(); [...fb._docs.entries()].filter(([k, v]) => k.startsWith(G + "/points/") && (v.mid === ashaMid || v.uid === "u_asha")).forEach(([k, v]) => seen.set(k, v)); return [...seen.values()].reduce((a, e) => a + e.pts, 0); };
+  check(O6.text().includes(`⭐ ${balM()} points`), "desk sees the member's balance");
+  await O6.type("#gpt-amt", "20"); await O6.type("#gpt-why", "Welcome bonus"); await O6.click('[data-act="gpt-award"]', "owner gives 20 points"); await sleep(600);
+  const bal1 = balM();
+  check(O6.text().includes(`⭐ ${bal1} points`) && ledger().some(e => e.kind === "award" && e.pts === 20), "award added");
+  await O6.click('[data-act="gpt-redeem"]:not([disabled])', "redeem the shake"); await sleep(600);
+  check(O6.text().includes(`⭐ ${bal1 - 30} points`) && ledger().some(v => v.kind === "redeem" && v.pts === -30 && v.reward === "Protein shake" && v.value === 150), "reward redeemed: points taken off, cost recorded");
+  await O6.click('[data-act="sheet-close"]');
+
+  step = "b6-referral";
+  await O6.click('[data-act="otab"][data-v="gmembers"]'); await O6.click('[data-act="g-madd"]', "add the friend");
+  await O6.type("#gm-name", "Priya Friend"); await O6.type("#gm-phone", "98450 00077"); O6.$("#gm-ref").value = ashaMid;
+  await O6.click('[data-act="g-msave"]', "save with referred-by"); await sleep(400);
+  const priya = ([...fb._docs.entries()].find(([k, v]) => k.startsWith(G + "/members/") && v.name === "Priya Friend") || [""])[0].split("/").pop();
+  check(fb._docs.get(`${G}/members/${priya}`).refBy === ashaMid, "who referred the new member is recorded");
+  await O6.click(`[data-act="g-payopen"][data-id="${priya}"]`, "friend pays"); await O6.click('[data-act="g-paysave"]', "save payment"); await sleep(700);
+  const rf = fb._docs.get(`${G}/points/rf_${priya}`) || {};
+  check(rf.pts === 200 && rf.mid === ashaMid && rf.uid === "u_asha" && rf.kind === "referral" && fb._docs.get(`${G}/members/${priya}`).refPaid === true, "the member who brought a friend gets 200 points when the friend pays");
+  await O6.click('[data-act="sheet-close"]');
+  await O6.click('[data-act="otab"][data-v="grewards"]'); await sleep(200);
+  check(O6.text().includes("Priya Friend") && O6.text().includes("bonus given") && O6.text().includes("Redeemed this month"), "owner sees referrals and redemptions");
+
+  step = "b6-season-board";
+  const s0 = (fb._docs.get(G).seasons || [])[0];
+  await fb.firestore().collection("gyms").doc("u_gita").update({seasons: [{...s0, from: dayStr(1)}]}); await sleep(600);
+  const seasonExp = ledger().filter(e => (e.mid === ashaMid || e.uid === "u_asha") && ["checkin", "workout", "class", "referral"].includes(e.kind) && e.date >= dayStr(1)).reduce((a, e) => a + e.pts, 0);
+  check(((fb._docs.get("gympub/u_gita") || {}).board || {}).rows && fb._docs.get("gympub/u_gita").board.rows.some(r => /^Asha/.test(r.n) && r.p === seasonExp), "season board published with season points");
+  C8.w.eval("gymFxLoad(true)"); await sleep(600);
+  await C8.click('[data-act="tab"][data-v="today"]'); await sleep(200);
+  check(C8.text().includes("Monsoon Season") && /\d+ of 2 visits/.test(C8.text()), "Today shows the season and progress to the badge");
+  await C8.click('[data-act="tab"][data-v="squad"]'); await sleep(200);
+  check(C8.text().includes("Season board") && C8.text().includes("🤝 Recruiter"), "member sees the season board and the Recruiter badge");
+
+  step = "b6-hall-of-fame";
+  TC.w.eval("openClient('u_asha')"); await sleep(600);
+  check(TC.text().includes("Hall of Fame") && !!TC.$('[data-act="fame-confirm"][data-k="squat"]'), "trainer sees the athlete's record-worthy lifts");
+  await TC.click('[data-act="fame-confirm"][data-k="squat"]', "confirm the squat record"); await sleep(600);
+  const fr = (fb._docs.get("fame/u_gita") || {}).records || {};
+  check(fr.squat_Open && fr.squat_Open.v === 100 && /^Asha/.test(fr.squat_Open.n), "record saved to the gym's Hall of Fame");
+  TC.w.eval("closeClient(); S.view = 'fame'; S.forceRender = true; render()"); await sleep(200);
+  check(TC.text().includes("Hall of Fame") && TC.text().includes("100 kg"), "Hall of Fame big-screen view");
+  C8.w.eval("gymFxLoad(true)"); await sleep(600); C8.w.eval("S.forceRender = true; render()");
+  check(C8.text().includes("🏆 Hall of Fame") && C8.text().includes("Back squat"), "members see the Hall of Fame");
+  await C8.click('[data-act="gym-hide"]', "member hides from gym boards"); await sleep(300);
+  check(C8.w.eval("set_().hideGym") === true, "member can stay off the gym's boards");
+
+  step = "b6-untrusted";
+  await fb.firestore().collection("gympub").doc("u_gita").update({rewards: [{id: 'x"><b id=pwn41>', name: "<img src=x id=pwn40>", pts: "<b id=pwn42>"}], board: {sid: s0.id, at: todayStr, rows: [{n: "<b id=pwn43>", p: "<b id=pwn44>"}]}});
+  await fb.firestore().collection("fame").doc("u_gita").set({records: {squat_Open: {n: "<b id=pwn45>", v: "<b>", date: "x"}, "x<b id=pwn46>_Open": {n: "x", v: 1}}});
+  await fb.firestore().collection("gyms").doc("u_gita").collection("points").doc('e"><b id=pwn47>').set({uid: "u_asha", pts: 5, kind: "<b id=pwn48>", date: todayStr, name: "<b id=pwn49>"});
+  C8.w.eval("gymFxLoad(true)"); await sleep(700); C8.w.eval("S.forceRender = true; render()");
+  check(!C8.$('[id^="pwn4"]'), "tampered rewards, boards, records and points can't inject anything");
+  C8.w.close(); TC.w.close(); O6.w.close();
 
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });

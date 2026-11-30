@@ -110,11 +110,34 @@ service cloud.firestore {
     // What a gym's clients may see, to switch trainer within the gym: the gym's name and its trainers' names and invite codes
     match /gympub/{gid} {
       allow get: if signedIn();   // one gym by id; listing gyms is not allowed
-      allow create, update: if isMe(gid) && userData(gid).role == 'owner'
-        && request.resource.data.keys().hasOnly(['name', 'coaches', 'coachIds'])
-        && request.resource.data.coaches is list && request.resource.data.coaches.size() <= 60
-        && request.resource.data.coachIds is list && request.resource.data.coachIds.size() <= 60
-        && textUpTo(request.resource.data, 'name', 120);
+      function gympubOK(d) {
+        return d.keys().hasOnly(['name', 'coaches', 'coachIds', 'rewards', 'visitPts', 'refPts', 'seasons', 'board'])
+          && d.get('coaches', []) is list && d.get('coaches', []).size() <= 60
+          && d.get('coachIds', []) is list && d.get('coachIds', []).size() <= 60
+          && d.get('rewards', []) is list && d.get('rewards', []).size() <= 40
+          && d.get('seasons', []) is list && d.get('seasons', []).size() <= 8
+          && isNum(d, 'visitPts') && isNum(d, 'refPts') && textUpTo(d, 'name', 120);
+      }
+      allow create, update: if isMe(gid) && userData(gid).role == 'owner' && gympubOK(request.resource.data);
+      allow delete: if isMe(gid);
+    }
+
+    // Which gym an app user belongs to: written by the gym owner when they link a member record to an app account
+    match /memberlinks/{uid} {
+      allow get: if isMe(uid) || (signedIn() && resource.data.gid == request.auth.uid);
+      allow create, update: if signedIn() && request.resource.data.gid == request.auth.uid && userData(request.auth.uid).role == 'owner'
+        && (resource == null || resource.data.gid == request.auth.uid)
+        && request.resource.data.keys().hasOnly(['gid', 'mid', 'gymName'])
+        && textUpTo(request.resource.data, 'mid', 128) && textUpTo(request.resource.data, 'gymName', 120);
+      allow delete: if isMe(uid) || (signedIn() && resource.data.gid == request.auth.uid);
+    }
+
+    // Gym Hall of Fame: records confirmed by the gym's trainers (or the owner); anyone who knows the gym can look
+    match /fame/{gid} {
+      allow get: if signedIn();
+      allow create, update: if (isMe(gid) || (signedIn() && userData(request.auth.uid).get('gymId', null) == gid && userData(request.auth.uid).role == 'trainer'))
+        && request.resource.data.keys().hasOnly(['records', 'updated'])
+        && request.resource.data.records is map && request.resource.data.records.size() <= 60;
       allow delete: if isMe(gid);
     }
 
@@ -134,10 +157,10 @@ service cloud.firestore {
     match /gyms/{gid}/members/{mid} {
       function memberOK(d) {
         return d.keys().hasOnly(['name', 'phone', 'email', 'trainerId', 'start', 'notes', 'uid', 'status', 'due', 'created', 'by',
-             'planId', 'planName', 'months', 'fee', 'from', 'end', 'leftOn', 'exitReason', 'exitNote', 'lastVisit'])
+             'planId', 'planName', 'months', 'fee', 'from', 'end', 'leftOn', 'exitReason', 'exitNote', 'lastVisit', 'refBy', 'refName', 'refPaid'])
           && d.name is string && d.name.size() > 0 && d.name.size() <= 120
           && textUpTo(d, 'phone', 20) && textUpTo(d, 'email', 120) && textUpTo(d, 'notes', 300)
-          && textUpTo(d, 'exitNote', 200) && isNum(d, 'due') && isNum(d, 'fee');
+          && textUpTo(d, 'exitNote', 200) && isNum(d, 'due') && isNum(d, 'fee') && textUpTo(d, 'refName', 120) && textUpTo(d, 'refBy', 128);
       }
       allow read: if gymTeam(gid);
       // Only the owner links a member to an app account
@@ -156,6 +179,42 @@ service cloud.firestore {
         && request.resource.data.mode in ['upi', 'cash', 'card', 'bank'] && request.resource.data.receipt is string && request.resource.data.receipt.size() <= 40
         && textUpTo(request.resource.data, 'memberName', 120) && textUpTo(request.resource.data, 'ref', 60) && textUpTo(request.resource.data, 'byName', 120);
       allow update, delete: if isMe(gid);
+    }
+    // Gym points: earned only for visits the gym can vouch for (desk check-in, a workout or class a trainer
+    // approved, a referral), spent on the gym's rewards. Entries are never edited; the owner can delete a wrong one.
+    match /gyms/{gid}/points/{eid} {
+      function ptsOK(d) {
+        return d.keys().hasOnly(['uid', 'mid', 'name', 'pts', 'kind', 'why', 'date', 'by', 'byName', 'reward', 'value', 'friend'])
+          && d.by == request.auth.uid && d.pts is int && d.date is string && d.date.size() == 10
+          && textUpTo(d, 'name', 60) && textUpTo(d, 'why', 120) && textUpTo(d, 'reward', 80) && textUpTo(d, 'byName', 120)
+          && textUpTo(d, 'mid', 128) && textUpTo(d, 'uid', 128) && isNum(d, 'value');
+      }
+      allow read: if gymTeam(gid) || (signedIn() && resource.data.get('uid', null) == request.auth.uid);
+      // Front desk and owner: check-ins (up to 50), referral bonuses (up to 1,000) and redeeming a reward (negative)
+      allow create: if gymTeam(gid) && ptsOK(request.resource.data)
+        && ((request.resource.data.kind == 'checkin' && request.resource.data.pts >= 0 && request.resource.data.pts <= 50
+             && eid == 'ci_' + request.resource.data.mid + '_' + request.resource.data.date)
+          || (request.resource.data.kind == 'referral' && request.resource.data.pts >= 0 && request.resource.data.pts <= 1000
+             && request.resource.data.friend is string && eid == 'rf_' + request.resource.data.friend
+             && get(/databases/$(database)/documents/gyms/$(gid)/members/$(request.resource.data.friend)).data.get('refBy', null) == request.resource.data.mid)
+          || (request.resource.data.kind == 'redeem' && request.resource.data.pts < 0));
+      // Owner only: a one-off award (e.g. a season prize) or a correction
+      allow create: if isMe(gid) && ptsOK(request.resource.data) && request.resource.data.kind == 'award'
+        && request.resource.data.pts >= -5000 && request.resource.data.pts <= 5000;
+      // A trainer at the gym: points for a workout they approved or a class their athlete attended (up to 50)
+      allow create: if signedIn() && userData(request.auth.uid).get('gymId', null) == gid && userData(request.auth.uid).role == 'trainer'
+        && ptsOK(request.resource.data) && request.resource.data.kind in ['workout', 'class']
+        && request.resource.data.pts >= 0 && request.resource.data.pts <= 50
+        && (eid.matches('w_.+') || eid.matches('c_.+')) && isTrainerOf(request.resource.data.uid);
+      allow delete: if isMe(gid);
+    }
+    // The gym's rewards (what members can spend points on); members see them through gympub
+    match /gyms/{gid}/rewards/{rid} {
+      allow read: if gymTeam(gid);
+      allow write: if isMe(gid) && request.resource.data.keys().hasOnly(['name', 'pts', 'value', 'active'])
+        && request.resource.data.pts is int && request.resource.data.pts > 0 && request.resource.data.pts <= 100000
+        && textUpTo(request.resource.data, 'name', 80) && isNum(request.resource.data, 'value');
+      allow delete: if isMe(gid);
     }
     match /gyms/{gid}/checkins/{cid} {
       allow read: if gymTeam(gid);

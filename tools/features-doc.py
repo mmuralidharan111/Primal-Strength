@@ -46,19 +46,19 @@ sec("Sports, races and community", "For members training for a sport or an event
  ("Goal race timing", "The member's program is timed to peak on race day.", "Members train with purpose, and the gym gets credit for their result."),
 ])
 sec("For trainers", "Coach more people, with less chasing.", [
- ("Client list with live status", "Every client in one list, with a status (active, at risk, inactive, paused or new). Clients join with the trainer's invite code.", "Trainers see at a glance who needs attention."),
+ ("Athlete list with live status", "Every athlete in one list, with a status (active, at risk, inactive, paused or new). Athletes join with the trainer's invite code.", "Trainers see at a glance who needs attention."),
  ("Program builder", "Build programs day by day with the exercise search, cardio settings and templates.", "Professional programs in minutes."),
- ("One workout to many clients", "Build a workout once and send it to several clients or a whole group. Each client's weights and reps are set from their own history.", "Group and semi-private training without writing ten programs."),
- ("Edit upcoming and live workouts", "Add or remove exercises for the next session or every week, and change a client's workout while they are doing it. The client sees the change with an Undo.", "Trainers adjust for pain, fatigue or a busy gym in real time, even remotely."),
- ("Alerts", "Notified when a client finishes a workout, changes their profile or reports pain during a workout.", "Trainers react quickly without checking every client."),
- ("Private notes", "Notes on each client that only the trainer sees.", "Better coaching, and nothing lost between sessions."),
- ("Gym big screen", "Up to 6 clients' workouts side by side on a touch screen or TV; each client logs on their own column.", "Run small-group sessions from one screen."),
+ ("One workout to many athletes", "Build a workout once and send it to several athletes or a whole group. Each athlete's weights and reps are set from their own history.", "Group and semi-private training without writing ten programs."),
+ ("Edit upcoming and live workouts", "Add or remove exercises for the next session or every week, and change an athlete's workout while they are doing it. The athlete sees the change with an Undo.", "Trainers adjust for pain, fatigue or a busy gym in real time, even remotely."),
+ ("Alerts", "Notified when an athlete finishes a workout, changes their profile or reports pain during a workout.", "Trainers react quickly without checking every athlete."),
+ ("Private notes", "Notes on each athlete that only the trainer sees.", "Better coaching, and nothing lost between sessions."),
+ ("Gym big screen", "Up to 6 athletes' workouts side by side on a touch screen or TV; each athlete logs on their own column.", "Run small-group sessions from one screen."),
  ("Workout timers", "AMRAP, EMOM, Tabata and For Time, with beeps, countdowns and a full-screen landscape view.", "No separate timer app or wall clock needed for classes."),
- ("Classes and roll call", "Recurring classes (days, time, place), shown to clients; one-tap attendance.", "Organised group classes and a record of who came."),
+ ("Classes and roll call", "Recurring classes (days, time, place), shown to athletes; one-tap attendance.", "Organised group classes and a record of who came."),
  ("Approval and attendance report", "Trainers approve logged workouts; approved workouts and classes form a monthly attendance report (.csv).", "Simple, trustworthy billing for PT sessions and classes."),
  ("Pause and holiday", "The trainer or member sets a break (travel, illness, work). Streaks and risk scores freeze.", "Members come back instead of feeling they've failed."),
  ("Comeback week", "After 10 or more days off, the next week is automatically lighter.", "Fewer injuries and less soreness, so returners stay."),
- ("Switch trainer", "Clients can move to another trainer at the gym, keeping their history or starting fresh.", "Members stay with the gym even when they outgrow or change trainer."),
+ ("Switch trainer", "Athletes can move to another trainer at the gym, keeping their history or starting fresh.", "Members stay with the gym even when they outgrow or change trainer."),
 ])
 sec("Keeping members (retention)", "Spot who is slipping before they leave.", [
  ("Personal risk score", "Each member is compared with their own usual training, with the reason shown (\"1 workout last week; usually 3\").", "Early warning that is fair to both 3-a-week and 6-a-week members."),
@@ -80,21 +80,23 @@ sec("Gym web app: owner and front desk", "Runs in a browser on the front-desk PC
  ("Payments page and export", "Payments by month with totals by method and GST, and a .csv export.", "Accounts and GST filing are quicker."),
  ("Desk check-in", "Search by name or phone and check in with one tap, with a warning if the membership has expired or money is due.", "Fast entry, and dues get collected at the door."),
  ("Owner dashboard", "Paid-up members, money received this month, balance due, revenue at risk, and to-do lists: members needing a new program, new members without one, overdue and ending soon.", "The owner sees the whole business on one screen each morning."),
- ("Trainer performance", "For each trainer: clients, active rate, workouts per client, adherence, personal bests, challenges and attendance.", "Manage trainers on results, not impressions."),
+ ("Trainer performance", "For each trainer: members, active rate, workouts per member, adherence, personal bests, challenges and attendance.", "Manage trainers on results, not impressions."),
  ("Gym leaderboard", "The top members across the gym each week.", "Gym-wide buzz and recognition."),
- ("Move clients between trainers", "When a trainer leaves, or a client needs a specialist, the owner moves clients to another trainer, keeping history or starting fresh. Each client accepts in their app.", "Members stay with the gym when a trainer leaves."),
+ ("Move members between trainers", "When a trainer leaves, or a member needs a specialist, the owner moves members to another trainer, keeping history or starting fresh. Each member accepts in their app.", "Members stay with the gym when a trainer leaves."),
 ])
 sec("Privacy, security and running costs", "", [
  ("Privacy built in", "Clear consent before anything is stored, a separate opt-in for health data, and a one-tap way for members to delete their account. Written for India's DPDP Act.", "Gyms can offer the app with confidence; members trust it with their data."),
  ("Owners see summaries only", "Gym owners and front desk never see body weight, measurements, health reports, pain scores or trainers' notes.", "Members are happy for the gym to use it."),
- ("Security-tested", "Every update is checked against 274 automatic security tests of who can see what, plus full security reviews and a safety filter on every screen.", "Member data stays private, and the gym's reputation stays safe."),
+ ("Security-tested", "Every update is checked against 315 automatic security tests of who can see what, plus full security reviews and a safety filter on every screen.", "Member data stays private, and the gym's reputation stays safe."),
  ("Low running cost", "Runs on Google Firebase, on its free plan at current size.", "Affordable for gyms of any size."),
 ])
-sec("Coming next", "Planned for the next build (proposed).", [
- ("Gym rewards shop", "Members spend points on real rewards the gym chooses: a free PT session, a protein shake, merchandise or money off renewal. The front desk marks them redeemed.", "Points become real, which brings members in more often and drives PT and renewal sales."),
- ("Bring-a-friend quests", "Members invite friends for a trial and earn a badge and reward when they join. The gym sees who referred whom.", "New members at almost no cost."),
- ("Seasons", "6–8 week themed seasons (for example \"Monsoon Season\" or \"Road to HYROX\") with season boards and badges.", "A fresh start for newcomers and a natural renewal moment."),
- ("Gym Hall of Fame", "Gym records (heaviest lifts, fastest 5 km, longest streak) confirmed by a trainer and shown on the gym TV screen.", "Pride in the gym, and something members talk about."),
+sec("Rewards, seasons and Hall of Fame", "Turns showing up into something members can see and spend.", [
+ ("Gym points for real visits", "Members earn points only for visits the gym can vouch for: a desk check-in, a workout or class their trainer approves, or a friend who joins. The gym sets how many points each is worth.", "Rewards that can't be gamed, and they reward exactly what the gym wants: coming in."),
+ ("Gym rewards shop", "Members spend points on rewards the gym chooses: a free PT session, a protein shake, merchandise or money off renewal. The front desk looks up the member's balance and redeems in seconds; the owner sees what was redeemed and what it cost.", "Points become real, which brings members in more often and drives PT and renewal sales."),
+ ("Bring-a-friend", "Members invite friends on WhatsApp. The desk records who referred a new member, and the referrer gets bonus points automatically when the friend first pays, plus a Recruiter badge.", "New members at almost no cost, and the owner sees who brings them."),
+ ("Seasons", "Themed seasons of 4–12 weeks (for example \"Monsoon Season\" or \"Road to HYROX\") with a season board, progress on members' Today screen and a badge for reaching the visit target.", "A fresh start for newcomers and a natural renewal moment."),
+ ("Gym Hall of Fame", "Gym records (squat, bench, deadlift, overhead press, 5 km, longest streak; Open, Men and Women) confirmed by a trainer, shown in the app and full screen on the gym TV.", "Pride in the gym, and something members talk about."),
+ ("Members choose", "Members can keep themselves off the season board and Hall of Fame with one switch.", "Gamification without anyone feeling exposed."),
 ])
 
 def build(for_pdf):
@@ -114,8 +116,8 @@ tr { page-break-inside: avoid; }
 td.n { width: 22pt; color: #5a6472; } td.f { width: 120pt; font-weight: 700; } td.w { width: 34%; }
 </style>"""
     out = [f"<html><head><meta charset='utf-8'><title>{E(TITLE)}</title>{css}</head><body>", f"<h1>{E(TITLE)}</h1>"]
-    if for_pdf: out.append("<p class='sub'>Everything the app does for gyms, trainers and their members · November 2026</p>")
-    else: out.append("<p><i>Everything the app does for gyms, trainers and their members · November 2026</i></p>")
+    if for_pdf: out.append("<p class='sub'>Everything the app does for gyms, trainers and their members · 30 November 2026</p>")
+    else: out.append("<p><i>Everything the app does for gyms, trainers and their members · 30 November 2026</i></p>")
     out += [f"<p>{E(p)}</p>" for p in INTRO]
     n = 0
     for name, blurb, rows in S:

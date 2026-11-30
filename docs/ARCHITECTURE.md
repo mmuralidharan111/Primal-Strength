@@ -78,7 +78,7 @@ flowchart LR
 | `firebase.json` | Emulator configuration for the rules tests. |
 | `capacitor.config.json` | Android shell settings: WebView debugging off, mixed content off. |
 | `test/smoke.js` | End-to-end test: loads the app in jsdom with an in-memory Firebase stand-in and clicks through every role's flows. |
-| `test/rules.test.js` | 274 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
+| `test/rules.test.js` | 315 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
 | `.github/workflows/build-apk.yml` | CI: tests, Android build, signing, release, Pages deploy. |
 | `.github/workflows/rules-check.yml` | The same tests on `test/**` branches, with no release. |
 | `docs/play-data-safety.md` | Play Store Data safety answers, kept in step with the privacy policy. |
@@ -192,6 +192,10 @@ erDiagram
 | `races/{id}` | anyone signed in adds (`src: "user"`); the weekly job adds `src: "auto"` with a service account; only the adder deletes; others may only add themselves to `reports` | race listing: name, type, date, place from city to continent, organiser link; `gm` array of `place|month` keys for one-field queries |
 | `races/{id}/people/{uid}` | the person | race group entry (opt in): first name and initial, city, goal, result, 4-week training totals if shared |
 | `cityboard/{uid}` | the person (opt in) | weekly points board per city (`cw` = city|week) |
+| `gyms/{gid}/points` | front desk (check-ins ≤ 50, referral bonus ≤ 1,000, redemptions < 0), trainers at the gym (approved workouts and classes of their own athletes, ≤ 50), owner (awards); never edited, owner deletes; the member reads their own entries | gym points ledger; balance = sum of a member's entries |
+| `gyms/{gid}/rewards` | owner | rewards and what each costs the gym; members see names and points through `gympub` |
+| `memberlinks/{uid}` | gym owner (can't take over another gym's link); the member reads or deletes | which gym an app user belongs to |
+| `fame/{gid}` | trainers at the gym and the owner | Hall of Fame records (first name and initial, best, date) |
 | `emaillookup/{sha256}` | the person (opt in); the rule checks the id is the hash of their own sign-in email | uid, name, buddy code, to be found by email; `get` only |
 
 **Units:** everything is stored metric (kg, km, cm). Display conversion is per user.
@@ -225,7 +229,7 @@ Security model, in short:
 - **Gym records** (`gyms/{gid}/…`) are readable and writable only by the gym's team: the owner (`isMe(gid)`) or a front desk with a staff record (`isDeskOf(gid)`, an `exists()` check). Trainers and members can't read them. Payment records are append-only for the front desk.
 - **Switching trainer:** the client's app changes `trainerId`, using the new trainer's invite code, so the same code rule applies. A gym owner can only create a move request (`transfers`). "Start fresh" sets `trainerFrom` on the client: the trainer may then read only log records with `date >= trainerFrom`, so trainer-side queries carry that bound (`attachData(..., from)`, `sinceFor()`).
 - **Community data** (`races`, race groups, `cityboard`, `emaillookup`) is readable by any signed-in user, so everything in it is opt in and limited to first name and initial, city and training totals; the app reads it with one-off `get()`s, never live listeners.
-- **Tests:** `test/rules.test.js` has 274 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
+- **Tests:** `test/rules.test.js` has 315 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
 
 ## 7. Main data flows
 

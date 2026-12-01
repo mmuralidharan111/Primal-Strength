@@ -80,6 +80,15 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Streak freezes (idea 9): earn a freeze every 4 consistent weeks; spend it to save a streak.
 - Trainer badges and boards (idea 12): badges for client retention and attendance, building on the trainer ranking.
 - Trainer points and rewards (requested 1 Dec 2026): trainers at a gym earn points the gym can vouch for and redeem them for bonuses and swag the gym offers (the rewards shop gets "for members" / "for trainers"). Proposed point values, to confirm with Manas: +2 per workout approved or class attendee marked (max once per athlete per day); +5 per call-list follow-up recorded, +25 when the athlete is "Back training"; +50 for each athlete still training at 90 days and +100 at 180 days (once each); +20 per Hall of Fame record confirmed; +100 when an enquiry the trainer looked after joins; owner can award or take away points (e.g. best trainer of the season). Owner sees every trainer's points and what they redeemed; trainers see their own balance, history and the trainer rewards.
+  - Confirmed 1 Dec 2026: the values above are right. Points come from three areas: keeping members (above), members' progress, and members' engagement in classes and events.
+  - Progress benchmarks (proposed, to confirm): for each athlete, at most once per benchmark per 8 weeks, and only when the result is in a workout or test the trainer approved:
+    - Strength: a new personal best on a main lift (squat, bench, deadlift, overhead press, or the sport's main lifts), or strength score up 5+ points: +15.
+    - Endurance: a faster 5 km / 10 km / race time than their previous best: +15.
+    - Sport fitness test improved on retest (e.g. 2 km row, max pull-ups, sit-to-stand): +15.
+    - Body: waist down 3+ cm, or body weight 2+ kg towards the athlete's stated goal (lose or gain): +15.
+    - Consistency: athlete meets their weekly workout target 4 weeks in a row: +20.
+  - Engagement (proposed): athlete attends 8+ classes in a month: +10; athlete takes part in a race or competition (logged result): +20; athlete earns the gym's season badge: +20; athlete completes a trainer challenge: +10.
+  - Caps so points can't be farmed: per-athlete monthly cap (e.g. 100 points per athlete per month from progress and engagement); owner can review and remove any entry.
 - Fingerprint check-in waits until Manas has the terminal's make and model (most Indian gyms use eSSL / ZKTeco, which share one "push" method, so the bridge can likely be built for both).
 
 **Fingerprint check-in and class booking (moved from build 7)**

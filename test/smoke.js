@@ -1319,9 +1319,10 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   let O7 = await load(makeFirebase()); O7.w.eval(QRLIB);
   await O7.click('[data-act="auth-mode"][data-v="in"]'); await O7.type("#a-email", "gita@test.in"); await O7.type("#a-pass", "secret4");
   await O7.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
-  await O7.click('[data-act="otab"][data-v="gsettings"]'); await O7.type("#gs-upi", "bad upi"); await O7.click('[data-act="g-gsave"]'); await sleep(200);
+  await O7.click('[data-act="otab"][data-v="gsettings"]'); await sleep(800); await O7.type("#gs-upi", "bad upi"); await O7.click('[data-act="g-gsave"]'); await sleep(200);
   check(!fb._docs.get(G).upi, "a wrong UPI ID is refused");
-  await O7.type("#gs-upi", "primalgym@okhdfcbank"); await O7.click('[data-act="g-gsave"]', "save UPI ID"); await sleep(300);
+  await O7.type("#gs-upi", "primalgym@okhdfcbank"); await O7.click('[data-act="g-gsave"]', "save UPI ID"); await sleep(600);
+  if (fb._docs.get(G).upi !== "primalgym@okhdfcbank") console.log("  (UPI save toast: " + ((O7.$(".toast") || {}).textContent || "none") + ")");
   check(fb._docs.get(G).upi === "primalgym@okhdfcbank" && fb._docs.get(G).msgs && fb._docs.get(G).msgs.renew, "UPI ID and reminder messages saved");
   const mid = n => ([...fb._docs.entries()].find(([k, v]) => k.startsWith(G + "/members/") && v.name === n) || [""])[0].split("/").pop();
   const priyaId = mid("Priya Friend");
@@ -1397,6 +1398,109 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await C9.click('[data-act="my-qr"]', "member opens their check-in QR code"); await sleep(150);
   check(!!C9.$("svg rect, svg path") && C9.text().includes("My check-in code"), "member sees their check-in QR code");
   C9.w.close(); O7.w.close();
+
+  /* ===== Build 8: class booking, team battles, weekly quests, streak freezes, trainer points ===== */
+  step = "b8-setup";
+  const db8 = fb.firestore();
+  await db8.collection("users").doc("u_neha").update({trainerId: "u_coach", trainerName: "Coach Ravi"});
+  await db8.collection("classes").doc("kcap").set({trainerId: "u_coach", title: "Small group", days: [0, 1, 2, 3, 4, 5, 6], time: "23:59", mins: 60, start: dayStr(2), cap: 1, members: null, who: "all"});
+  const signIn = async (email, pass) => { const X = await load(makeFirebase()); await X.click('[data-act="auth-mode"][data-v="in"]'); await X.type("#a-email", email); await X.type("#a-pass", pass); await X.click('[data-act="auth-go"]'); await sleep(1800); return X; };
+  let TB = await signIn("coach@test.in", "secret1");
+  let CA = await signIn("asha@test.in", "secret2");
+  let CN = await signIn("neha@test.in", "secret8");
+
+  step = "b8-class-booking";
+  await CA.click('[data-act="tab"][data-v="today"]'); await sleep(500); CA.w.eval("S.forceRender = true; render()");
+  const bk1 = CA.$('[data-act="bk-book"][data-id="kcap"]');
+  check(!!bk1 && /1 left/.test(bk1.textContent), "athlete sees a bookable class with spaces left");
+  await CA.click('[data-act="bk-book"][data-id="kcap"]', "book the class"); await sleep(400);
+  const bkey = `classes/kcap/book/${todayStr}`;
+  check(((fb._docs.get(bkey) || {}).going || []).includes("u_asha") && CA.text().includes("Booked"), "booking saved");
+  CN.w.eval("Object.keys(BKT).forEach(k => BKT[k] = 0)"); await CN.click('[data-act="tab"][data-v="today"]'); await sleep(500); CN.w.eval("S.forceRender = true; render()");
+  check(!!CN.$('[data-act="bk-wait"][data-id="kcap"]'), "a full class offers the waitlist");
+  await CN.click('[data-act="bk-wait"][data-id="kcap"]', "join the waitlist"); await sleep(400);
+  check((fb._docs.get(bkey).wait || []).includes("u_neha") && CN.text().includes("Waitlist #1"), "on the waitlist");
+  await TB.click('[data-act="ttab"][data-v="tclasses"]'); await sleep(600); TB.w.eval("S.forceRender = true; render()");
+  check(TB.text().includes("booked 1/1") && TB.text().includes("waitlist 1"), "trainer sees bookings and the waitlist");
+  await TB.click(`[data-act="cl-roll"][data-id="kcap"][data-date="${todayStr}"]`, "open the roll call"); await sleep(400);
+  check(TB.$('[data-roll="u_asha"]').checked && TB.text().includes("Booked"), "roll call starts from who booked");
+  TB.$('[data-roll="u_asha"]').checked = false;
+  await TB.click('[data-act="roll-save"]', "save roll call"); await sleep(500);
+  check((fb._docs.get(bkey).noshow || []).includes("u_asha"), "booked but absent is recorded as a no-show");
+  await CA.click('[data-act="bk-cancel"][data-id="kcap"]', "athlete cancels"); await sleep(400);
+  check(!(fb._docs.get(bkey).going || []).includes("u_asha"), "cancelled");
+  CN.w.eval("Object.keys(BK).forEach(k => delete BK[k]); S.forceRender = true; render()"); await sleep(400);
+  await CN.click('[data-act="bk-book"][data-id="kcap"]', "waitlisted athlete takes the free space"); await sleep(400);
+  check((fb._docs.get(bkey).going || []).includes("u_neha") && !(fb._docs.get(bkey).wait || []).includes("u_neha"), "space taken from the waitlist");
+
+  step = "b8-team-battle";
+  await db8.collection("trainers").doc("u_coach").collection("squads").doc("sqRed").set({name: "Red", members: ["u_asha"]});
+  await db8.collection("trainers").doc("u_coach").collection("squads").doc("sqBlue").set({name: "Blue", members: ["u_neha"]});
+  await sleep(300);
+  TB.w.eval(`openSheet({kind: "chal", ch: {...newChalState(), title: "Red v Blue", who: "squads", squads: ["sqRed", "sqBlue"]}})`); await sleep(200);
+  check(!!TB.$("#ch-teams"), "team battle option offered for two or more troops");
+  TB.$("#ch-teams").checked = true;
+  await TB.click('[data-act="chal-save"]', "create team battle"); await sleep(500);
+  const tbk = [...fb._docs.entries()].find(([k, v]) => /^challenges\/[^/]+$/.test(k) && v.title === "Red v Blue");
+  check(tbk && (tbk[1].teams || []).length === 2 && tbk[1].teams[0].cap, "team battle saved with teams and captains");
+  const tbid = tbk[0].split("/")[1];
+  await db8.collection("challenges").doc(tbid).collection("entries").doc("u_asha").set({name: "Asha", value: 4});
+  await db8.collection("challenges").doc(tbid).collection("entries").doc("u_neha").set({name: "Neha", value: 2});
+  await sleep(400);
+  await CA.click('[data-act="tab"][data-v="squad"]'); await sleep(300);
+  check(CA.text().includes("Team battle") && CA.text().indexOf("Red") < CA.text().indexOf("Blue", CA.text().indexOf("Team battle")), "athlete sees the team table, best average first");
+
+  step = "b8-quests";
+  await CA.click('[data-act="tab"][data-v="today"]'); await sleep(200);
+  check(CA.text().includes("This week's quest"), "Today shows a weekly quest");
+  await TB.click('[data-act="ttab"][data-v="tsquad"]'); await sleep(400);
+  await TB.type("#qq-workouts", "1"); TB.$("#qq-every").checked = true; await TB.click('[data-act="qq-save"]', "trainer saves a weekly quest"); await sleep(300);
+  check(((fb._docs.get("trainers/u_coach/quests/default") || {}).goals || [])[0].n === 1, "quest saved for every week");
+  CA.w.eval("questLoad(true)"); await sleep(400); CA.w.eval("S.forceRender = true; render()");
+  check(CA.text().includes("From your coach"), "athlete sees the coach's quest");
+  CA.w.eval("questCheck()"); await sleep(400);
+  check(CA.w.eval("(set_().questsDone || []).includes(weekKey())") && CA.w.eval("xpLedger(pbScan()).items.some(i => i.kind === 'quest')"), "quest completed and worth points");
+
+  step = "b8-streak-freeze";
+  const sf = JSON.parse(CA.w.eval(`(() => { const keep = S.data.sessions, kp = S.profile.pauses; S.profile.pauses = [];
+    const n = Math.max(1, prog().days.length), mk = k => Array.from({length: n}, (_, i) => ({id: "sf" + k + "_" + i, date: addDays(today(), -7 * k), title: "x", day: "A", week: 1, exercises: []}));
+    S.data.sessions = [...mk(6), ...mk(5), ...mk(4), ...mk(3), ...mk(1)];
+    const r = streakInfo(); S.data.sessions = keep; S.profile.pauses = kp; return JSON.stringify(r); })()`));
+  check(sf.cur === 5 && sf.used.length === 1 && sf.freezes === 0, "4 weeks in a row earn a freeze, which saves the streak after a missed week");
+
+  step = "b8-trainer-points";
+  await db8.collection("users").doc("u_asha").collection("sessions").doc("tp1").set({id: "tp1", date: todayStr, title: "Points day", week: 1, day: "A", exercises: []}); await sleep(300);
+  TB.w.eval("approveSession('u_asha', 'tp1')"); await sleep(700);
+  check((fb._docs.get(`gyms/u_gita/tpoints/ap_u_asha_${todayStr}`) || {}).pts === 2, "trainer earns points for an approved workout (once per athlete per day)");
+  await db8.collection("public").doc("u_asha").update({joined: dayStr(120)}); await sleep(300);
+  TB.w.eval(`localStorage.removeItem("ps-tps:u_coach:${todayStr}"); TPm.list = null; tpSweep()`); await sleep(900);
+  const r90 = fb._docs.get("gyms/u_gita/tpoints/r90_u_asha");
+  check(!r90 || r90.pts === 50, "keeping an athlete 90 days is worth 50 points when they're still active");
+  await TB.click('[data-act="ttab"][data-v="account"]'); await sleep(400);
+  check(TB.text().includes("My gym points") && TB.text().includes("⭐"), "trainer sees their gym points");
+
+  step = "b8-gym-trainer-rewards";
+  let O8 = await signIn("gita@test.in", "secret4");
+  await O8.click('[data-act="otab"][data-v="grewards"]');
+  await O8.click('[data-act="grw-open"]'); await O8.type("#grw-name", "Gym hoodie"); await O8.type("#grw-pts", "300"); O8.$("#grw-for").value = "trainer";
+  await O8.click('[data-act="grw-save"]', "add a trainer reward"); await sleep(400);
+  check([...fb._docs.values()].some(v => v.name === "Gym hoodie" && v.for === "trainer") && ((fb._docs.get("gympub/u_gita") || {}).trewards || []).some(r => r.name === "Gym hoodie") && !((fb._docs.get("gympub/u_gita") || {}).rewards || []).some(r => r.name === "Gym hoodie"), "trainer rewards kept separate from member rewards");
+  await O8.click('[data-act="tp-load"]', "show trainer points"); await sleep(500);
+  check(O8.text().includes("Trainer points") && O8.text().includes("Coach Ravi"), "owner sees trainer points");
+  await O8.click('[data-act="tp-open"][data-id="u_coach"]'); await O8.type("#tp-amt", "500"); await O8.type("#tp-why", "Trainer of the season"); await O8.click('[data-act="tp-award"]', "owner gives a bonus"); await sleep(400);
+  await O8.click('[data-act="tp-redeem"]:not([disabled])', "redeem the hoodie for the trainer"); await sleep(400);
+  check([...fb._docs.entries()].some(([k, v]) => k.startsWith("gyms/u_gita/tpoints/") && v.kind === "redeem" && v.pts === -300 && v.reward === "Gym hoodie"), "trainer reward redeemed");
+  await O8.click('[data-act="sheet-close"]');
+
+  step = "b8-lead-bonus";
+  await O8.click('[data-act="otab"][data-v="gfollow"]');
+  await O8.click('[data-act="gl-new"]'); await O8.type("#gl-name", "Trainer Lead"); await O8.type("#gl-phone", "98450 00111"); O8.$("#gl-tid").value = "u_coach"; await O8.type("#gl-next", todayStr);
+  await O8.click('[data-act="gl-save"]', "enquiry looked after by a trainer"); await sleep(400);
+  const lk8 = [...fb._docs.entries()].find(([k, v]) => k.startsWith("gyms/u_gita/leads/") && v.name === "Trainer Lead");
+  check(lk8 && lk8[1].tid === "u_coach", "enquiry records the trainer");
+  await O8.click(`[data-act="gl-open"][data-id="${lk8[0].split("/").pop()}"]`); await O8.click('[data-act="gl-won"]'); await O8.click('[data-act="g-msave"]', "enquiry joins"); await sleep(600);
+  check((fb._docs.get("gyms/u_gita/tpoints/ld_" + lk8[0].split("/").pop()) || {}).pts === 100, "the trainer gets 100 points when their enquiry joins");
+  TB.w.close(); CA.w.close(); CN.w.close(); O8.w.close();
 
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });

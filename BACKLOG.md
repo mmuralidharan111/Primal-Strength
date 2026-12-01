@@ -73,7 +73,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Class booking: members book classes in the app with spaces and a waitlist; trainers see who's coming; no-shows tracked.
 - Later (paid services or bigger work): automatic WhatsApp/SMS/email campaigns, selling products at the desk (supplements, merchandise) with stock, staff payroll and trainer commissions, several branches with one pass, a member app in the gym's own name, diet and meal plans, PT and physio appointments, EMI.
 
-**8. Class booking and more gamification — proposed 1 Dec 2026 (waiting for Manas's go)**
+**8. Class booking and more gamification — BUILT 1 Dec 2026, waiting to release (see Built, classes and trainer points build)**
 - Class booking (below).
 - Team battles (gamification idea 6): troops compete inside the gym with team points, a captain and team badges.
 - Weekly quests (idea 7): small weekly goals set by the trainer or picked automatically ("3 workouts, 1 mobility, 1 class"), with bonus points.
@@ -263,6 +263,15 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (December 2026, classes and trainer points build)
+- Class booking: trainers set the number of spaces on a class; athletes book from Today (spaces left), join a waitlist when it's full, cancel, and take a freed space from the waitlist. Trainers see bookings and the waitlist for each class this week; the roll call starts from who booked, and anyone booked but not ticked is recorded as a no-show.
+- Team battles: a challenge for two or more troops can be a team battle; each troop is a team (first athlete is captain), ranked by its members' average so troop size doesn't matter. Athletes see the team table; winners get a Team champion badge.
+- Weekly quests: trainers set this week's goals (workouts, cardio minutes, running km, mobility sessions, classes) for all their athletes, for one week or every week; others get an automatic quest from their plan. Progress on Today; completing a quest is worth 100 points.
+- Streak freezes: every 4 weeks in a row earns a freeze (up to 2 saved); a missed week uses one instead of breaking the streak. Shown as ❄️ next to the streak; Today says when one was used.
+- Trainer points and rewards: trainers at a gym earn points (values agreed with Manas): approvals and class attendance +2, follow-ups +5, athlete back training +25, athletes still training at 90 days +50 and 180 days +100, Hall of Fame records +20, enquiries they looked after that join +100, athlete progress +15 (personal best on a main lift, faster race, fitness test improved, waist or weight towards their goal; each at most once per 8 weeks), consistency +20, 8+ classes a month +10, races +20, completed challenges +10; at most 100 points per athlete per month from progress and engagement; points last 12 months. Owner gives bonuses and removes wrong entries; owner or desk redeems trainer rewards (bonus, swag, a day off) added on the Rewards page "for trainers". Trainers see their points, badges, history and the trainer rewards (Account).
+- Trainer badges (bronze/silver/gold): Member keeper, Attendance, Comeback coach, Progress maker, Record setter, Recruiter, Event coach; shown to the trainer and the owner.
+- Privacy policy 1.8. Database rules: class bookings, quests, trainer points (values and evidence checked), rewards "for", gympub trainer rewards, lead trainer. 365 rule checks pass.
 
 ## Built (December 2026, front office build)
 - Check-in by QR code and card: scan box on the Check-in page for USB QR scanners and card readers (they type and press Enter), and a camera scanner (works on phones, tablets and laptops). Members' check-in QR in the app (Troop → Show my check-in QR code, once the owner has linked their record); printable member card with QR for members without the app; card numbers linked on the member record. Check-ins record how they were made (desk, QR, card). Android app asks for the camera only when scanning.

@@ -1786,6 +1786,7 @@ function viewToday(){
   }
   const banners = [];
   out += transferBanner() + pauseBanner() + comebackBanner() + reportCardToday();
+  { const st = streakInfo(); if (st.usedLast) out += `<div class="banner info"><div>❄️ <b>A streak freeze saved your ${st.cur}-week streak</b> last week. Every 4 weeks in a row earns another.</div></div>`; }
   if (!healthOK()){} else if (ds.state === "overdue") banners.push(`<div class="banner warn"><div><b>DEXA scan overdue.</b> Your last scan was ${shortDate(ds.last)}; the next was due ${shortDate(ds.next)}. <button class="btn ghost" data-act="tab" data-v="body">Add scan</button></div></div>`);
   else if (ds.state === "soon") banners.push(`<div class="banner warn"><div><b>DEXA due in ${ds.left} days</b> (${shortDate(ds.next)}). Book the same machine as last time.</div></div>`);
   else if (ds.state === "none") banners.push(`<div class="banner info"><div><b>Add your last DEXA scan</b> so the app can remind you when the next one is due. <button class="btn ghost" data-act="tab" data-v="body">Add scan</button></div></div>`);
@@ -1796,7 +1797,7 @@ function viewToday(){
 
   if (!hasProgram()){
     out += `<div class="row" style="gap:8px">${streakChip(G)}${rankBadge(G)}</div>` + countdownCard() + fives + banners.join("");
-    out += trainerWorkoutsCard() + clientClassesCard() + sportWeekCard() + seasonTodayCard() + racesNearCard() + getStartedCard(); return out + todayStatsBlock();
+    out += trainerWorkoutsCard() + questCard() + clientClassesCard() + sportWeekCard() + seasonTodayCard() + racesNearCard() + getStartedCard(); return out + todayStatsBlock();
   }
   out += trainerWorkoutsCard();
   // 1. Your program: today's / next workout
@@ -1823,7 +1824,7 @@ function viewToday(){
   const cardioLine = cp[0] ? `<b>Cardio today:</b> ${esc(cp[0])}${cp[1] ? ` · ${cp[1]} min` : ""}` : st.plan ? `<b>Cardio this week:</b> ${st.cardio} of ${st.plan} min` : `<b>Cardio:</b> ${st.cardio} min this week`;
   out += `<div class="row between small"><span>${I.walk.replace("<svg", '<svg width="18" height="18" style="vertical-align:-4px"')} ${cardioLine}</span><button class="btn ghost" data-act="tab" data-v="cardio">Log</button></div></section>`;
 
-  out += clientClassesCard() + sportWeekCard() + seasonTodayCard() + racesNearCard();
+  out += questCard() + clientClassesCard() + sportWeekCard() + seasonTodayCard() + racesNearCard();
   // 2. Rings and rewards
   const mon = mondayOf(t);
   out += `<section class="card"><div class="row between"><h3>This week</h3><span class="muted small">${G.weekPts} points</span></div>${ringsCard(G)}<div class="strip">`;
@@ -2125,7 +2126,7 @@ function runPlaces(){
 }
 
 /* ============ Privacy: consent, age check, email verification, account deletion ============ */
-const CONSENT_V = 1, POLICY_V = "1.7";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
+const CONSENT_V = 1, POLICY_V = "1.8";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
 const SITE = "https://mmuralidharan111.github.io/Primal-Strength/";
 const PRIVACY_URL = SITE + "privacy.html", DELETE_URL = SITE + "delete-account.html";
 const VERIFY_FROM = "2026-11-07";      // accounts created from this date must confirm their email first
@@ -2254,7 +2255,7 @@ async function deleteAccount(pass){
       if (rq) for (const d of rq.docs) await del(db.collection("races").doc(d.id)); }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
-      for (const c of ["squads","notes","alerts","calls","videos"]) await delAll(db.collection("trainers").doc(uid).collection(c));
+      for (const c of ["squads","notes","alerts","calls","videos","quests"]) await delAll(db.collection("trainers").doc(uid).collection(c));
       const ch = await db.collection("challenges").where("trainerId", "==", uid).get().catch(() => null);
       if (ch) for (const d of ch.docs){ await delAll(db.collection("challenges").doc(d.id).collection("entries")); await del(db.collection("challenges").doc(d.id)); }
     }
@@ -2264,7 +2265,7 @@ async function deleteAccount(pass){
       if (g && g.exists && g.data().deskCode) await del(db.collection("gymcodes").doc(g.data().deskCode));
       { const mq = await db.collection("gyms").doc(uid).collection("members").get().catch(() => null);
         if (mq) for (const d of mq.docs) if (d.data().uid) await del(db.collection("memberlinks").doc(String(d.data().uid))); }
-      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind"]) await delAll(db.collection("gyms").doc(uid).collection(c));
+      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind", "tpoints"]) await delAll(db.collection("gyms").doc(uid).collection(c));
       await del(db.collection("fame").doc(uid));
       await del(db.collection("gyms").doc(uid));
       await del(db.collection("gympub").doc(uid));
@@ -2584,6 +2585,7 @@ function sheetHTML(){
   else if (k === "raceadd"){ body = raceAddSheet(); }
   else if (k === "gpoints"){ body = gpointsSheet(); }
   else if (k === "gqr"){ body = memberCardSheet(); }
+  else if (k === "tpoints"){ body = tpointsSheet(); }
   else if (k === "gfreeze"){ body = freezeSheet(); }
   else if (k === "gxfer"){ body = transferSheet(); }
   else if (k === "glead"){ body = leadSheet(); }
@@ -2895,8 +2897,20 @@ app.addEventListener("click", async ev => {
   if (a === "cl-who"){ classCollect(); S.sheet.c.who = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "cl-save") return saveClass();
   if (a === "cl-del"){ const id = S.sheet.id; S.sheet = {kind:"confirm", title:"Delete this class?", text:"It disappears from your athletes' schedules. Attendance already recorded stays.", yes:"Delete class", danger:true, run: () => Cloud.db.collection("classes").doc(id).delete().catch(() => toast("Couldn't delete."))}; S.forceRender = true; return render(); }
-  if (a === "cl-roll"){ const id = t.dataset.id, date = t.dataset.date; const here = (Social.att || []).filter(x => x.classId === id && x.date === date).map(x => x.clientId); return openSheet({kind:"roll", id, date, here}); }
+  if (a === "cl-roll"){ const id = t.dataset.id, date = t.dataset.date; const here = (Social.att || []).filter(x => x.classId === id && x.date === date).map(x => x.clientId);
+    const c = (Social.classes || []).find(x => x.id === id); let booked = [];
+    if (c && c.cap){ const sn = await bookRef(id, date).get().catch(() => null); const b = cleanBook(sn && sn.exists ? sn.data() : {}); BK[id + "_" + date] = b; booked = b.going; }
+    return openSheet({kind:"roll", id, date, here, booked, pre: here.length ? here : booked}); }
   if (a === "roll-save") return saveRoll();
+  if (a === "bk-book") return bookChange(t.dataset.id, t.dataset.date, "book");
+  if (a === "bk-wait") return bookChange(t.dataset.id, t.dataset.date, "wait");
+  if (a === "bk-cancel" || a === "bk-unwait") return bookChange(t.dataset.id, t.dataset.date, "cancel");
+  if (a === "qq-save") return questSave();
+  if (a === "tp-load") return tpGymLoad();
+  if (a === "tp-open"){ S.sheet = {kind: "tpoints", id: t.dataset.id}; S.forceRender = true; return render(); }
+  if (a === "tp-redeem"){ const r = (Hub.rewards || []).find(x => x.id === t.dataset.id); if (!r) return; const bal = (Hub.tp || []).filter(e => e.tid === S.sheet.id).reduce((a2, e) => a2 + e.pts, 0); if (bal < +r.pts) return toast("Not enough points yet."); return tpGymWrite("redeem", -Math.round(+r.pts), {why: `Redeemed ${r.name}`, reward: String(r.name).slice(0, 80)}); }
+  if (a === "tp-award"){ const n = Math.round(+val("tp-amt")); if (!n || Math.abs(n) > 5000) return toast("Enter points between −5,000 and 5,000."); return tpGymWrite("award", n, {why: val("tp-why") || (n > 0 ? "Bonus from the gym" : "Correction")}); }
+  if (a === "tp-del"){ const id = t.dataset.id; await gref("tpoints").doc(id).delete().catch(e => toast("Couldn't remove: " + (e.code || "error"))); Hub.tp = (Hub.tp || []).filter(e => e.id !== id); S.forceRender = true; render(); return toast("Removed"); }
   if (a === "ev-new"){ const kind = t.dataset.kind && EVENT_KINDS[t.dataset.kind] ? t.dataset.kind : curSport().events[0]; const sh = {kind:"event", id:null, ev:{kind, name: t.dataset.name || "", splits:{}}}; S.sheet = sh; S.forceRender = true; render(); const de = document.getElementById("ev-date"); if (de && t.dataset.date) de.value = t.dataset.date; return; }
   if (a === "ev-edit") return openSheet({kind:"event", id:t.dataset.id});
   if (a === "ev-save") return saveEvent();
@@ -3503,6 +3517,7 @@ function attachTrainer(){
   }, e => toast("Couldn't load your athletes.")));
   Cloud.unsub.push(Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("alerts").orderBy("ts", "desc").limit(80).onSnapshot(q => {
     S.alerts = okDocs(q).map(d => ({id: d.id, ...d.data(), clientId: safeId(d.data().clientId), sessionId: safeId(d.data().sessionId)})); render(); cleanupDeletedClients();
+    if (!Cloud.tpSweepT) Cloud.tpSweepT = setTimeout(() => tpSweep().catch(() => {}), 6000);
   }, () => {}));
 }
 async function cloudSaveRec(col, rec){
@@ -3636,6 +3651,7 @@ function openClient(id){
     render();
   }, () => {}));
   liveWatch(id);
+  setTimeout(() => { if (S.cctx && S.cctx.uid === id) tpProgress().catch(() => {}); }, 2500);
   S.view = "client"; S.ctab = S.ctab || "overview"; S.forceRender = true; render(); window.scrollTo(0,0);
 }
 const notesRef = () => Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("notes");
@@ -3699,6 +3715,7 @@ function viewTrainerAccount(){
   <section class="card"><span class="muted small">Signed in as ${esc(Cloud.user.email)} · Trainer account</span>
   <div class="row"><span>Invite code</span><b class="num" style="font-size:20px;letter-spacing:.1em">${esc(Cloud.me.inviteCode || "–")}</b>${Cloud.me.inviteCode ? `<button class="btn" data-act="copy-code" data-v="${esc(Cloud.me.inviteCode)}">Copy</button>` : `<button class="btn" data-act="new-code">Create code</button>`}</div>
   <button class="btn block" data-act="signout">Sign out</button></section>
+  ${trainerPointsCard()}
   <section class="card"><h3>Form videos</h3><span class="small">Choose the demo video your athletes see for each exercise.</span><button class="btn blue block" data-act="ttab" data-v="tvideos">Choose form videos</button></section>
   <section class="card"><h3>Gym</h3>${Cloud.me.gymId ? `<span class="small">You're part of <b>${esc(Cloud.me.gymName || "a gym")}</b>. The gym owner sees summaries of your athletes' activity — never body weight, pain, notes or health reports.</span><button class="btn danger block" data-act="gym-leave">Leave gym</button>` : `<span class="small muted">Working at a gym? Enter the gym code from the owner so they can see your athletes' progress summaries.</span><div class="row" style="flex-wrap:nowrap"><input id="gym-code" placeholder="Gym code" autocapitalize="characters" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)"><button class="btn blue" data-act="gym-join">Join</button></div>`}</section>`;
 }
@@ -4319,9 +4336,16 @@ function streakInfo(){
     const pains = [...st.sessions.map(s => s.backPain), ...S.data.body.filter(b => b.date >= st.start && b.date <= st.end).map(b => b.backPain)].filter(v => v != null && v !== "").map(Number);
     return pains.some(p => p >= 7 || (normal != null && p >= +normal + 3)) ? "excused" : "missed";
   };
-  let cur = 0; for (let w = cw; w >= first; w--){ const s = status(w); if (s === "done") cur++; else if (w === cw || s === "excused") continue; else break; }
-  let best = 0, run = 0; for (let w = first; w <= cw; w++){ const s = status(w); if (s === "done"){ run++; best = Math.max(best, run); } else if (s !== "excused" && w !== cw) run = 0; }
-  return {cur, best: Math.max(best, cur), thisWeek: status(cw)};
+  // Streak freezes: every 4 weeks in a row earns one (at most 2 saved); a missed week uses one instead of breaking the streak
+  let best = 0, run = 0, since = 0, freezes = 0; const used = [];
+  for (let w = first; w <= cw; w++){
+    const s = status(w);
+    if (s === "done"){ run++; since++; if (since >= 4){ freezes = Math.min(2, freezes + 1); since = 0; } best = Math.max(best, run); }
+    else if (s === "excused" || w === cw) continue;
+    else if (freezes > 0){ freezes--; used.push(w); }
+    else { run = 0; since = 0; }
+  }
+  return {cur: run, best: Math.max(best, run), thisWeek: status(cw), freezes, used, usedLast: used.includes(cw - 1)};
 }
 function bodyWeightAt(d){ const r = S.data.body.filter(b => b.weight && b.date <= d).sort(byDateDesc)[0]; return r ? +r.weight : ((set_().intake && +set_().intake.weight) || null); }
 function strengthScore(asOf){
@@ -4342,6 +4366,7 @@ function xpLedger(pb){
   S.data.sessions.forEach(s => { const sets = s.exercises.reduce((a, e) => a + doneSets(e).length, 0); items.push({date: s.date, pts: 100 + Math.min(60, 2 * sets) + 50 * Math.min(5, per[s.id] || 0), kind:"workout", sid: s.id}); });
   S.data.cardio.forEach(c => items.push({date: c.date, pts: Math.min(90, Math.round(+c.minutes || 0)), kind:"cardio"}));
   [...new Set(S.data.body.map(b => b.date))].forEach(d => items.push({date: d, pts: 20, kind:"checkin"}));
+  (set_().questsDone || []).forEach(w => { if (typeof w === "string" && /^\d{4}-\d\d-\d\d$/.test(w)) items.push({date: addDays(w, 6) > today() ? today() : addDays(w, 6), pts: 100, kind: "quest"}); });
   let fullWeeks = 0;
   activeWeeks().forEach(w => { const r = ringsFor(w); if (r.full){ fullWeeks++; items.push({date: r.st.end > today() ? today() : r.st.end, pts: 150, kind:"fullweek"}); } });
   return {items, total: items.reduce((a, i) => a + i.pts, 0), fullWeeks};
@@ -4389,7 +4414,7 @@ function ringsCard(G){
   <span class="small muted">${r.paused ? `Paused ${r.paused} day${r.paused === 1 ? "" : "s"} this week, so the targets are smaller. ` : ""}${r.full ? "All three closed — +150 bonus points" : r.paused >= 7 ? "Rings are on hold during the pause." : "Close all three for a Full week bonus"}</span></div></div>`;
 }
 function rankBadge(G){ return `<span class="pill blue">🦍 ${G.rank.name} · ${kfmt(G.xp)} pts</span>`; }
-function streakChip(G){ return G.streak.cur ? `<span class="pill warn">🔥 ${G.streak.cur}-week streak</span>` : `<span class="pill">Start a streak this week</span>`; }
+function streakChip(G){ return (G.streak.cur ? `<span class="pill warn">🔥 ${G.streak.cur}-week streak</span>` : `<span class="pill">Start a streak this week</span>`) + (G.streak.freezes ? ` <span class="pill blue" title="Streak freezes: a missed week uses one instead of breaking your streak">❄️ ${G.streak.freezes}</span>` : ""); }
 function celebrateHTML(c){
   const colors = ["var(--accent)", "var(--cta)", "var(--chart-2)", "var(--good)"];
   const conf = c.pbs.length || c.rankUp || c.badges.length ? `<div class="confetti" aria-hidden="true">${Array.from({length: 36}, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${colors[i % 4]};animation-delay:${(i % 9) * 0.12}s;animation-duration:${2 + (i % 5) * 0.35}s"></i>`).join("")}</div>` : "";
@@ -4557,7 +4582,7 @@ function socialTrainerSync(){
   Social.challenges = []; Social.board = []; Social.classes = []; Social.videos = {};
   if (!tid) return render();
   Social.tUnsub.push(Cloud.db.collection("challenges").where("trainerId", "==", tid).onSnapshot(q => {
-    Social.challenges = okDocs(q).map(d => ({id: d.id, ...d.data()})); syncEntryListeners(); render();
+    Social.challenges = okDocs(q).map(d => ({id: d.id, ...d.data(), teams: cleanTeams(d.data().teams)})); syncEntryListeners(); render();
   }, () => {}));
   Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", tid).onSnapshot(q => { Social.classes = okDocs(q).map(d => cleanClass({id: d.id, ...d.data()})); render(); }, () => {}));
   Social.tUnsub.push(videosRef(tid).onSnapshot(q => { Social.videos = Object.fromEntries(okDocs(q).map(d => [d.id, d.data()])); render(); }, () => {}));
@@ -4568,7 +4593,7 @@ function socialTrainerSync(){
 function socialStartTrainer(){
   const uid = Cloud.user.uid;
   Social.tUnsub.push(Cloud.db.collection("challenges").where("trainerId", "==", uid).onSnapshot(q => {
-    Social.challenges = okDocs(q).map(d => ({id: d.id, ...d.data()})); syncEntryListeners(); render(); rollChallenges();
+    Social.challenges = okDocs(q).map(d => ({id: d.id, ...d.data(), teams: cleanTeams(d.data().teams)})); syncEntryListeners(); render(); rollChallenges();
   }, () => {}));
   Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", uid).onSnapshot(q => { Social.classes = okDocs(q).map(d => cleanClass({id: d.id, ...d.data()})).sort((a, b) => (a.time || "").localeCompare(b.time || "")); render(); }, () => {}));
   Social.tUnsub.push(attRef().where("date", ">=", addDays(today(), -100)).onSnapshot(q => { Social.att = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
@@ -4620,7 +4645,7 @@ async function syncSocial(){
     joinedChallenges: (set_().joined || []).length, trainerFrom: Cloud.me.trainerFrom || null, hideGym: !!set_().hideGym});
   const str = JSON.stringify(payload);
   if (str !== Social.lastWritten){ await pubRef().update(payload); Social.lastWritten = str; }
-  syncCityBoard(G).catch(() => {}); syncRacePrep().catch(() => {});
+  syncCityBoard(G).catch(() => {}); syncRacePrep().catch(() => {}); questCheck().catch(() => {}); syncTeamWins().catch(() => {});
   let joined = set_().joined || [];
   const carry = Social.challenges.filter(c => c.prev && joined.includes(c.prev) && !joined.includes(c.id) && c.end >= today());
   if (carry.length){ joined = [...joined, ...carry.map(c => c.id)]; S.profile.settings.joined = joined; await persistProfile(); }
@@ -4684,6 +4709,7 @@ function challengeCard(c, meId, trainer){
   <span class="small muted">${shortDate(c.start)} – ${shortDate(c.end)} · ${status === "live" ? `${left + 1} day${left === 0 ? "" : "s"} left` : status === "upcoming" ? `starts in ${daysBetween(t, c.start)} days` : "finished"} · ${ents.length} joined${c.repeat ? ` · repeats ${c.repeat === "week" ? "weekly" : c.repeat === "month" ? "monthly" : "back to back"}` : ""}${c.squadNames ? ` · ${esc(c.squadNames.join(", "))}` : ""}</span>
   ${c.target != null ? `<div class="small">🎯 Target: <b>${esc(fmtMetric(c, +c.target))}</b>${hits ? ` · ${hits} reached it` : ""}</div>` : ""}</div>
   <span class="pill ${status === "live" ? "good" : status === "upcoming" ? "blue" : ""}">${status === "live" ? "Live" : status === "upcoming" ? "Soon" : "Ended"}</span></div>
+  ${c.teams ? `<h3>⚔️ Team battle</h3>${teamTable(c, meId)}<h3>Everyone</h3>` : ""}
   ${boardTable(rows, meId, {valLabel: c.metric === "pace" ? "Pace" : c.metric === "mix" ? "Score" : (METRICS[c.metric] ? METRICS[c.metric][0].split(" ")[0] : "Score"), unit: "", empty: trainer ? "No athletes have joined yet." : "Be the first to join."})}
   ${trainer ? `<button class="btn ghost danger" data-act="chal-del" data-id="${c.id}">Delete challenge</button>` : status !== "ended" ? `<button class="btn ${joined ? "" : "blue"} block" data-act="chal-join" data-id="${c.id}" data-v="${joined ? 0 : 1}">${joined ? "Leave challenge" : "Join challenge"}</button>` : ""}</section>`;
 }
@@ -4692,7 +4718,8 @@ function viewSquad(){
   out = `<div class="row" style="flex-wrap:nowrap;gap:12px">${TROOP_MARK}<div><span class="eyebrow">Compete and train together</span><h1>Troop</h1></div></div>`;
   if (!isCloudClient()) return out + `<div class="empty">${cloudOK() ? "Sign in to join challenges and add training buddies." : "Challenges and training buddies need an account in the Primal Strength app."}</div>`;
   const G = gameStats(), me = Cloud.user.uid;
-  out += `<section class="grid3"><div class="stat"><b class="num">🔥 ${G.streak.cur}</b><span>Week streak</span></div><div class="stat"><b class="num">${G.weekPts}</b><span>Points this week</span></div><div class="stat"><b>${G.rank.name}</b><span>${kfmt(G.xp)} pts</span></div></section>`;
+  out += `<section class="grid3"><div class="stat"><b class="num">🔥 ${G.streak.cur}</b><span>Week streak${G.streak.freezes ? ` · ❄️ ${G.streak.freezes}` : ""}</span></div><div class="stat"><b class="num">${G.weekPts}</b><span>Points this week</span></div><div class="stat"><b>${G.rank.name}</b><span>${kfmt(G.xp)} pts</span></div></section>`;
+  if ((set_().teamWins || []).length) out += `<div class="row" style="gap:6px"><span class="pill good">🏆 Team champion${set_().teamWins.length > 1 ? " ×" + set_().teamWins.length : ""}</span></div>`;
   const fives = Social.fives.filter(f => tsDate(f.ts) >= addDays(today(), -7));
   if (fives.length) out += `<section class="card"><h3>🦍 High-fives</h3>${fives.map(f => `<div class="small"><b>${esc(f.fromName)}</b> high-fived your ${esc(f.title)} <span class="muted">· ${f.date ? shortDate(f.date) : ""}</span></div>`).join("")}</section>`;
   { const nx = myRaces().filter(r => r.date >= today())[0];
@@ -4740,6 +4767,8 @@ function viewSquad(){
 function viewTrainerSquad(){
   let out = `<div class="row between"><div><span class="eyebrow">Coach</span><h1>Troop</h1></div><button class="btn blue" data-act="chal-new">New challenge</button></div>
   <section class="card"><div class="row between"><div style="min-width:0"><h3>Race calendar</h3><span class="small muted">See races near you and add ones your athletes are doing.</span></div><button class="btn" data-act="races-open">Open</button></div></section>`;
+  if (!QQ.tloaded) setTimeout(questEditorLoad, 0);
+  out += questEditor();
   if (Cloud.me.gymId){ if (!TG.at) trainerGymLoad(false).then(() => { S.forceRender = true; render(); }); out += `<section class="card"><div class="row between"><h3>🏆 Gym Hall of Fame</h3><button class="btn" data-act="ttab" data-v="fame">Show on the big screen</button></div>${fameTable(TG.fame || {})}<span class="small muted">Confirm records from an athlete's Overview.</span></section>`; }
   const list = [...Social.challenges].filter(c => c.end >= addDays(today(), -30) || !c.next).sort((a, b) => b.end.localeCompare(a.end));
   out += list.length ? list.map(c => challengeCard(c, null, true)).join("") : `<div class="empty">Create a challenge, e.g. "Most workouts in November", "Heaviest squat this month" or a custom mix. Your athletes see it in their Troop tab and choose to join.</div>`;
@@ -5076,6 +5105,7 @@ function cleanGymPub(d){
   const b = d.board && typeof d.board === "object" ? d.board : {};
   return {name: str(d.name, 120) || "", visitPts: +d.visitPts > 0 ? Math.min(50, Math.round(+d.visitPts)) : DEF_VISIT, refPts: +d.refPts >= 0 && d.refPts != null ? Math.min(1000, Math.round(+d.refPts)) : DEF_REF,
     rewards: arr(d.rewards, 40).map(r => ({id: safeId(r.id) || "", name: str(r.name, 80) || "Reward", pts: Math.max(1, Math.round(+r.pts || 0))})).filter(r => r.pts > 0),
+    trewards: arr(d.trewards, 40).map(r => ({id: safeId(r.id) || "", name: str(r.name, 80) || "Reward", pts: Math.max(1, Math.round(+r.pts || 0))})).filter(r => r.pts > 0),
     seasons: arr(d.seasons, 8).map(cleanSeason).filter(s => s.from && s.to),
     board: {sid: safeId(b.sid) || "", at: RX_DATE.test(b.at) ? b.at : "", rows: arr(b.rows, 20).map(r => ({n: str(r.n, 60) || "Member", p: Math.round(+r.p || 0)}))}};
 }
@@ -5212,6 +5242,7 @@ async function fameConfirm(k){
     if (!n) return toast("That isn't better than the gym record.");
     await famRef(gid).set({records: rec, updated: today()});
   } catch(e){ return toast("Couldn't save the record: " + (e.code || "error")); }
+  tAward(`hf_${k}_${S.cctx.uid}_${today()}`, "fame", {uid: S.cctx.uid, why: cat[1]});
   TG.at = 0; await trainerGymLoad(true); S.forceRender = true; render(); toast("🏆 New gym record confirmed");
 }
 function viewFameScreen(){
@@ -5253,7 +5284,7 @@ function viewRewards(){
   if (owner){
     out += `<section class="card"><h3>Points</h3><div class="grid2"><label class="f">Points per visit<input id="gp-visit" inputmode="numeric" value="${visitPts}"></label><label class="f">Points for a friend who joins<input id="gp-ref" inputmode="numeric" value="${refPts}"></label></div><button class="btn block" data-act="gp-save">Save</button></section>`;
     const rw = Hub.rewards || [];
-    out += `<section class="card"><div class="row between"><h3>Rewards</h3><button class="btn blue" data-act="grw-open">Add reward</button></div>${rw.length ? `<div class="tbl"><table><tr><th>Reward</th><th>Points</th><th>Costs you</th><th></th></tr>${rw.map(r => `<tr><td>${esc(r.name)}${r.active === false ? ` <span class="pill">Off</span>` : ""}</td><td class="num">${+r.pts || 0}</td><td class="num">${+r.value ? rupee(r.value) : "–"}</td><td><button class="btn ghost" data-act="grw-open" data-id="${r.id}">Edit</button></td></tr>`).join("")}</table></div>` : `<div class="empty">Add rewards members can spend points on: a free PT session, a protein shake, a T-shirt, ₹500 off renewal.</div>`}</section>`;
+    out += `<section class="card"><div class="row between"><h3>Rewards</h3><button class="btn blue" data-act="grw-open">Add reward</button></div>${rw.length ? `<div class="tbl"><table><tr><th>Reward</th><th>Points</th><th>Costs you</th><th></th></tr>${rw.map(r => `<tr><td>${esc(r.name)}${r.for === "trainer" ? ` <span class="pill blue">Trainers</span>` : ""}${r.active === false ? ` <span class="pill">Off</span>` : ""}</td><td class="num">${+r.pts || 0}</td><td class="num">${+r.value ? rupee(r.value) : "–"}</td><td><button class="btn ghost" data-act="grw-open" data-id="${r.id}">Edit</button></td></tr>`).join("")}</table></div>` : `<div class="empty">Add rewards members can spend points on: a free PT session, a protein shake, a T-shirt, ₹500 off renewal.</div>`}</section>`;
     out += `<section class="card"><div class="row between"><h3>Seasons</h3><button class="btn blue" data-act="gs-open">New season</button></div><span class="small muted">6–8 week themed seasons. Everyone starts level, the board resets, and members who reach the visit target earn the season badge.</span>
     ${seasons.length ? seasons.sort((a, b) => b.from.localeCompare(a.from)).map(s => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><div><b>${esc(s.name)}</b><div class="muted">${shortDate(s.from)} – ${shortDate(s.to)} · badge at ${s.target} visits</div></div><div class="row" style="gap:6px">${s.from <= today() && s.to >= today() ? `<span class="pill good">Live</span>` : s.from > today() ? `<span class="pill">Next</span>` : `<span class="pill">Ended</span>`}<button class="btn ghost danger" data-act="gs-del" data-id="${s.id}">Delete</button></div></div>`).join("") : ""}</section>`;
   }
@@ -5264,6 +5295,7 @@ function viewRewards(){
     const refs = Hub.members.filter(m => m.refBy);
     out += `<section class="card"><h3>Bring-a-friend</h3>${refs.length ? `<div class="tbl"><table><tr><th>New member</th><th>Brought by</th><th>Joined</th></tr>${refs.sort((a, b) => (b.created || "").localeCompare(a.created || "")).map(m => `<tr><td>${esc(m.name)}</td><td>${esc((Hub.members.find(x => x.id === m.refBy) || {}).name || m.refName || "")}</td><td>${m.refPaid ? `<span class="pill good">Paid · bonus given</span>` : `<span class="pill warn">Not yet</span>`}</td></tr>`).join("")}</table></div>` : `<div class="empty">When you add a member, choose who referred them. The referrer gets the bonus automatically when the new member first pays.</div>`}</section>`;
   }
+  out += trainerPointsHTML();
   out += `<section class="card"><h3>🏆 Hall of Fame</h3>${fameTable(Hub.fame || {})}${owner && Object.keys(Hub.fame || {}).length ? `<button class="btn ghost danger" data-act="fame-clear">Remove a record…</button>` : ""}</section>`;
   return out;
 }
@@ -5289,7 +5321,7 @@ function gpointsSheet(){
   const sh = S.sheet, m = Hub.members.find(x => x.id === sh.id) || {}, list = sh.list;
   let h = `<h2>${esc(m.name || "Member")}</h2>`;
   if (!list) return h + `<div class="empty">Loading points…</div><button class="btn block" data-act="sheet-close">Close</button>`;
-  const bal = ptsSum(list), rw = (Hub.rewards || []).filter(r => r.active !== false);
+  const bal = ptsSum(list), rw = (Hub.rewards || []).filter(r => r.active !== false && r.for !== "trainer");
   h += `<div style="font-family:var(--f-display);font-size:34px" class="num">⭐ ${bal} points</div>`;
   h += rw.length ? `<h3>Redeem</h3>${rw.map(r => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><span>${esc(r.name)} · ${+r.pts} pts</span><button class="btn ${bal >= +r.pts ? "blue" : ""}" data-act="gpt-redeem" data-id="${r.id}" ${bal >= +r.pts ? "" : "disabled"}>Redeem</button></div>`).join("")}` : `<span class="small muted">No rewards set up yet${isOwner() ? ": add them on this page" : ": ask the owner to add some"}.</span>`;
   if (isOwner()) h += `<h3>Give or take points</h3><div class="grid2"><label class="f">Points (use − to take away)<input id="gpt-amt" inputmode="numeric" placeholder="e.g. 100"></label><label class="f">Why<input id="gpt-why" placeholder="e.g. Season winner"></label></div><button class="btn block" data-act="gpt-award">Save</button>`;
@@ -5332,6 +5364,7 @@ function rewardSheet(){
   return `<h2>${S.sheet.id ? "Edit reward" : "New reward"}</h2>
   <label class="f">Reward<input id="grw-name" maxlength="80" value="${esc(r.name || "")}" placeholder="e.g. Free PT session, protein shake, ₹500 off renewal"></label>
   <div class="grid2"><label class="f">Points needed<input id="grw-pts" inputmode="numeric" value="${r.pts || ""}" placeholder="e.g. 300"></label><label class="f">Costs the gym ₹ (optional)<input id="grw-val" inputmode="numeric" value="${r.value || ""}"></label></div>
+  <label class="f">For<select id="grw-for"><option value="member" ${r.for !== "trainer" ? "selected" : ""}>Members</option><option value="trainer" ${r.for === "trainer" ? "selected" : ""}>Trainers (bonus, swag, a day off)</option></select></label>
   <label class="row small" style="gap:10px"><input type="checkbox" id="grw-on" ${r.active !== false ? "checked" : ""} style="width:22px;height:22px;margin:0">Offered now</label>
   <span class="small muted">At ${+((Hub.gym || {}).visitPts) || DEF_VISIT} points a visit, ${r.pts ? Math.ceil(+r.pts / (+((Hub.gym || {}).visitPts) || DEF_VISIT)) : "N"} visits earn this reward.</span>
   <button class="btn primary block" data-act="grw-save">Save reward</button>${S.sheet.id ? `<button class="btn danger block" data-act="grw-del">Delete reward</button>` : ""}<button class="btn block" data-act="sheet-close">Cancel</button>`;
@@ -5341,7 +5374,7 @@ async function rewardSave(){
   if (!name) return toast("Enter the reward.");
   if (!(pts > 0 && pts <= 100000)) return toast("Enter the points needed.");
   const ref = S.sheet.id ? gref("rewards").doc(S.sheet.id) : gref("rewards").doc();
-  try { await ref.set({name, pts, value, active: !!(document.getElementById("grw-on") || {}).checked}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  try { await ref.set({name, pts, value, active: !!(document.getElementById("grw-on") || {}).checked, for: val("grw-for") === "trainer" ? "trainer" : "member"}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   S.sheet = null; S.forceRender = true; render(); toast("Reward saved");
 }
 function seasonSheet(){
@@ -5514,6 +5547,7 @@ function leadSheet(){
   const st = S.sheet.st || l.status || "new";
   let h = `<h2>${id ? esc(l.name) : "New enquiry"}</h2>
   <div class="grid2"><label class="f">Name<input id="gl-name" value="${esc(l.name || "")}" maxlength="120"></label><label class="f">Phone (WhatsApp)<input id="gl-phone" type="tel" inputmode="tel" value="${esc(l.phone || "")}"></label></div>
+  <label class="f">Looked after by (trainer, optional)<select id="gl-tid"><option value="">Nobody yet</option>${gymTrainers().map(t => `<option value="${esc(t.id)}" ${t.id === l.tid ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
   <div class="grid2"><label class="f">Came from<select id="gl-src">${LEAD_SRC.map(([k, v]) => `<option value="${k}" ${k === l.source ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="f">Interested in<input id="gl-note" value="${esc(l.note || "")}" maxlength="200" placeholder="e.g. weight loss, evening batch, PT"></label></div>
   <div class="chips">${Object.entries(LEAD_ST).filter(([k]) => k !== "won").map(([k, [v]]) => `<button class="chip ${st === k ? "on" : ""}" data-act="gl-st" data-v="${k}">${v}</button>`).join("")}</div>
   <div class="grid2"><label class="f">Next follow-up<input type="date" id="gl-next" value="${esc(l.next || "")}"></label><label class="f">Trial visit<input type="date" id="gl-trial" value="${esc(l.trial || "")}"></label></div>
@@ -5535,7 +5569,7 @@ async function leadSave(){
   const log = [...(Array.isArray(old.log) ? old.log : [])]; if (note) log.push({d: today(), t: note});
   if (st !== old.status && id) log.push({d: today(), t: `Marked ${LEAD_ST[st][0].toLowerCase()}`});
   const data = clean({name, phone: phone || null, source: val("gl-src") || "other", note: val("gl-note").trim().slice(0, 200) || null, status: st, next: val("gl-next") || null, trial: val("gl-trial") || null,
-    lostWhy: st === "lost" ? (val("gl-lost") || "other") : null, log: log.slice(-30), last: note ? today() : (old.last || null)});
+    lostWhy: st === "lost" ? (val("gl-lost") || "other") : null, log: log.slice(-30), last: note ? today() : (old.last || null), tid: val("gl-tid") || null});
   try {
     if (id) await gref("leads").doc(id).update(data);
     else await gref("leads").doc().set({...data, created: today(), by: Cloud.user.uid, wonMid: null});
@@ -5599,6 +5633,260 @@ async function tlDone(k){
 }
 function viewFollowups(){
   return `<div><span class="eyebrow">${esc(gymName())} · ${shortDate(today())}</span><h1>Follow-ups</h1></div>` + todayListHTML() + leadsHTML();
+}
+
+/* ============ Build 8: class booking, team battles, weekly quests, trainer points, rewards and badges ============
+   Class booking: classes with a number of spaces (cap) take bookings in classes/{cid}/book/{date}
+   ({going: [uids], wait: [uids], names: {uid: name}, noshow: [uids]}); each athlete adds or removes only
+   themselves (rules), the trainer manages the rest. Team battles: a challenge with teams (one per troop) is
+   scored by each team's average. Weekly quests: trainers/{tid}/quests/{week | "default"} or an automatic one;
+   a completed week is remembered in settings.questsDone and is worth 100 points. Trainer points: a ledger
+   gyms/{gid}/tpoints written by the trainer's own app for things the database can check (fixed values per
+   kind, their own athletes, approved workouts) and by the gym for enquiries that joined, awards and rewards. */
+
+/* ---- class booking ---- */
+const bookRef = (cid, d) => Cloud.db.collection("classes").doc(cid).collection("book").doc(d);
+const BK = {}, BKT = {};   // `${cid}_${date}` -> booking doc (or {} when none) and when it was loaded; reloaded after a minute
+const bookStale = o => o.c.cap && (!BK[o.c.id + "_" + o.d] || Date.now() - (BKT[o.c.id + "_" + o.d] || 0) > 60000);
+const cleanBook = d => ({going: Array.isArray(d && d.going) ? d.going.map(safeId).filter(Boolean) : [], wait: Array.isArray(d && d.wait) ? d.wait.map(safeId).filter(Boolean) : [],
+  names: d && d.names && typeof d.names === "object" ? Object.fromEntries(Object.entries(d.names).slice(0, 300).map(([k, v]) => [safeId(k), str(v, 60) || ""])) : {}, noshow: Array.isArray(d && d.noshow) ? d.noshow.map(safeId).filter(Boolean) : []});
+async function bookLoad(list, force){
+  const todo = list.filter(o => o.c.cap && (force || bookStale(o)));
+  if (!todo.length) return;
+  todo.forEach(o => { BKT[o.c.id + "_" + o.d] = Date.now(); });
+  await Promise.all(todo.map(async o => { const sn = await bookRef(o.c.id, o.d).get().catch(() => null); BK[o.c.id + "_" + o.d] = sn && sn.exists ? cleanBook(sn.data()) : cleanBook({}); }));
+  S.forceRender = true; render();
+}
+function bookButtons(o){
+  const k = o.c.id + "_" + o.d, b = BK[k]; if (!o.c.cap) return "";
+  if (!b) return `<span class="small muted">…</span>`;
+  const me = Cloud.user.uid, n = b.going.length, cap = +o.c.cap, wi = b.wait.indexOf(me);
+  if (b.going.includes(me)) return `<span class="pill good">Booked</span><button class="btn ghost" data-act="bk-cancel" data-id="${o.c.id}" data-date="${o.d}">Cancel</button>`;
+  if (wi >= 0) return n < cap ? `<button class="btn blue" data-act="bk-book" data-id="${o.c.id}" data-date="${o.d}">Space free: book</button>` : `<span class="pill">Waitlist #${wi + 1}</span><button class="btn ghost" data-act="bk-unwait" data-id="${o.c.id}" data-date="${o.d}">Leave</button>`;
+  return n < cap ? `<button class="btn blue" data-act="bk-book" data-id="${o.c.id}" data-date="${o.d}">Book · ${cap - n} left</button>` : `<button class="btn" data-act="bk-wait" data-id="${o.c.id}" data-date="${o.d}">Full · join waitlist</button>`;
+}
+async function bookChange(cid, d, op){
+  const c = (Social.classes || []).find(x => x.id === cid); if (!c) return;
+  const me = Cloud.user.uid, ref = bookRef(cid, d);
+  try {
+    const sn = await ref.get(); const b = sn.exists ? cleanBook(sn.data()) : cleanBook({});
+    let going = b.going.filter(x => x !== me), wait = b.wait.filter(x => x !== me); const names = {...b.names};
+    if (op === "book"){ if (going.length >= +c.cap) { toast("Sorry, it's just filled up. Join the waitlist?"); BK[cid + "_" + d] = b; S.forceRender = true; return render(); } going.push(me); }
+    if (op === "wait") wait.push(me);
+    if (op === "book" || op === "wait") names[me] = dispName().slice(0, 60); else delete names[me];
+    const doc = {going, wait, names};
+    if (sn.exists) await ref.update(doc); else await ref.set(doc);
+    BK[cid + "_" + d] = cleanBook({...b, ...doc}); BKT[cid + "_" + d] = Date.now();
+  } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  S.forceRender = true; render();
+  toast(op === "book" ? `Booked: ${c.title}, ${dayLabel(d)}` : op === "wait" ? "You're on the waitlist. We'll show you if a space frees up." : "Cancelled");
+}
+
+/* ---- team battles ---- */
+const cleanTeams = t => Array.isArray(t) ? t.slice(0, 12).filter(x => x && typeof x === "object").map(x => ({n: str(x.n, 60) || "Team", m: Array.isArray(x.m) ? x.m.map(safeId).filter(Boolean).slice(0, 200) : [], cap: safeId(x.cap) || null})) : null;
+function teamScores(c){
+  const ents = Social.entries[c.id] || [], lb = lowerBetter(c);
+  return (c.teams || []).map(t => { const vals = ents.filter(e => t.m.includes(e.id) && e.value != null).map(e => +e.value);
+    return {...t, n: t.n, joined: vals.length, avg: vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null}; })
+    .sort((a, b) => (a.avg == null) - (b.avg == null) || (lb ? a.avg - b.avg : b.avg - a.avg));
+}
+function teamTable(c, meId){
+  const rows = teamScores(c); if (!rows.length) return "";
+  const capName = t => { const e = (Social.entries[c.id] || []).find(x => x.id === t.cap); return e ? e.name : ((clientDoc(t.cap) || {}).name ? dispName(clientDoc(t.cap).name) : ""); };
+  return `<div class="tbl"><table><tr><th>#</th><th>Team</th><th>Average</th><th>Joined</th><th>Captain</th></tr>${rows.map((t, i) => `<tr style="${meId && t.m.includes(meId) ? "background:var(--accent-soft);font-weight:700" : ""}"><td>${i === 0 && t.avg != null ? "🏆" : i + 1}</td><td>${esc(t.n)}</td><td class="num">${t.avg == null ? "–" : esc(fmtMetric(c, Math.round(t.avg * 10) / 10))}</td><td class="num">${t.joined}/${t.m.length}</td><td>${esc(capName(t))}</td></tr>`).join("")}</table></div><span class="small muted">Teams are ranked by their members' average, so small and big troops compete fairly.</span>`;
+}
+// Team wins are remembered on the athlete's settings (challenges stop loading 30 days after they end)
+async function syncTeamWins(){
+  if (!isCloudClient()) return;
+  const me = Cloud.user.uid, have = new Set(set_().teamWins || []), add = [];
+  (Social.challenges || []).filter(c => c.teams && c.end < today() && !have.has(c.id)).forEach(c => { const top = teamScores(c)[0]; if (top && top.avg != null && top.m.includes(me) && (Social.entries[c.id] || []).some(e => e.id === me)) add.push(c.id); });
+  if (!add.length) return;
+  S.profile.settings.teamWins = [...have, ...add].slice(-50); await persistProfile(); toast("🏆 Your team won! Team champion badge earned.");
+}
+
+/* ---- weekly quests ---- */
+const QUEST_KINDS = [["workouts", "Workouts", ""], ["cardio", "Cardio minutes", " min"], ["km", "Running km", " km"], ["mobility", "Mobility or yoga sessions", ""], ["classes", "Classes", ""]];
+const questRef = (tid, id) => Cloud.db.collection("trainers").doc(tid || Cloud.user.uid).collection("quests").doc(id);
+const cleanGoals = g => Array.isArray(g) ? g.slice(0, 6).filter(x => x && QUEST_KINDS.some(q => q[0] === x.k)).map(x => ({k: x.k, n: Math.max(1, Math.min(500, Math.round(+x.n || 0)))})).filter(x => x.n > 0) : [];
+const QQ = {tid: undefined, week: null, def: null, at: 0};
+async function questLoad(force){
+  const tid = isCloudClient() ? Cloud.me.trainerId : null;
+  if (!force && QQ.tid === tid && QQ.at && Date.now() - QQ.at < 30 * 60000) return;
+  QQ.tid = tid; QQ.at = Date.now();
+  if (!tid){ QQ.week = QQ.def = null; return; }
+  const [w, d] = await Promise.all([questRef(tid, weekKey()).get().catch(() => null), questRef(tid, "default").get().catch(() => null)]);
+  QQ.week = w && w.exists ? {goals: cleanGoals(w.data().goals), note: str(w.data().note, 200) || ""} : null;
+  QQ.def = d && d.exists ? {goals: cleanGoals(d.data().goals), note: str(d.data().note, 200) || ""} : null;
+  S.forceRender = true; render();
+}
+function myQuest(){
+  const q = (QQ.week && QQ.week.goals.length && QQ.week) || (QQ.def && QQ.def.goals.length && QQ.def);
+  if (q) return {...q, coach: true};
+  const planned = hasProgram() ? Math.max(2, Math.min(5, prog().days.length)) : 3;
+  return {goals: [{k: "workouts", n: planned}, {k: "cardio", n: 90}], note: "", coach: false};
+}
+function questProgress(k, from, to){
+  const inW = d => d >= from && d <= to;
+  if (k === "workouts") return S.data.sessions.filter(s => inW(s.date)).length;
+  const L = sportLogs().filter(r => inW(r.date));
+  if (k === "cardio") return Math.round(S.data.cardio.filter(c => inW(c.date)).reduce((a, c) => a + (+c.minutes || 0), 0) + S.data.sessions.filter(s => inW(s.date)).reduce((a, s) => a + sessionCardioMin(s), 0));
+  if (k === "km") return Math.round(L.filter(r => modeIs(r, "run")).reduce((a, r) => a + (r.km || 0), 0) * 10) / 10;
+  if (k === "mobility") return new Set(L.filter(r => r.m === "mobility").map(r => r.date + r.id)).size;
+  if (k === "classes") return Object.entries(BK).filter(([key, b]) => { const d = key.slice(-10); return inW(d) && d <= today() && b.going.includes(Cloud.user.uid); }).length;
+  return 0;
+}
+function questCard(){
+  if (!S.profile || isStaff()) return "";
+  if (isCloudClient() && QQ.tid !== Cloud.me.trainerId) setTimeout(() => questLoad(false), 0);
+  const q = myQuest(), w0 = weekKey(), w1 = addDays(w0, 6), done = (set_().questsDone || []).includes(w0);
+  const rows = q.goals.map(g => { const v = questProgress(g.k, w0, w1), kd = QUEST_KINDS.find(x => x[0] === g.k), pct = Math.min(100, Math.round(v / g.n * 100));
+    return `<div class="small row between" style="flex-wrap:nowrap"><span>${esc(kd[1])}</span><b class="num">${fmt(Math.min(v, g.n), g.k === "km" ? 1 : 0)} / ${g.n}${kd[2]}</b></div><div style="height:6px;border-radius:6px;background:var(--line)"><div style="height:6px;border-radius:6px;width:${pct}%;background:${pct >= 100 ? "var(--good)" : "var(--accent)"}"></div></div>`; });
+  return `<section class="card"><div class="row between"><h3>${done ? "✅ " : ""}This week's quest</h3><span class="small muted">${q.coach ? "From your coach" : "Your weekly goals"} · +100 points</span></div>${q.note ? `<span class="small">${esc(q.note)}</span>` : ""}${rows.join("")}</section>`;
+}
+async function questCheck(){
+  if (!S.profile || isStaff()) return;
+  const w0 = weekKey(), done = set_().questsDone || []; if (done.includes(w0)) return;
+  const q = myQuest(); if (!q.goals.length) return;
+  if (q.goals.every(g => questProgress(g.k, w0, addDays(w0, 6)) >= g.n)){
+    S.profile.settings.questsDone = [...done, w0].slice(-104); await persistProfile(); toast("🎯 Quest complete! +100 points");
+  }
+}
+function questEditor(){
+  const cur = QQ.tw || {goals: [], note: ""};
+  return `<section class="card"><h3>Weekly quest</h3><span class="small muted">Small goals for all your athletes this week; completing them is worth 100 points. Leave a box empty to skip it. Athletes without a quest get an automatic one.</span>
+  <div class="grid2">${QUEST_KINDS.map(([k, l, u]) => { const g = cur.goals.find(x => x.k === k); return `<label class="f">${l}${u ? ` (${u.trim()})` : ""}<input id="qq-${k}" inputmode="numeric" value="${g ? g.n : ""}"></label>`; }).join("")}</div>
+  <label class="f">Note (optional)<input id="qq-note" maxlength="200" value="${esc(cur.note || "")}" placeholder="e.g. Deload week: keep it easy"></label>
+  <label class="row small" style="gap:10px"><input type="checkbox" id="qq-every" ${QQ.tevery ? "checked" : ""} style="width:22px;height:22px;margin:0">Use every week (until I change it)</label>
+  <button class="btn primary block" data-act="qq-save">Save quest</button></section>`;
+}
+async function questEditorLoad(){
+  if (QQ.tloaded) return; QQ.tloaded = true;
+  const [w, d] = await Promise.all([questRef(null, weekKey()).get().catch(() => null), questRef(null, "default").get().catch(() => null)]);
+  const pick = w && w.exists ? w : d && d.exists ? d : null; QQ.tevery = !(w && w.exists) && !!(d && d.exists);
+  QQ.tw = pick ? {goals: cleanGoals(pick.data().goals), note: str(pick.data().note, 200) || ""} : null;
+  S.forceRender = true; render();
+}
+async function questSave(){
+  const goals = QUEST_KINDS.map(([k]) => ({k, n: Math.round(+val("qq-" + k) || 0)})).filter(g => g.n > 0);
+  const note = val("qq-note").trim().slice(0, 200), every = !!(document.getElementById("qq-every") || {}).checked;
+  try { await questRef(null, every ? "default" : weekKey()).set({goals, note, updated: today()}); if (every) await questRef(null, weekKey()).delete().catch(() => {}); }
+  catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  QQ.tw = {goals, note}; QQ.tevery = every; S.forceRender = true; render(); toast(goals.length ? "Quest saved" : "Quest cleared: athletes get the automatic one");
+}
+
+/* ---- trainer points, rewards and badges ---- */
+const TP_VALUES = {approve: 2, class: 2, followup: 5, back: 25, r90: 50, r180: 100, fame: 20, lead: 100, progress: 15, consistent: 20, classes8: 10, race: 20, challenge: 10};
+const TP_CAPPED = ["progress", "consistent", "classes8", "race", "challenge"], TP_CAP = 100, TP_DAYS = 365;
+const TP_LABEL = {approve: "Workout approved", class: "Class attendance", followup: "Follow-up", back: "Athlete back training", r90: "Athlete still training at 90 days", r180: "Athlete still training at 180 days",
+  fame: "Hall of Fame record", lead: "Enquiry joined", progress: "Athlete progress", consistent: "Athlete consistent for 4 weeks", classes8: "Athlete came to 8+ classes", race: "Athlete raced", challenge: "Athlete completed a challenge", award: "From the gym", redeem: "Redeemed"};
+const tpRef = gid => Cloud.db.collection("gyms").doc(gid).collection("tpoints");
+const cleanTp = (d, id) => ({id: safeId(id), tid: safeId(d.tid) || "", tname: str(d.tname, 120) || "", kind: TP_LABEL[d.kind] ? d.kind : "award", pts: Number.isFinite(+d.pts) ? Math.round(+d.pts) : 0, why: str(d.why, 120) || "",
+  uid: safeId(d.uid) || null, aname: str(d.aname, 60) || "", date: RX_DATE.test(d.date) ? d.date : "", reward: str(d.reward, 80) || ""});
+const TPm = {list: null, loading: false};
+async function tpMineLoad(force){
+  const gid = Cloud.me && Cloud.me.gymId; if (!gid || !isTrainer() || TPm.loading || (TPm.list && !force)) return;
+  TPm.loading = true;
+  const q = await tpRef(gid).where("tid", "==", Cloud.user.uid).limit(3000).get().catch(() => null);
+  TPm.list = q ? okDocs(q).map(d => cleanTp(d.data(), d.id)).filter(e => e.date >= addDays(today(), -TP_DAYS)) : [];
+  TPm.loading = false; S.forceRender = true; render();
+}
+async function tAward(id, kind, o){
+  const gid = Cloud.me && Cloud.me.gymId; if (!gid || !isTrainer() || !o.uid) return;
+  if (!TPm.list) await tpMineLoad(false);
+  if ((TPm.list || []).some(e => e.id === id)) return;
+  if (TP_CAPPED.includes(kind)){ const m = today().slice(0, 7), used = (TPm.list || []).filter(e => e.uid === o.uid && TP_CAPPED.includes(e.kind) && e.date.startsWith(m)).reduce((a, e) => a + e.pts, 0); if (used + TP_VALUES[kind] > TP_CAP) return; }
+  const c = clientDoc(o.uid) || {}, rec = clean({tid: Cloud.user.uid, tname: String(Cloud.me.name || "").slice(0, 120), kind, pts: TP_VALUES[kind], why: String(o.why || TP_LABEL[kind]).slice(0, 120), uid: o.uid, aname: dispName(c.name || "").slice(0, 60), sid: o.sid || null, date: o.date || today(), by: Cloud.user.uid});
+  try { await tpRef(gid).doc(id).set(rec); (TPm.list = TPm.list || []).push(cleanTp(rec, id)); } catch(e){}
+}
+const block8 = d => Math.floor(daysBetween("2026-01-05", d) / 56);
+// Daily sweep (once per phone per day): athletes still training at 90/180 days, consistent athletes, completed challenges
+async function tpSweep(){
+  if (!isTrainer() || !Cloud.me.gymId) return;
+  const k = "ps-tps:" + Cloud.user.uid + ":" + today(); if (lsGet(k)) return; lsSet(k, "1");
+  await tpMineLoad(false);
+  for (const p of (Social.tBoard || [])){
+    if (!clientDoc(p.id)) continue;
+    const r = riskOf(p), j = p.joined || p.firstSession;
+    if (j && r.st === "active"){ if (j <= addDays(today(), -90)) await tAward("r90_" + p.id, "r90", {uid: p.id}); if (j <= addDays(today(), -180)) await tAward("r180_" + p.id, "r180", {uid: p.id}); }
+    const planned = +p.planned || 0, wk = p.weekCounts || {};
+    if (planned && [1, 2, 3, 4].every(i => (+wk[addDays(weekKey(), -7 * i)] || 0) >= planned)) await tAward(`cs_${p.id}_${block8(today())}`, "consistent", {uid: p.id});
+  }
+  for (const c of (Social.challenges || []).filter(c => c.target != null && c.start <= today())){
+    for (const e of (Social.entries[c.id] || []).filter(e => meetsTarget(c, e.value) && clientDoc(e.id))) await tAward(`ch_${e.id}_${c.id}`, "challenge", {uid: e.id, why: `Completed ${String(c.title).slice(0, 80)}`});
+  }
+}
+// Progress benchmarks for the open athlete (runs with their data); each at most once per 8 weeks
+async function tpProgress(){
+  if (!isTrainer() || !Cloud.me.gymId || !S.cctx) return;
+  const uid = S.cctx.uid, b = block8(today()), from = addDays(today(), -56), ok = id => (S.data.sessions.find(s => s.id === id) || {}).approved;
+  const found = withCtx(() => {
+    const out = [], main = new Set(Object.values(FAMILIES).flatMap(f => Object.keys(f.ex)));
+    if (pbScan().events.some(e => e.date >= from && main.has(e.n) && ok(e.sid))) out.push(["st", "New personal best on a main lift"]);
+    const races = S.data.sessions.filter(s => s.event && +s.event.finish > 0).sort((a, c) => a.date.localeCompare(c.date));
+    if (races.some(s => s.date >= from && ok(s.id) && races.some(p => p.date < s.date && p.event.kind === s.event.kind && +p.event.finish > +s.event.finish))) out.push(["en", "Faster race time"]);
+    if (Object.keys(STESTS).some(k => { const rows = testRows(k).sort((a, c) => a.date.localeCompare(c.date)); const last = rows[rows.length - 1], prev = rows.slice(0, -1); if (!last || last.date < from || !prev.length) return false; const best = testLower(k) ? Math.min(...prev.map(r => r.v)) : Math.max(...prev.map(r => r.v)); return testLower(k) ? last.v < best : last.v > best; })) out.push(["te", "Fitness test improved"]);
+    const bodyAt = (f, d) => { const r = S.data.body.filter(x => num(x[f]) && x.date <= d).sort(byDateDesc)[0]; return r ? +r[f] : null; };
+    const w0 = bodyAt("waist", from), w1 = bodyAt("waist", today()), g = (set_().intake || {}).goal, k0 = bodyAt("weight", from), k1 = bodyAt("weight", today());
+    if ((w0 != null && w1 != null && w0 - w1 >= 3) || (k0 != null && k1 != null && ((g === "fatloss" && k0 - k1 >= 2) || (g === "muscle" && k1 - k0 >= 2)))) out.push(["bd", "Body: waist or weight towards their goal"]);
+    return out;
+  });
+  // The reason stays generic: the gym owner sees trainer points and must not learn about an athlete's body or health
+  for (const [k] of found) await tAward(`pg_${k}_${uid}_${b}`, "progress", {uid, why: "Athlete progress"});
+}
+function tBadges(list){
+  const n = k => list.filter(e => (Array.isArray(k) ? k : [k]).includes(e.kind)).length;
+  const tiers = (v, a) => v >= a[2] ? "🥇" : v >= a[1] ? "🥈" : v >= a[0] ? "🥉" : null;
+  return [["Member keeper", n("r90"), [3, 10, 25]], ["Attendance", n(["approve", "class"]), [50, 200, 500]], ["Comeback coach", n("back"), [1, 5, 15]], ["Progress maker", n(["progress", "consistent"]), [5, 20, 50]],
+    ["Record setter", n("fame"), [1, 3, 10]], ["Recruiter", n("lead"), [1, 5, 15]], ["Event coach", n(["race", "classes8", "challenge"]), [3, 10, 30]]]
+    .map(([l, v, a]) => ({l, v, t: tiers(v, a), next: a.find(x => x > v)})).filter(b => b.t || b.v > 0);
+}
+const badgeChips = list => tBadges(list).filter(b => b.t).map(b => `<span class="pill">${b.t} ${esc(b.l)}</span>`).join(" ");
+function trainerPointsCard(){
+  if (!Cloud.me.gymId) return "";
+  if (!TPm.list){ tpMineLoad(false); return `<section class="card"><h3>My gym points</h3><div class="empty">Loading…</div></section>`; }
+  const bal = TPm.list.reduce((a, e) => a + e.pts, 0), pub = TG.pub || {}, rw = Array.isArray(pub.trewards) ? pub.trewards : [];
+  if (!TG.at) trainerGymLoad(false).then(() => { S.forceRender = true; render(); });
+  const recent = [...TPm.list].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  return `<section class="card"><div class="row between"><div><span class="eyebrow">My gym points · ${esc(Cloud.me.gymName || "your gym")}</span><div style="font-family:var(--f-display);font-size:32px" class="num">⭐ ${bal}</div></div></div>
+  <div class="row" style="gap:6px;flex-wrap:wrap">${badgeChips(TPm.list) || `<span class="small muted">Badges appear as you earn points.</span>`}</div>
+  <span class="small muted">Biggest points: athletes still training at 90 days (+50) and 180 days (+100), and athletes coming back after a follow-up (+25). Points last 12 months. Ask the gym to redeem them.</span>
+  ${rw.length ? `<h3>Rewards for trainers</h3>${rw.map(r => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><span>${esc(r.name)}</span><span class="${bal >= r.pts ? "pill good" : "muted"}">${r.pts} pts</span></div>`).join("")}` : ""}
+  ${recent.length ? `<h3>Recent</h3>${recent.map(e => `<div class="row between small" style="flex-wrap:nowrap"><span>${esc(TP_LABEL[e.kind])}${e.aname ? " · " + esc(e.aname) : ""} <span class="muted">· ${e.date ? shortDate(e.date) : ""}</span></span><b class="num">${e.pts > 0 ? "+" : ""}${e.pts}</b></div>`).join("")}` : ""}</section>`;
+}
+// Gym side: trainer points (loaded on request: the last 12 months)
+async function tpGymLoad(){
+  Hub.tpLoading = true; S.forceRender = true; render();
+  const q = await gref("tpoints").where("date", ">=", addDays(today(), -TP_DAYS)).limit(20000).get().catch(() => null);
+  Hub.tp = q ? okDocs(q).map(d => cleanTp(d.data(), d.id)) : []; Hub.tpLoading = false; S.forceRender = true; render();
+}
+function trainerPointsHTML(){
+  const T = gymTrainers();
+  if (!Hub.tp) return `<section class="card"><div class="row between"><h3>Trainer points</h3><button class="btn" data-act="tp-load" ${Hub.tpLoading ? "disabled" : ""}>${Hub.tpLoading ? "Loading…" : "Show trainer points"}</button></div><span class="small muted">Trainers earn points for keeping members, members' progress and engagement, and can spend them on the trainer rewards you offer.</span></section>`;
+  return `<section class="card"><div class="row between"><h3>Trainer points</h3><button class="btn ghost" data-act="tp-load">Refresh</button></div>${T.length ? `<div class="tbl"><table><tr><th>Trainer</th><th>Points</th><th>This month</th><th>Badges</th><th></th></tr>${T.map(t => { const L = Hub.tp.filter(e => e.tid === t.id), m = today().slice(0, 7);
+    return `<tr><td>${esc(t.name)}</td><td class="num"><b>${L.reduce((a, e) => a + e.pts, 0)}</b></td><td class="num">${L.filter(e => e.date.startsWith(m) && e.pts > 0).reduce((a, e) => a + e.pts, 0)}</td><td style="white-space:normal">${badgeChips(L) || "–"}</td><td><button class="btn ghost" data-act="tp-open" data-id="${esc(t.id)}">Open</button></td></tr>`; }).join("")}</table></div>` : `<div class="empty">No trainers yet.</div>`}
+  <span class="small muted">Points from the last 12 months. Open a trainer to redeem a reward, give a bonus, or remove points that look wrong.</span></section>`;
+}
+function tpointsSheet(){
+  const t = gymTrainers().find(x => x.id === S.sheet.id) || {name: "Trainer"}, L = (Hub.tp || []).filter(e => e.tid === S.sheet.id), bal = L.reduce((a, e) => a + e.pts, 0);
+  const rw = (Hub.rewards || []).filter(r => r.for === "trainer" && r.active !== false);
+  let h = `<h2>${esc(t.name)}</h2><div style="font-family:var(--f-display);font-size:32px" class="num">⭐ ${bal} points</div><div class="row" style="gap:6px;flex-wrap:wrap">${badgeChips(L)}</div>`;
+  h += rw.length ? `<h3>Redeem</h3>${rw.map(r => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><span>${esc(r.name)} · ${+r.pts} pts</span><button class="btn ${bal >= +r.pts ? "blue" : ""}" data-act="tp-redeem" data-id="${r.id}" ${bal >= +r.pts ? "" : "disabled"}>Redeem</button></div>`).join("")}` : `<span class="small muted">Add rewards "for trainers" on this page (bonus, swag, a day off).</span>`;
+  if (isOwner()) h += `<h3>Give or take points</h3><div class="grid2"><label class="f">Points (use − to take away)<input id="tp-amt" inputmode="numeric"></label><label class="f">Why<input id="tp-why" placeholder="e.g. Trainer of the season"></label></div><button class="btn block" data-act="tp-award">Save</button>`;
+  const recent = [...L].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25);
+  if (recent.length) h += `<h3>History</h3>${recent.map(e => `<div class="row between small" style="flex-wrap:nowrap;gap:6px"><span>${esc(TP_LABEL[e.kind])}${e.aname ? " · " + esc(e.aname) : ""}${e.reward ? " · " + esc(e.reward) : ""} <span class="muted">· ${e.date ? shortDate(e.date) : ""}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><b class="num">${e.pts > 0 ? "+" : ""}${e.pts}</b>${isOwner() ? `<button class="btn ghost danger" data-act="tp-del" data-id="${esc(e.id)}" aria-label="Remove">×</button>` : ""}</span></div>`).join("")}`;
+  return h + `<button class="btn block" data-act="sheet-close">Close</button>`;
+}
+async function tpGymWrite(kind, pts, o){
+  const t = gymTrainers().find(x => x.id === S.sheet.id); if (!t) return;
+  const ref = gref("tpoints").doc(), rec = clean({tid: t.id, tname: String(t.name || "").slice(0, 120), kind, pts, why: String(o.why || "").slice(0, 120), reward: o.reward || null, date: today(), by: Cloud.user.uid});
+  try { await ref.set(rec); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  (Hub.tp = Hub.tp || []).push(cleanTp(rec, ref.id)); S.forceRender = true; render(); toast("Saved");
+}
+// When an enquiry a trainer looked after joins, that trainer gets the enquiry bonus (written by the desk or owner)
+async function leadBonus(lead){
+  if (!lead || !lead.tid) return;
+  const t = gymTrainers().find(x => x.id === lead.tid); if (!t) return;
+  await gref("tpoints").doc("ld_" + lead.id).set(clean({tid: t.id, tname: String(t.name || "").slice(0, 120), kind: "lead", pts: TP_VALUES.lead, why: `${firstOf(lead.name)} joined`.slice(0, 120), date: today(), by: Cloud.user.uid, sid: lead.id})).catch(() => {});
 }
 
 /* ============ DEXA-based balance work ============ */
@@ -5860,6 +6148,7 @@ function chalSheet(){
   <label class="f">Repeat<select data-chf="repeat">${opt("", "Doesn't repeat", C.repeat)}${opt("week", "Every week", C.repeat)}${opt("month", "Every month", C.repeat)}${opt("same", "Same length, back to back", C.repeat)}</select></label>
   <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Who can join</div><div class="chips"><button class="chip ${C.who === "all" ? "on" : ""}" data-act="ch-who" data-v="all">All my athletes</button><button class="chip ${C.who === "squads" ? "on" : ""}" data-act="ch-who" data-v="squads">Selected troops</button></div></div>
   ${C.who === "squads" ? (sq.length ? sq.map(x => `<label class="row small" style="flex-wrap:nowrap;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px"><input type="checkbox" data-chsq="${x.id}" ${C.squads.includes(x.id) ? "checked" : ""} style="width:22px;height:22px;margin:0;flex:none"><span>${esc(x.name)} <span class="muted">· ${x.members.length} athlete${x.members.length === 1 ? "" : "s"}</span></span></label>`).join("") : `<div class="empty">No troops yet. Create one on the Troop tab first.</div>`) : ""}
+  ${C.who === "squads" && C.squads.length >= 2 ? `<label class="row small" style="flex-wrap:nowrap;gap:10px;background:var(--accent-soft);border-radius:10px;padding:10px"><input type="checkbox" id="ch-teams" ${C.teams ? "checked" : ""} style="width:22px;height:22px;margin:0;flex:none"><span><b>Team battle:</b> each troop is a team, ranked by its members' average. The first athlete in each troop is captain.</span></label>` : ""}
   <label class="f">Target (optional)<input data-chf="target" inputmode="decimal" value="${esc(C.target)}" placeholder="${C.metric === "pace" ? "e.g. 5.5 = 5:30 /km" : C.metric === "evbest" || (C.metric === "test" && STESTS[C.test] && STESTS[C.test].t === "time") ? "e.g. 1:15:00" : "e.g. 12"}"></label>
   <span class="small muted">Everyone who hits the target earns the Target smashed badge. Only summary numbers appear on the leaderboard.</span>
   <button class="btn primary block" data-act="chal-save">Create challenge</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
@@ -5871,9 +6160,10 @@ async function saveChallenge(){
   if (!C.start || !C.end || C.end < C.start) return toast("The end date must be after the start date.");
   if (C.who === "squads" && !C.squads.length) return toast("Pick at least one troop.");
   if (C.metric === "mix" && !C.mix.some(m => +m.w)) return toast("Give at least one metric a weight.");
-  let members = null, squadNames = null;
-  if (C.who === "squads"){ const sel = (Social.squads || []).filter(x => C.squads.includes(x.id)); members = [...new Set(sel.flatMap(x => x.members))]; squadNames = sel.map(x => x.name); }
-  const doc = clean({trainerId: Cloud.user.uid, title: C.title.trim(), metric: C.metric, exercise: (C.metric === "exkg" || C.metric === "exreps") ? C.exercise : null,
+  let members = null, squadNames = null, teams = null;
+  if (C.who === "squads"){ const sel = (Social.squads || []).filter(x => C.squads.includes(x.id)); members = [...new Set(sel.flatMap(x => x.members))]; squadNames = sel.map(x => x.name);
+    if ((document.getElementById("ch-teams") || {}).checked && sel.length >= 2) teams = sel.map(x => ({n: String(x.name || "Team").slice(0, 60), m: x.members.slice(0, 200), cap: x.members[0] || null})); }
+  const doc = clean({trainerId: Cloud.user.uid, title: C.title.trim(), metric: C.metric, teams, exercise: (C.metric === "exkg" || C.metric === "exreps") ? C.exercise : null,
     mix: C.metric === "mix" ? C.mix.filter(m => +m.w).map(m => ({m: m.m, w: +m.w})) : null, start: C.start, end: C.end, repeat: C.repeat || null,
     members, squadNames, evkind: C.metric === "evbest" ? C.evkind : null, test: C.metric === "test" ? C.test : null,
     target: C.target === "" ? null : (C.metric === "evbest" || (C.metric === "test" && STESTS[C.test] && STESTS[C.test].t === "time")) ? parseTime(C.target) : isNaN(+C.target) ? null : +C.target});
@@ -6051,6 +6341,9 @@ async function approveSession(cid, sid){
   if (S.cctx && S.cctx.uid === cid){ const rec = {...s, approved: {by: Cloud.user.uid, at: today()}}; S.cctx.data.sessions = S.cctx.data.sessions.map(x => x.id === sid ? rec : x); if (S.cctx.H) S.cctx.H.touch("sessions", rec); }
   await attRef().doc("w_" + sid).set(clean({clientId: cid, clientName: c.name || c.email || "", date: s.date, title: s.title, durationMin: s.durationMin || null, kind: s.event ? "event" : "workout", sessionId: sid, approvedAt: today()})).catch(() => {});
   awardVisit("w_" + sid, cid, c.name || c.email, "workout", s.title, s.date);
+  tAward(`ap_${cid}_${s.date}`, "approve", {uid: cid, sid, date: s.date, why: s.title});
+  if (s.event) tAward("rc_" + sid, "race", {uid: cid, sid, date: s.date, why: s.title});
+  if (S.cctx && S.cctx.uid === cid) setTimeout(() => tpProgress(), 500);
   (S.alerts || []).filter(a => a.sessionId === sid && !a.approved).forEach(a => Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("alerts").doc(a.id).update({approved: true, read: true}).catch(() => {}));
   S.forceRender = true; render(); toast("Approved: counted as attendance");
 }
@@ -6079,15 +6372,17 @@ function clientClassesCard(){
   if (!isCloudClient()) return "";
   const mine = (Social.classes || []).filter(c => classFor(c, Cloud.user.uid)); if (!mine.length) return "";
   const occ = classOccurrences(mine, today(), addDays(today(), 7)).slice(0, 5);
-  return `<section class="card"><div class="row between"><h3>Your classes</h3><span class="small muted">Next 7 days</span></div>${occ.length ? occ.map(o => `<div class="row" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px"><div class="dayblock sm" style="font-size:13px">${esc(o.c.time || "–")}</div><div style="min-width:0"><b class="small">${esc(o.c.title)}</b><div class="muted small">${dayLabel(o.d)} · ${o.c.mins || 60} min${o.c.location ? " · " + esc(o.c.location) : ""}</div></div></div>`).join("") : `<div class="empty">No classes this week.</div>`}
+  if (occ.some(bookStale)) setTimeout(() => bookLoad(occ, false), 0);
+  return `<section class="card"><div class="row between"><h3>Your classes</h3><span class="small muted">Next 7 days</span></div>${occ.length ? occ.map(o => `<div class="row" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px"><div class="dayblock sm" style="font-size:13px">${esc(o.c.time || "–")}</div><div style="min-width:0;flex:1"><b class="small">${esc(o.c.title)}</b><div class="muted small">${dayLabel(o.d)} · ${o.c.mins || 60} min${o.c.location ? " · " + esc(o.c.location) : ""}</div></div><div class="row" style="gap:6px;flex:none">${bookButtons(o)}</div></div>`).join("") : `<div class="empty">No classes this week.</div>`}
   ${mine.length ? `<span class="small muted">${mine.map(c => `${esc(c.title)}: ${(c.days || []).length ? WEEKDAYS.filter(([k]) => c.days.includes(k)).map(x => x[1]).join(", ") : "–"} at ${esc(c.time || "–")}`).join(" · ")}</span>` : ""}</section>`;
 }
 function viewTrainerClasses(){
   const list = Social.classes || [], att = Social.att || [];
   let out = `<div class="row between"><div><span class="eyebrow">Coach</span><h1>Classes</h1></div><button class="btn blue" data-act="cl-new">New class</button></div>`;
   const occ = classOccurrences(list, addDays(today(), -1), addDays(today(), 6));
-  out += `<section class="card"><h3>This week</h3>${occ.length ? occ.map(o => { const n = att.filter(a => a.classId === o.c.id && a.date === o.d).length, mem = classMembers(o.c).length;
-    return `<div class="row between" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px;gap:8px"><div style="min-width:0"><b class="small">${dayLabel(o.d)} · ${esc(o.c.time || "")} · ${esc(o.c.title)}</b><div class="muted small">${mem} athlete${mem === 1 ? "" : "s"}${o.c.location ? " · " + esc(o.c.location) : ""}${n ? ` · ${n} attended` : ""}</div></div>${o.d <= today() ? `<button class="btn ${n ? "" : "blue"}" data-act="cl-roll" data-id="${o.c.id}" data-date="${o.d}">${n ? "Edit attendance" : "Take attendance"}</button>` : ""}</div>`; }).join("") : `<div class="empty">No classes scheduled this week.</div>`}</section>`;
+  if (occ.some(bookStale)) setTimeout(() => bookLoad(occ, false), 0);
+  out += `<section class="card"><h3>This week</h3>${occ.length ? occ.map(o => { const n = att.filter(a => a.classId === o.c.id && a.date === o.d).length, mem = classMembers(o.c).length, bk = o.c.cap ? BK[o.c.id + "_" + o.d] : null;
+    return `<div class="row between" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px;gap:8px"><div style="min-width:0"><b class="small">${dayLabel(o.d)} · ${esc(o.c.time || "")} · ${esc(o.c.title)}</b><div class="muted small">${mem} athlete${mem === 1 ? "" : "s"}${o.c.location ? " · " + esc(o.c.location) : ""}${bk ? ` · booked ${bk.going.length}/${+o.c.cap}${bk.wait.length ? `, waitlist ${bk.wait.length}` : ""}${bk.noshow.length ? `, ${bk.noshow.length} no-show${bk.noshow.length === 1 ? "" : "s"}` : ""}` : ""}${n ? ` · ${n} attended` : ""}</div></div>${o.d <= today() ? `<button class="btn ${n ? "" : "blue"}" data-act="cl-roll" data-id="${o.c.id}" data-date="${o.d}">${n ? "Edit attendance" : "Take attendance"}</button>` : ""}</div>`; }).join("") : `<div class="empty">No classes scheduled this week.</div>`}</section>`;
   out += `<section class="card"><h3>All classes</h3>${list.length ? list.map(c => `<button class="histitem" data-act="cl-edit" data-id="${c.id}"><div class="dayblock sm" style="font-size:13px">${esc(c.time || "–")}</div><div style="flex:1;min-width:0;text-align:left"><b>${esc(c.title)}</b><div class="small muted">${WEEKDAYS.filter(([k]) => (c.days || []).includes(k)).map(x => x[1]).join(", ")} · ${c.mins || 60} min · ${c.members ? esc((c.squadNames || []).join(", ") || `${c.members.length} athletes`) : "all athletes"}${c.end ? ` · until ${shortDate(c.end)}` : ""}</div></div></button>`).join("") : `<div class="empty">Set up a regular class, e.g. "Morning HIIT, Mon/Wed/Fri 7 am" for a troop. Athletes see it on their Today screen.</div>`}</section>`;
   const months = [...new Set([monthKey(today()), monthKey(addDays(today().slice(0, 8) + "01", -1)), ...att.map(a => monthKey(a.date))])].sort().reverse().slice(0, 4);
   const m = S.ui.attMonth && months.includes(S.ui.attMonth) ? S.ui.attMonth : months[0];
@@ -6104,13 +6399,14 @@ function classSheet(){
   <div class="grid2"><label class="f">Time<input type="time" id="cl-time" value="${esc(C.time || "07:00")}"></label><label class="f">Minutes<input id="cl-mins" inputmode="numeric" value="${esc(C.mins || 60)}"></label>
   <label class="f">Starts<input type="date" id="cl-start" value="${esc(C.start || today())}"></label><label class="f">Ends (optional)<input type="date" id="cl-end" value="${esc(C.end || "")}"></label></div>
   <label class="f">Where<input id="cl-loc" value="${esc(C.location || "")}" placeholder="e.g. Studio 2"></label>
+  <label class="f">Spaces (leave empty if athletes don't need to book)<input id="cl-cap" inputmode="numeric" value="${esc(C.cap || "")}" placeholder="e.g. 12"></label>
   <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Who</div><div class="chips"><button class="chip ${C.who !== "squads" ? "on" : ""}" data-act="cl-who" data-v="all">All my athletes</button><button class="chip ${C.who === "squads" ? "on" : ""}" data-act="cl-who" data-v="squads">Selected troops</button></div></div>
   ${C.who === "squads" ? (sq.length ? sq.map(x => `<label class="row small" style="flex-wrap:nowrap;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px"><input type="checkbox" data-clsq="${x.id}" ${C.squads.includes(x.id) ? "checked" : ""} style="width:22px;height:22px;margin:0;flex:none"><span>${esc(x.name)} <span class="muted">· ${x.members.length} athlete${x.members.length === 1 ? "" : "s"}</span></span></label>`).join("") : `<div class="empty">No troops yet. Create one on the Troop tab first.</div>`) : ""}
   <label class="f">Notes for athletes<input id="cl-notes" value="${esc(C.notes || "")}" placeholder="Optional, e.g. bring a towel"></label>
   <button class="btn primary block" data-act="cl-save">${S.sheet.id ? "Save class" : "Create class"}</button>
   ${S.sheet.id ? `<button class="btn danger block" data-act="cl-del">Delete class</button>` : ""}<button class="btn block" data-act="sheet-close">Cancel</button>`;
 }
-function classCollect(){ const C = S.sheet.c; C.title = val("cl-title"); C.time = val("cl-time"); C.mins = numOrNull(val("cl-mins")); C.start = val("cl-start"); C.end = val("cl-end"); C.location = val("cl-loc"); C.notes = val("cl-notes"); document.querySelectorAll("[data-clsq]").forEach(el => { C.squads = el.checked ? [...new Set([...C.squads, el.dataset.clsq])] : C.squads.filter(x => x !== el.dataset.clsq); }); }
+function classCollect(){ const C = S.sheet.c; C.title = val("cl-title"); C.time = val("cl-time"); C.mins = numOrNull(val("cl-mins")); C.start = val("cl-start"); C.end = val("cl-end"); C.location = val("cl-loc"); C.notes = val("cl-notes"); C.cap = Math.max(0, Math.min(500, Math.round(+val("cl-cap") || 0))) || null; document.querySelectorAll("[data-clsq]").forEach(el => { C.squads = el.checked ? [...new Set([...C.squads, el.dataset.clsq])] : C.squads.filter(x => x !== el.dataset.clsq); }); }
 async function saveClass(){
   classCollect(); const C = S.sheet.c;
   if (!C.title) return toast("Give the class a name.");
@@ -6119,7 +6415,7 @@ async function saveClass(){
   if (C.who === "squads" && !C.squads.length) return toast("Pick at least one troop.");
   let members = null, squadNames = null;
   if (C.who === "squads"){ const sel = (Social.squads || []).filter(x => C.squads.includes(x.id)); members = [...new Set(sel.flatMap(x => x.members))]; squadNames = sel.map(x => x.name); }
-  const doc = clean({trainerId: Cloud.user.uid, title: C.title, days: [...C.days].sort(), time: C.time || "07:00", mins: C.mins || 60, start: C.start || today(), end: C.end || null, location: C.location || "", notes: C.notes || "", who: C.who === "squads" ? "squads" : "all", squads: C.who === "squads" ? C.squads : [], squadNames, members});
+  const doc = clean({trainerId: Cloud.user.uid, title: C.title, days: [...C.days].sort(), time: C.time || "07:00", mins: C.mins || 60, start: C.start || today(), end: C.end || null, location: C.location || "", notes: C.notes || "", cap: C.cap || null, who: C.who === "squads" ? "squads" : "all", squads: C.who === "squads" ? C.squads : [], squadNames, members});
   const ref = Cloud.db.collection("classes"); const id = S.sheet.id;
   (id ? ref.doc(id).set(doc) : ref.add({...doc, created: ts()})).catch(e => toast("Couldn't save the class: " + (e.code || "error")));
   S.sheet = null; S.forceRender = true; render(); toast(id ? "Class saved" : "Class created — athletes see it on their Today screen");
@@ -6128,7 +6424,7 @@ function rollSheet(){
   const st = S.sheet, c = (Social.classes || []).find(x => x.id === st.id); if (!c) return `<div class="empty">This class was deleted.</div>`;
   const mem = classMembers(c);
   return `<h2>${esc(c.title)}</h2><span class="small muted">${dayLabel(st.date)} · ${esc(c.time || "")} · tick who came. Each one counts as attendance.</span>
-  ${mem.length ? mem.map(x => `<label class="row small" style="flex-wrap:nowrap;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px"><input type="checkbox" data-roll="${x.id}" ${st.here.includes(x.id) ? "checked" : ""} style="width:22px;height:22px;margin:0;flex:none"><span>${esc(x.name || x.email)}</span></label>`).join("") : `<div class="empty">No athletes in this class.</div>`}
+  ${mem.length ? mem.map(x => `<label class="row small" style="flex-wrap:nowrap;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px"><input type="checkbox" data-roll="${x.id}" ${(st.pre || st.here).includes(x.id) ? "checked" : ""} style="width:22px;height:22px;margin:0;flex:none"><span>${esc(x.name || x.email)}${(st.booked || []).includes(x.id) ? ` <span class="pill">Booked</span>` : ""}</span></label>`).join("") : `<div class="empty">No athletes in this class.</div>`}
   <button class="btn primary block" data-act="roll-save">Save attendance</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
 }
 async function saveRoll(){
@@ -6138,6 +6434,12 @@ async function saveRoll(){
   classMembers(c).forEach(x => { const id = `c_${c.id}_${st.date}_${x.id}`; if (here.includes(x.id)) b.set(ref.doc(id), clean({clientId: x.id, clientName: x.name || x.email || "", date: st.date, title: c.title, durationMin: c.mins || 60, kind: "class", classId: c.id})); else if (st.here.includes(x.id)) b.delete(ref.doc(id)); });
   await b.commit().catch(e => toast("Couldn't save attendance: " + (e.code || "error")));
   for (const x of classMembers(c).filter(x => here.includes(x.id))) await awardVisit(`c_${c.id}_${st.date}_${x.id}`, x.id, x.name || x.email, "class", c.title, st.date);
+  if (c.cap && (st.booked || []).length){ const ns = st.booked.filter(u => !here.includes(u)); await bookRef(c.id, st.date).update({noshow: ns}).catch(() => {}); if (BK[c.id + "_" + st.date]) BK[c.id + "_" + st.date].noshow = ns; if (ns.length) toast(`${ns.length} booked but didn't come`); }
+  for (const x of classMembers(c).filter(x => here.includes(x.id))){
+    await tAward(`cl_c_${c.id}_${st.date}_${x.id}`, "class", {uid: x.id, date: st.date, why: c.title, sid: `c_${c.id}_${st.date}_${x.id}`});
+    const m = st.date.slice(0, 7), n = (Social.att || []).filter(a => a.clientId === x.id && a.kind === "class" && a.date.startsWith(m)).length + 1;
+    if (n >= 8) await tAward(`c8_${x.id}_${m}`, "classes8", {uid: x.id});
+  }
   S.sheet = null; S.forceRender = true; render(); toast(`${here.length} attended`);
 }
 
@@ -6322,6 +6624,7 @@ async function gymSave(cid){
   const gc = clientDoc(cid) || {};
   attRef().doc("w_" + session.id).set(clean({clientId: cid, clientName: gc.name || gc.email || "", date: session.date, title: session.title, durationMin: session.durationMin, kind: "workout", sessionId: session.id, approvedAt: today()})).catch(() => {});
   awardVisit("w_" + session.id, cid, gc.name || gc.email, "workout", session.title, session.date);
+  tAward(`ap_${cid}_${session.date}`, "approve", {uid: cid, sid: session.id, date: session.date, why: session.title});
   Gym.saved[cid] = {title: session.title, sets: session.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0), pbs};
   delete Gym.rest[cid];
   S.forceRender = true; render();
@@ -6557,7 +6860,8 @@ async function saveCall(cid, outcome){
   const c = (Social.tBoard || []).find(x => x.id === cid) || clientDoc(cid) || {};
   try {
     if (cur && cur.outcome === outcome) await callsRef().doc(id).delete();
-    else await callsRef().doc(id).set(clean({clientId: cid, clientName: c.name || "", week: wk, date: today(), outcome, why: (riskOf(c).why || "").slice(0, 200), ts: ts()}));
+    else { await callsRef().doc(id).set(clean({clientId: cid, clientName: c.name || "", week: wk, date: today(), outcome, why: (riskOf(c).why || "").slice(0, 200), ts: ts()}));
+      await tAward("fu_" + id, "followup", {uid: cid, sid: id}); if (outcome === "back") await tAward("bk_" + id, "back", {uid: cid, sid: id}); }
   } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   toast(cur && cur.outcome === outcome ? "Cleared" : `Recorded: ${callLabel(outcome)}`);
 }
@@ -6814,13 +7118,13 @@ const gstRate = () => Hub.gym && Hub.gym.gstin ? (num(Hub.gym.gstRate) ? +Hub.gy
 const rcptPrefix = () => ((Hub.gym && Hub.gym.prefix) || gymName().split(/\s+/).map(w => w[0]).join("").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || "PS");
 
 function hubStop(){ Hub.unsub.forEach(f => { try { f(); } catch(e){} }); if (Hub.ptsUnsub) try { Hub.ptsUnsub(); } catch(e){}
-  Object.assign(Hub, {gid: null, gym: null, plans: [], members: [], pays: [], checks: [], staff: [], joined: null, unsub: [], payCache: {}, tSync: "", pts: [], ptsFrom: null, ptsUnsub: null, rewards: [], fame: {}, board: null, mlSync: {}, leads: [], remind: null}); camStop(); }
+  Object.assign(Hub, {gid: null, gym: null, plans: [], members: [], pays: [], checks: [], staff: [], joined: null, unsub: [], payCache: {}, tSync: "", pts: [], ptsFrom: null, ptsUnsub: null, rewards: [], fame: {}, board: null, mlSync: {}, leads: [], remind: null, tp: null, tpLoading: false}); camStop(); }
 function attachHub(){
   const gid = hubGid(); if (Hub.gid === gid && Hub.unsub.length) return;
   hubStop(); Hub.gid = gid; if (!gid) return render();
   const on = () => {
     Hub.unsub.push(gref().onSnapshot(sn => { Hub.gym = sn.exists ? sn.data() : {}; syncGymTrainers(); ensurePtsListener(); publishBoard(); syncGymPub(); render(); }, () => {}));
-    Hub.unsub.push(gref("leads").where("created", ">=", addDays(today(), -180)).onSnapshot(q => { Hub.leads = okDocs(q).map(d => ({...d.data(), id: d.id, name: str(d.data().name, 120) || "Enquiry", phone: str(d.data().phone, 20) || "", note: str(d.data().note, 200) || "", status: LEAD_ST[d.data().status] ? d.data().status : "new", next: RX_DATE.test(d.data().next) ? d.data().next : null, trial: RX_DATE.test(d.data().trial) ? d.data().trial : null, wonMid: safeId(d.data().wonMid) || null})); render(); }, () => {}));
+    Hub.unsub.push(gref("leads").where("created", ">=", addDays(today(), -180)).onSnapshot(q => { Hub.leads = okDocs(q).map(d => ({...d.data(), id: d.id, name: str(d.data().name, 120) || "Enquiry", phone: str(d.data().phone, 20) || "", note: str(d.data().note, 200) || "", status: LEAD_ST[d.data().status] ? d.data().status : "new", next: RX_DATE.test(d.data().next) ? d.data().next : null, trial: RX_DATE.test(d.data().trial) ? d.data().trial : null, wonMid: safeId(d.data().wonMid) || null, tid: safeId(d.data().tid) || null})); render(); }, () => {}));
     Hub.unsub.push(gref("remind").doc(today()).onSnapshot(sn => { Hub.remind = sn.exists ? {sent: (sn.data() || {}).sent || {}} : {sent: {}}; render(); }, () => {}));
     Hub.unsub.push(gref("rewards").onSnapshot(q => { Hub.rewards = okDocs(q).map(d => ({id: d.id, ...d.data(), name: str(d.data().name, 80) || "Reward"})).sort((a, b) => (+a.pts || 0) - (+b.pts || 0)); syncGymPub(); render(); }, () => {}));
     Hub.unsub.push(famRef(gid).onSnapshot(sn => { Hub.fame = sn.exists ? cleanFame(sn.data()) : {}; render(); }, () => {}));
@@ -6853,7 +7157,8 @@ function syncGymPub(){
   const coaches = Owner.trainers.filter(t => t.inviteCode).map(t => ({id: t.id, name: t.name || "Trainer", code: t.inviteCode}));
   const g = Hub.gym || {};
   const doc = {name: Cloud.me.gymName || "", coaches, coachIds: coaches.map(c => c.id),
-    rewards: (Hub.rewards || []).filter(r => r.active !== false).slice(0, 40).map(r => ({id: r.id, name: String(r.name || "").slice(0, 80), pts: Math.round(+r.pts || 0)})).filter(r => r.pts > 0),
+    rewards: (Hub.rewards || []).filter(r => r.active !== false && r.for !== "trainer").slice(0, 40).map(r => ({id: r.id, name: String(r.name || "").slice(0, 80), pts: Math.round(+r.pts || 0)})).filter(r => r.pts > 0),
+    trewards: (Hub.rewards || []).filter(r => r.active !== false && r.for === "trainer").slice(0, 40).map(r => ({id: r.id, name: String(r.name || "").slice(0, 80), pts: Math.round(+r.pts || 0)})).filter(r => r.pts > 0),
     visitPts: +g.visitPts > 0 ? Math.min(50, Math.round(+g.visitPts)) : DEF_VISIT, refPts: g.refPts != null ? Math.max(0, Math.min(1000, Math.round(+g.refPts))) : DEF_REF,
     seasons: (g.seasons || []).map(cleanSeason).slice(-8), board: Hub.board || {sid: "", at: "", rows: []}}, k = JSON.stringify(doc);
   if (Owner.pubSync === k) return; Owner.pubSync = k;
@@ -7058,7 +7363,7 @@ async function saveMember(){
   try {
     if (id) await gref("members").doc(id).update(data);
     else { const r = gref("members").doc(); await r.set({...data, uid: data.uid || null, status: "active", due: 0, created: today(), by: Cloud.user.uid});
-      if (S.sheet.leadId) await gref("leads").doc(S.sheet.leadId).update({status: "won", wonMid: r.id, next: null, log: [...((((Hub.leads || []).find(x => x.id === S.sheet.leadId) || {}).log) || []), {d: today(), t: "Joined"}].slice(-30)}).catch(() => {}); S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
+      if (S.sheet.leadId){ const ld = (Hub.leads || []).find(x => x.id === S.sheet.leadId) || {}; await gref("leads").doc(S.sheet.leadId).update({status: "won", wonMid: r.id, next: null, log: [...(ld.log || []), {d: today(), t: "Joined"}].slice(-30)}).catch(() => {}); await leadBonus({...ld, id: S.sheet.leadId}); } S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
   } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   S.sheet = null; S.forceRender = true; render(); toast("Saved");
 }

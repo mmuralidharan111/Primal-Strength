@@ -111,7 +111,8 @@ service cloud.firestore {
     match /gympub/{gid} {
       allow get: if signedIn();   // one gym by id; listing gyms is not allowed
       function gympubOK(d) {
-        return d.keys().hasOnly(['name', 'coaches', 'coachIds', 'rewards', 'visitPts', 'refPts', 'seasons', 'board'])
+        return d.keys().hasOnly(['name', 'coaches', 'coachIds', 'rewards', 'trewards', 'visitPts', 'refPts', 'seasons', 'board'])
+          && d.get('trewards', []) is list && d.get('trewards', []).size() <= 40
           && d.get('coaches', []) is list && d.get('coaches', []).size() <= 60
           && d.get('coachIds', []) is list && d.get('coachIds', []).size() <= 60
           && d.get('rewards', []) is list && d.get('rewards', []).size() <= 40
@@ -214,7 +215,8 @@ service cloud.firestore {
     // The gym's rewards (what members can spend points on); members see them through gympub
     match /gyms/{gid}/rewards/{rid} {
       allow read: if gymTeam(gid);
-      allow write: if isMe(gid) && request.resource.data.keys().hasOnly(['name', 'pts', 'value', 'active'])
+      allow write: if isMe(gid) && request.resource.data.keys().hasOnly(['name', 'pts', 'value', 'active', 'for'])
+        && request.resource.data.get('for', 'member') in ['member', 'trainer']
         && request.resource.data.pts is int && request.resource.data.pts > 0 && request.resource.data.pts <= 100000
         && textUpTo(request.resource.data, 'name', 80) && isNum(request.resource.data, 'value');
       allow delete: if isMe(gid);
@@ -222,7 +224,8 @@ service cloud.firestore {
     // Enquiries (people who haven't joined yet): the gym's team records and follows them up; only the owner deletes
     match /gyms/{gid}/leads/{lid} {
       function leadOK(d) {
-        return d.keys().hasOnly(['name', 'phone', 'source', 'note', 'status', 'next', 'trial', 'lostWhy', 'log', 'last', 'created', 'by', 'wonMid'])
+        return d.keys().hasOnly(['name', 'phone', 'source', 'note', 'status', 'next', 'trial', 'lostWhy', 'log', 'last', 'created', 'by', 'wonMid', 'tid'])
+          && textUpTo(d, 'tid', 128)
           && d.name is string && d.name.size() > 0 && d.name.size() <= 120
           && d.status in ['new', 'trial', 'follow', 'won', 'lost']
           && textUpTo(d, 'phone', 20) && textUpTo(d, 'source', 20) && textUpTo(d, 'note', 200) && textUpTo(d, 'next', 10) && textUpTo(d, 'trial', 10)
@@ -238,6 +241,47 @@ service cloud.firestore {
       allow read: if gymTeam(gid);
       allow write: if gymTeam(gid) && request.resource.data.keys().hasOnly(['sent'])
         && request.resource.data.sent is map && request.resource.data.sent.size() <= 1000;
+    }
+    // Trainer points: what trainers at the gym earn for keeping members, members' progress and engagement, and spend
+    // on the gym's trainer rewards. Values are fixed per kind. A trainer's own app writes their entries, only for their
+    // own athletes and (for approvals and races) only for workouts they really approved; the gym records enquiry bonuses,
+    // redemptions and the owner's awards. Entries are never edited; the owner can delete a wrong one.
+    match /gyms/{gid}/tpoints/{eid} {
+      function tpOK(d) {
+        return d.keys().hasOnly(['tid', 'tname', 'kind', 'pts', 'why', 'uid', 'aname', 'sid', 'date', 'by', 'reward'])
+          && d.by == request.auth.uid && d.pts is int && d.date is string && d.date.size() == 10 && d.tid is string
+          && textUpTo(d, 'tname', 120) && textUpTo(d, 'why', 120) && textUpTo(d, 'aname', 60) && textUpTo(d, 'uid', 128)
+          && textUpTo(d, 'sid', 128) && textUpTo(d, 'reward', 80);
+      }
+      function tpVal(k, p) {
+        return (k == 'approve' && p == 2) || (k == 'class' && p == 2) || (k == 'followup' && p == 5) || (k == 'back' && p == 25)
+          || (k == 'r90' && p == 50) || (k == 'r180' && p == 100) || (k == 'fame' && p == 20) || (k == 'progress' && p == 15)
+          || (k == 'consistent' && p == 20) || (k == 'classes8' && p == 10) || (k == 'race' && p == 20) || (k == 'challenge' && p == 10);
+      }
+      function approvedByMe(d) { return get(/databases/$(database)/documents/users/$(d.uid)/sessions/$(d.sid)).data.get('approved', {}).get('by', '') == request.auth.uid; }
+      function callOf(d) { return get(/databases/$(database)/documents/trainers/$(request.auth.uid)/calls/$(d.sid)).data; }
+      allow read: if gymTeam(gid) || (signedIn() && resource.data.tid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.tid == request.auth.uid
+        && userData(request.auth.uid).get('gymId', null) == gid && userData(request.auth.uid).role == 'trainer'
+        && tpOK(request.resource.data) && tpVal(request.resource.data.kind, request.resource.data.pts)
+        && isTrainerOf(request.resource.data.uid)
+        && (!(request.resource.data.kind in ['approve', 'race']) || approvedByMe(request.resource.data))
+        && (request.resource.data.kind != 'race' || eid == 'rc_' + request.resource.data.sid)
+        && (request.resource.data.kind != 'class' || (eid == 'cl_' + request.resource.data.sid
+            && get(/databases/$(database)/documents/trainers/$(request.auth.uid)/attendance/$(request.resource.data.sid)).data.clientId == request.resource.data.uid))
+        && (request.resource.data.kind != 'approve' || eid == 'ap_' + request.resource.data.uid + '_' + request.resource.data.date)
+        && (request.resource.data.kind != 'followup' || (eid == 'fu_' + request.resource.data.sid && callOf(request.resource.data).clientId == request.resource.data.uid))
+        && (request.resource.data.kind != 'back' || (eid == 'bk_' + request.resource.data.sid && callOf(request.resource.data).clientId == request.resource.data.uid && callOf(request.resource.data).outcome == 'back'))
+        && (request.resource.data.kind != 'r90' || eid == 'r90_' + request.resource.data.uid)
+        && (request.resource.data.kind != 'r180' || eid == 'r180_' + request.resource.data.uid);
+      allow create: if gymTeam(gid) && tpOK(request.resource.data)
+        && ((request.resource.data.kind == 'lead' && request.resource.data.pts == 100 && eid == 'ld_' + request.resource.data.sid
+             && get(/databases/$(database)/documents/gyms/$(gid)/leads/$(request.resource.data.sid)).data.status == 'won'
+             && get(/databases/$(database)/documents/gyms/$(gid)/leads/$(request.resource.data.sid)).data.get('tid', '') == request.resource.data.tid)
+          || (request.resource.data.kind == 'redeem' && request.resource.data.pts < 0));
+      allow create: if isMe(gid) && tpOK(request.resource.data) && request.resource.data.kind == 'award'
+        && request.resource.data.pts >= -5000 && request.resource.data.pts <= 5000;
+      allow delete: if isMe(gid);
     }
     match /gyms/{gid}/checkins/{cid} {
       allow read: if gymTeam(gid);
@@ -399,6 +443,27 @@ service cloud.firestore {
       }
     }
 
+    // Class bookings: one document per class and date. Each athlete may add or remove only themselves, and only
+    // while there's a space (cap); the trainer manages the rest (e.g. no-shows after the roll call).
+    match /classes/{cid}/book/{day} {
+      function cls() { return get(/databases/$(database)/documents/classes/$(cid)).data; }
+      function mayBook() { return signedIn() && cls().trainerId == userData(request.auth.uid).get('trainerId', null)
+        && (cls().get('members', null) == null || request.auth.uid in cls().members); }
+      function capOK(n) { return n.size() <= cls().get('cap', 1000); }
+      allow read: if signedIn() && (cls().trainerId == request.auth.uid || mayBook());
+      allow create: if mayBook() && request.resource.data.keys().hasOnly(['going', 'wait', 'names'])
+        && request.resource.data.going.hasOnly([request.auth.uid]) && request.resource.data.wait.hasOnly([request.auth.uid])
+        && request.resource.data.names.keys().hasOnly([request.auth.uid]) && capOK(request.resource.data.going);
+      allow update: if mayBook() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['going', 'wait', 'names'])
+        && request.resource.data.going.removeAll(resource.data.going).hasOnly([request.auth.uid])
+        && resource.data.going.removeAll(request.resource.data.going).hasOnly([request.auth.uid])
+        && request.resource.data.wait.removeAll(resource.data.wait).hasOnly([request.auth.uid])
+        && resource.data.wait.removeAll(request.resource.data.wait).hasOnly([request.auth.uid])
+        && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid])
+        && (request.resource.data.going.size() <= resource.data.going.size() || capOK(request.resource.data.going));
+      allow create, update, delete: if signedIn() && cls().trainerId == request.auth.uid;
+    }
+
     // Recurring classes a trainer runs (e.g. Mon/Wed/Fri 7 am) for all their clients or selected troops
     match /classes/{cid} {
       allow read: if signedIn() && (resource.data.trainerId == request.auth.uid
@@ -436,6 +501,14 @@ service cloud.firestore {
         && request.resource.data.url is string && request.resource.data.url.size() <= 300
         && request.resource.data.url.matches('https://(www[.]|m[.])?(youtube[.]com|youtu[.]be|vimeo[.]com|drive[.]google[.]com|instagram[.]com)/.*')
         && textUpTo(request.resource.data, 'n', 80);
+      allow delete: if isMe(tid);
+    }
+
+    // A trainer's weekly quest for their athletes (one per week, or "default" for every week)
+    match /trainers/{tid}/quests/{qid} {
+      allow read: if isMe(tid) || (signedIn() && userData(request.auth.uid).get('trainerId', null) == tid);
+      allow create, update: if isMe(tid) && request.resource.data.keys().hasOnly(['goals', 'note', 'updated'])
+        && request.resource.data.goals is list && request.resource.data.goals.size() <= 6 && textUpTo(request.resource.data, 'note', 200);
       allow delete: if isMe(tid);
     }
 

@@ -73,7 +73,9 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Class booking: members book classes in the app with spaces and a waitlist; trainers see who's coming; no-shows tracked.
 - Later (paid services or bigger work): automatic WhatsApp/SMS/email campaigns, selling products at the desk (supplements, merchandise) with stock, staff payroll and trainer commissions, several branches with one pass, a member app in the gym's own name, diet and meal plans, PT and physio appointments, EMI.
 
-**8. Fingerprint check-in and class booking (moved from build 7)** — see the build 7 notes above for how fingerprint terminals connect; decide Blaze (Cloud Functions) or a desk-PC bridge first.
+**8. Fingerprint check-in and class booking (moved from build 7)**
+- Fingerprint (decided 1 Dec 2026: a free program on the front-desk PC, no Blaze plan): a small Windows program ("Primal Strength desk bridge") that the fingerprint terminal (eSSL / ZKTeco, set to send punches to a server on the local network) talks to. It signs in with a front-desk account (so the normal database rules apply; no secret keys), matches the terminal's user number to the member record (the desk enters each member's fingerprint ID once, like the card number), and records the check-in (how: "finger") and its gym points. Runs only while the PC is on; punches made while it's off are picked up from the terminal when it starts again. Built in CI as a downloadable .exe. Needs from Manas: the terminal's make and model, and a Windows PC at the desk that stays on during gym hours on the same network as the terminal.
+- Class booking: members book classes in the app with a limit on spaces and a waitlist; trainers see who's coming; no-shows tracked.
 
 **9. Play Store and phone features**
 - Play Store readiness: signed release bundle (.aab), target Android 16 (API 36), final app ID decision, store listing, Data safety and health declarations, 12-tester / 14-day closed test.

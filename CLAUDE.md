@@ -73,7 +73,7 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 ## Current state (24 Nov 2026)
 
 - Latest release: front office = build-63 (1 Dec 2026): QR + card check-in, leads, freeze/upgrade/transfer, UPI pay, today's list. Manas published the build-63 rules on 1 Dec 2026 (live rules match `firestore.rules`, covering build 62 too). Next in backlog: build 8 fingerprint check-in + class booking.
-- Previous: rewards, bring-a-friend, seasons, Hall of Fame, members/athletes wording = build-62 (30 Nov 2026). Fingerprint (build 8) needs a receiver: Cloud Functions on Blaze, or a free bridge on the desk PC; Manas to choose.
+- Previous: rewards, bring-a-friend, seasons, Hall of Fame, members/athletes wording = build-62 (30 Nov 2026). Fingerprint (build 8): Manas chose the free desk-PC bridge (Windows program signing in as a front-desk account); needs his terminal make/model.
 - Earlier: safety net (`setHTML`) + list caps = build-61 (30 Nov 2026); security fixes = build-60; events, community and trainer switching = build-59 (29 Nov 2026). Manas published the build-61 rules on 30 Nov 2026 (live rules match `firestore.rules`). Release = push to `main`. Still open: race sources for the weekly look (list empty, candidates RunSignup, World Triathlon, RunDida, Race Roster — terms not yet checked) and the `FIREBASE_SERVICE_ACCOUNT` secret.
 - Previous: workout editing = build-58 (29 Nov 2026).
 - Trainer-facing release notes: Claude Doc "Primal Strength: What's New" (https://claude.ai/artifact/LMNFLqDpUS8HWYtwYFx3bc); add each release there.

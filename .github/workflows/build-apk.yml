@@ -30,10 +30,11 @@ jobs:
       - name: Install Capacitor, Firebase and test tools (exact versions from package-lock.json)
         run: npm ci
 
-      - name: Bundle Firebase into the app
+      - name: Bundle Firebase and the QR code libraries into the app
         run: |
           mkdir -p www/vendor
           cp node_modules/firebase/firebase-app-compat.js node_modules/firebase/firebase-app-check-compat.js node_modules/firebase/firebase-auth-compat.js node_modules/firebase/firebase-firestore-compat.js www/vendor/
+          cp node_modules/qrcode-generator/dist/qrcode.js node_modules/jsqr/dist/jsQR.js www/vendor/
 
       - name: Smoke test (client and trainer flows)
         run: node test/smoke.js
@@ -53,9 +54,9 @@ jobs:
         run: npx capacitor-assets generate --android
         continue-on-error: true
 
-      - name: Allow rest-timer vibration and city lookup
+      - name: Allow rest-timer vibration, city lookup and QR scanning (camera)
         run: |
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' android/app/src/main/AndroidManifest.xml
 
       - name: Keep the app's data out of backups and phone-to-phone transfers
         run: |

@@ -1,6 +1,6 @@
 # Play Console: Data safety answers
 
-Ready to paste into Play Console → App content → Data safety when the app goes on the Play Store. Matches privacy policy v1.6 (`www/privacy.html`). Re-check this file whenever the app starts collecting something new, and before switching on App Check with reCAPTCHA (see the end).
+Ready to paste into Play Console → App content → Data safety when the app goes on the Play Store. Matches privacy policy v1.7 (`www/privacy.html`). Re-check this file whenever the app starts collecting something new, and before switching on App Check with reCAPTCHA (see the end).
 
 ## Data collection and security
 
@@ -28,7 +28,7 @@ For every type below: **Collected = Yes, Shared = No, Processed ephemerally = No
 | Location | Approximate location | Optional | App functionality | City and country (typed, or looked up once with "Use my location"); coordinates are rounded to about 100 m, sent to BigDataCloud once and not stored |
 | App activity | Other user-generated content | Optional | App functionality | Workout notes and event notes |
 
-Not collected: precise location, card or bank details, messages, photos and videos, audio, files and docs (report files stay on the phone), calendar, contacts, web browsing, app info and performance (no crash or diagnostics SDK), device or other IDs.
+Camera: used only to read QR codes at the front desk; no photos or video are stored or sent. Not collected: precise location, card or bank details, messages, photos and videos, audio, files and docs (report files stay on the phone), calendar, contacts, web browsing, app info and performance (no crash or diagnostics SDK), device or other IDs.
 
 ## Other declarations to expect
 

@@ -9,6 +9,8 @@
 <script src="vendor/firebase-app-check-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jsQR.js"></script>
 <title>Primal Strength</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>/* Barlow fonts, self-hosted (SIL Open Font License 1.1, see fonts/OFL.txt) */
@@ -260,8 +262,8 @@ svg.chart .plan{stroke:var(--ink);stroke-width:2}
 .receipt .muted{color:#5F6772}
 @media print{
   body *{visibility:hidden!important}
-  .receipt,.receipt *{visibility:visible!important}
-  .receipt{position:fixed;left:0;top:0;width:100%;border:0}
+  .receipt,.receipt *,.printcard,.printcard *{visibility:visible!important}
+  .receipt,.printcard{position:fixed;left:0;top:0;width:100%;border:0}
 }
 
 /* Exercise picker */
@@ -2123,7 +2125,7 @@ function runPlaces(){
 }
 
 /* ============ Privacy: consent, age check, email verification, account deletion ============ */
-const CONSENT_V = 1, POLICY_V = "1.6";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
+const CONSENT_V = 1, POLICY_V = "1.7";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
 const SITE = "https://mmuralidharan111.github.io/Primal-Strength/";
 const PRIVACY_URL = SITE + "privacy.html", DELETE_URL = SITE + "delete-account.html";
 const VERIFY_FROM = "2026-11-07";      // accounts created from this date must confirm their email first
@@ -2262,7 +2264,7 @@ async function deleteAccount(pass){
       if (g && g.exists && g.data().deskCode) await del(db.collection("gymcodes").doc(g.data().deskCode));
       { const mq = await db.collection("gyms").doc(uid).collection("members").get().catch(() => null);
         if (mq) for (const d of mq.docs) if (d.data().uid) await del(db.collection("memberlinks").doc(String(d.data().uid))); }
-      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards"]) await delAll(db.collection("gyms").doc(uid).collection(c));
+      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind"]) await delAll(db.collection("gyms").doc(uid).collection(c));
       await del(db.collection("fame").doc(uid));
       await del(db.collection("gyms").doc(uid));
       await del(db.collection("gympub").doc(uid));
@@ -2581,6 +2583,11 @@ function sheetHTML(){
   else if (k === "tswitch"){ body = tswitchSheet(); }
   else if (k === "raceadd"){ body = raceAddSheet(); }
   else if (k === "gpoints"){ body = gpointsSheet(); }
+  else if (k === "gqr"){ body = memberCardSheet(); }
+  else if (k === "gfreeze"){ body = freezeSheet(); }
+  else if (k === "gxfer"){ body = transferSheet(); }
+  else if (k === "glead"){ body = leadSheet(); }
+  else if (k === "myqr"){ body = `<h2>My check-in code</h2><div style="background:#fff;padding:12px;border-radius:12px;max-width:300px;margin:0 auto">${qrSVG(QR_PREFIX + GP.mid, 7)}</div><span class="small muted" style="text-align:center">Show this at the front desk of ${esc((GP.pub && GP.pub.name) || "your gym")} to check in. Keep it to yourself, like a membership card.</span><button class="btn block" data-act="sheet-close">Close</button>`; }
   else if (k === "greward"){ body = rewardSheet(); }
   else if (k === "gseason"){ body = seasonSheet(); }
   else if (k === "famedel"){ body = `<h2>Remove a record</h2>${Object.entries(Hub.fame || {}).map(([key, r]) => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><span><b>${esc((FAME_CATS.find(c => c[0] === r.cat) || [, ""])[1])}</b> · ${esc(r.div)} · ${esc(r.n)}</span><button class="btn ghost danger" data-act="fame-del" data-k="${esc(key)}">Remove</button></div>`).join("") || `<div class="empty">No records.</div>`}<button class="btn block" data-act="sheet-close">Close</button>`; }
@@ -2990,7 +2997,7 @@ app.addEventListener("click", async ev => {
   if (a === "g-mf"){ S.ui.gmf = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "g-mfgo"){ S.ui.gmf = t.dataset.v; S.view = "gmembers"; S.forceRender = true; render(); window.scrollTo(0,0); return; }
   if (a === "g-in"){ await checkIn(t.dataset.id); S.forceRender = true; return render(); }
-  if (a === "g-payopen") return openSheet({kind:"gpay", mid: t.dataset.id || null, mode:"upi"});
+  if (a === "g-payopen") return openSheet({kind:"gpay", mid: t.dataset.id || null, mode:"upi", upgrade: t.dataset.up === "1"});
   if (a === "g-pmode"){ payCollect(); S.sheet.mode = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "g-paysave") return savePayment();
   if (a === "g-print"){ try { window.print(); } catch(e){ toast("Printing isn't available here."); } return; }
@@ -3090,6 +3097,21 @@ app.addEventListener("click", async ev => {
   if (a === "signout"){ S.sheet = null; await firebase.auth().signOut(); return; }
   if (a === "connect-trainer") return connectTrainer(val("t-code"));
   if (a === "ts-open") return tsOpen();
+  if (a === "g-cam") return camScan();
+  if (a === "g-qr"){ S.sheet = {kind: "gqr", id: t.dataset.id}; S.forceRender = true; return render(); }
+  if (a === "fz-open"){ S.sheet = {kind: "gfreeze", id: t.dataset.id}; S.forceRender = true; return render(); }
+  if (a === "fz-save") return freezeSave();
+  if (a === "xf-open"){ S.sheet = {kind: "gxfer", id: t.dataset.id}; S.forceRender = true; return render(); }
+  if (a === "xf-save") return transferSave();
+  if (a === "gl-new"){ S.sheet = {kind: "glead", id: null}; S.forceRender = true; return render(); }
+  if (a === "gl-open"){ S.sheet = {kind: "glead", id: t.dataset.id}; S.forceRender = true; return render(); }
+  if (a === "gl-st"){ const keep = ["gl-name", "gl-phone", "gl-src", "gl-note", "gl-next", "gl-trial", "gl-log"].map(k => [k, val(k)]); S.sheet.st = t.dataset.v; S.forceRender = true; render(); keep.forEach(([k, v]) => { const el = document.getElementById(k); if (el) el.value = v; }); return; }
+  if (a === "gl-save") return leadSave();
+  if (a === "gl-filter"){ S.ui.lf = t.dataset.v; S.forceRender = true; return render(); }
+  if (a === "gl-won"){ const l = (Hub.leads || []).find(x => x.id === S.sheet.id) || {}; S.sheet = {kind: "gmember", id: null, leadId: l.id, pre: {name: l.name, phone: l.phone, notes: l.note || null}}; S.forceRender = true; return render(); }
+  if (a === "gl-del"){ const id = S.sheet.id; await gref("leads").doc(id).delete().catch(() => {}); S.sheet = null; S.forceRender = true; render(); return toast("Enquiry deleted"); }
+  if (a === "tl-done") return tlDone(t.dataset.k);
+  if (a === "my-qr"){ S.sheet = {kind: "myqr"}; S.forceRender = true; return render(); }
   if (a === "gp-save"){ const v = Math.round(+val("gp-visit")), r = Math.round(+val("gp-ref")); if (!(v >= 1 && v <= 50)) return toast("Points per visit: 1 to 50."); if (!(r >= 0 && r <= 1000)) return toast("Points for a friend: 0 to 1,000."); await gref().update({visitPts: v, refPts: r}).catch(e => toast("Couldn't save: " + (e.code || "error"))); return toast("Points saved"); }
   if (a === "grw-open"){ S.sheet = {kind: "greward", id: t.dataset.id || null}; S.forceRender = true; return render(); }
   if (a === "grw-save") return rewardSave();
@@ -3318,7 +3340,11 @@ app.addEventListener("submit", async ev => {
     S.forceRender = true; render(); toast("Check-in saved");
   }
 });
+document.addEventListener("keydown", ev => {
+  if (ev.target && ev.target.id === "g-scan" && ev.key === "Enter"){ ev.preventDefault(); const v = ev.target.value; ev.target.value = ""; scanCheckin(v).then(() => { const el = document.getElementById("g-scan"); if (el) el.focus(); }); }
+});
 app.addEventListener("change", ev => {
+  if (ev.target.id === "gp-up" && S.sheet && S.sheet.kind === "gpay"){ payCollect(); S.sheet.paid = null; S.forceRender = true; render(); return; }
   if (["gp-mem","gp-plan","gp-from"].includes(ev.target.id) && S.sheet && S.sheet.kind === "gpay"){ payCollect(); if (ev.target.id !== "gp-from"){ S.sheet.paid = null; if (ev.target.id === "gp-mem"){ S.sheet.plan = null; S.sheet.from = null; } } else S.sheet.paid = null; S.forceRender = true; render(); return; }
   if (ev.target.dataset && ev.target.dataset.mwc && S.sheet && S.sheet.kind === "msend"){ const id = ev.target.dataset.mwc; S.sheet.sel = ev.target.checked ? [...new Set([...S.sheet.sel, id])] : S.sheet.sel.filter(x => x !== id); const b = document.querySelector('[data-act="mw-preview"]'); if (b) b.disabled = !S.sheet.sel.length; return; }
   if (ev.target.dataset && ev.target.dataset.gday){ const cid = ev.target.dataset.gday, day = ev.target.value; withClient(cid, () => { Gym.drafts[cid] = newDraft(day); }); S.forceRender = true; render(); return; }
@@ -5100,7 +5126,7 @@ async function gymFxLoad(force){
   try {
     let gid = null;
     const ml = await Cloud.db.collection("memberlinks").doc(Cloud.user.uid).get().catch(() => null);
-    if (ml && ml.exists) gid = safeId(ml.data().gid);
+    if (ml && ml.exists){ gid = safeId(ml.data().gid); GP.mid = safeId(ml.data().mid) || null; } else GP.mid = null;
     if (!gid && Cloud.me.trainerCode){ const c = await Cloud.db.collection("codes").doc(Cloud.me.trainerCode).get().catch(() => null); if (c && c.exists) gid = safeId(c.data().gymId) || null; }
     GP.gid = gid || null;
     if (gid){
@@ -5130,6 +5156,7 @@ function gymRewardsCard(){
   const refs = GP.mine.filter(e => e.kind === "referral").length;
   const badges = pub.seasons.filter(s => s.to < today() && seasonVisits(GP.mine, s) >= s.target);
   let h = `<h2>${esc(pub.name || "Your gym")}</h2><section class="card"><div class="row between"><div><span class="eyebrow">Gym points</span><div style="font-family:var(--f-display);font-size:34px" class="num">⭐ ${bal}</div></div>${refs ? `<span class="pill good">🤝 Recruiter${refs > 1 ? " ×" + refs : ""}</span>` : ""}</div>
+  ${GP.mid ? `<button class="btn blue block" data-act="my-qr">Show my check-in QR code</button>` : ""}
   <span class="small muted">Earn ${pub.visitPts} for every desk check-in, workout your trainer approves or class you attend, and ${pub.refPts} for a friend who joins.</span>`;
   if (next) h += `<div class="small">${next.pts - bal} more for <b>${esc(next.name)}</b></div>`;
   if (pub.rewards.length) h += `<h3>Rewards</h3>${pub.rewards.map(r => `<div class="row between small" style="border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap"><span>${esc(r.name)}</span><span class="${bal >= r.pts ? "pill good" : "muted"}">${r.pts} pts${bal >= r.pts ? " · ask at the desk" : ""}</span></div>`).join("")}`;
@@ -5334,6 +5361,244 @@ async function seasonSave(){
   const next = [...list, {id: "s" + Date.now().toString(36), name, from, to, target}].sort((a, b) => a.from.localeCompare(b.from)).slice(-8);
   try { await gref().update({seasons: next}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   S.sheet = null; S.forceRender = true; render(); toast("Season created");
+}
+
+/* ============ Front office (build 7): QR and card check-in, leads, freeze/upgrade/transfer, UPI, daily list ============
+   QR: a member's code is "PSM1:<member record id>" (shown in the member's app once the owner links the record, or
+   printed on a member card). The desk scans it with a USB scanner or card reader (both type into the scan box and
+   press Enter) or with the camera (BarcodeDetector where the browser has it, otherwise jsQR). Cards: the card
+   number the reader types is stored on the member record (card). Leads live in gyms/{gid}/leads, the shared
+   "done" marks for today's list in gyms/{gid}/remind/{date}. Freezes move the membership end date and are kept
+   on the member record (freezes). UPI payments go straight to the gym's own UPI ID; the desk confirms them. */
+const QR_PREFIX = "PSM1:";
+function qrSVG(text, cell){
+  try { if (typeof qrcode === "function"){ const q = qrcode(0, "M"); q.addData(String(text)); q.make(); return q.createSvgTag(cell || 6, 2); } } catch(e){}
+  return `<div class="num" style="font-size:20px;letter-spacing:.05em">${esc(text)}</div>`;
+}
+const memberByScan = v => {
+  v = String(v || "").trim(); if (!v) return null;
+  if (v.toUpperCase().startsWith(QR_PREFIX)){ const id = v.slice(QR_PREFIX.length).trim(); return Hub.members.find(m => m.id === id) || null; }
+  const c = v.replace(/\s+/g, "").toUpperCase();
+  return Hub.members.find(m => m.card && String(m.card).replace(/\s+/g, "").toUpperCase() === c) || null;
+};
+async function scanCheckin(v){
+  const raw = String(v || "").trim(); if (!raw) return;
+  const m = memberByScan(raw);
+  if (!m) return toast(raw.toUpperCase().startsWith(QR_PREFIX) ? "That QR code isn't for a member of this gym." : "No member has that card yet. Open the member and add the card number.");
+  if (m.status === "left") return toast(`${firstOf(m.name)} has left the gym. Open the member to rejoin them.`);
+  if (Hub.checks.some(c => c.memberId === m.id && c.date === today())) return toast(`${firstOf(m.name)} is already checked in today`);
+  await checkIn(m.id, raw.toUpperCase().startsWith(QR_PREFIX) ? "qr" : "card");
+  S.forceRender = true; render();
+}
+// Camera scanning: an overlay outside the app's own screen (so re-drawing the screen doesn't stop the camera)
+const Cam = {stream: null, el: null, timer: null};
+function camStop(){ clearInterval(Cam.timer); Cam.timer = null; if (Cam.stream) Cam.stream.getTracks().forEach(t => t.stop()); Cam.stream = null; if (Cam.el) Cam.el.remove(); Cam.el = null; }
+async function camScan(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This device can't use a camera here. Use a USB scanner or search by name.");
+  camStop();
+  const box = document.createElement("div"); box.className = "camscan";
+  box.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px";
+  const v = document.createElement("video"); v.setAttribute("playsinline", ""); v.muted = true; v.style.cssText = "max-width:100%;max-height:70vh;border-radius:12px;background:#000";
+  const p = document.createElement("div"); p.textContent = "Hold the member's QR code up to the camera"; p.style.color = "#fff";
+  const b = document.createElement("button"); b.className = "btn"; b.textContent = "Cancel"; b.onclick = camStop;
+  box.append(v, p, b); document.body.appendChild(box); Cam.el = box;
+  try { Cam.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}, audio: false}); }
+  catch(e){ camStop(); return toast("Camera permission was declined. Use a USB scanner or search by name."); }
+  v.srcObject = Cam.stream; await v.play().catch(() => {});
+  const det = "BarcodeDetector" in window ? new window.BarcodeDetector({formats: ["qr_code"]}) : null;
+  const cv = document.createElement("canvas"), ctx = cv.getContext("2d", {willReadFrequently: true});
+  let busy = false;
+  Cam.timer = setInterval(async () => {
+    if (busy || !v.videoWidth) return; busy = true;
+    try {
+      let txt = null;
+      if (det){ const r = await det.detect(v); if (r && r[0]) txt = r[0].rawValue; }
+      else if (typeof jsQR === "function"){ cv.width = v.videoWidth; cv.height = v.videoHeight; ctx.drawImage(v, 0, 0); const img = ctx.getImageData(0, 0, cv.width, cv.height); const r = jsQR(img.data, img.width, img.height); if (r) txt = r.data; }
+      if (txt){ camStop(); beep(); await scanCheckin(txt); }
+    } catch(e){}
+    busy = false;
+  }, 250);
+}
+function memberCardSheet(){
+  const m = Hub.members.find(x => x.id === S.sheet.id) || {};
+  return `<h2>Member card</h2><div class="printcard" style="border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:#fff;color:#111">
+  <div style="width:180px;max-width:100%">${qrSVG(QR_PREFIX + m.id, 5)}</div><div><b style="font-size:20px">${esc(m.name || "")}</b><div>${esc(gymName())}</div>${m.planName ? `<div class="small">${esc(m.planName)}${m.end ? " · until " + shortDate(m.end) + " " + parse(m.end).getFullYear() : ""}</div>` : ""}<div class="small">Show this code at the desk to check in.</div></div></div>
+  <span class="small muted">Members who use the app have the same code in their Troop tab once their account is linked. Anyone holding this code can be checked in as this member, so treat it like a membership card.</span>
+  ${NATIVE ? "" : `<button class="btn blue block" data-act="g-print">Print</button>`}<button class="btn block" data-act="sheet-close">Close</button>`;
+}
+
+/* ---- membership: freeze, upgrade (in the payment sheet), transfer ---- */
+const freezeList = m => Array.isArray(m.freezes) ? m.freezes.filter(f => f && RX_DATE.test(f.from) && RX_DATE.test(f.to)) : [];
+const frozenNow = m => freezeList(m).find(f => f.from <= today() && f.to >= today()) || null;
+const FREEZE_WHY = [["travel", "Travel"], ["medical", "Medical"], ["work", "Work"], ["other", "Other"]];
+function freezeSheet(){
+  const m = Hub.members.find(x => x.id === S.sheet.id) || {};
+  return `<h2>Freeze ${esc(firstOf(m.name))}'s membership</h2><span class="small muted">The membership end date moves later by the number of days frozen${m.end ? ` (now ${shortDate(m.end)} ${parse(m.end).getFullYear()})` : ""}.</span>
+  <div class="grid2"><label class="f">From<input type="date" id="fz-from" value="${today()}" min="${addDays(today(), -7)}"></label><label class="f">Days<input id="fz-days" inputmode="numeric" value="14"></label></div>
+  <div class="grid2"><label class="f">Reason<select id="fz-why">${FREEZE_WHY.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label><label class="f">Freeze fee ₹ (optional)<input id="fz-fee" inputmode="numeric" placeholder="0"></label></div>
+  <span class="small muted">A fee is added to the member's balance due; record it as a payment when they pay.</span>
+  <button class="btn primary block" data-act="fz-save">Freeze membership</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+async function freezeSave(){
+  const m = Hub.members.find(x => x.id === S.sheet.id); if (!m) return;
+  const from = val("fz-from"), days = Math.round(+val("fz-days")), fee = Math.max(0, Math.round(+val("fz-fee") || 0));
+  if (!RX_DATE.test(from)) return toast("Pick the first day of the freeze.");
+  if (!(days >= 1 && days <= 120)) return toast("A freeze can be 1 to 120 days.");
+  if (!m.end) return toast("This member has no membership end date yet. Record a payment first.");
+  const to = addDays(from, days - 1), list = freezeList(m);
+  if (list.some(f => !(to < f.from || from > f.to))) return toast("That overlaps an earlier freeze.");
+  const upd = {end: addDays(m.end, days), freezes: [...list, {from, to, days, why: val("fz-why") || "other", fee: fee || null, by: Cloud.user.uid}].slice(-24)};
+  if (fee) upd.due = Math.round(((+m.due || 0) + fee) * 100) / 100;
+  try { await gref("members").doc(m.id).update(clean(upd)); } catch(e){ return toast("Couldn't freeze: " + (e.code || "error")); }
+  S.sheet = {kind: "gmember", id: m.id}; S.forceRender = true; render(); toast(`Frozen ${shortDate(from)} – ${shortDate(to)}; membership now ends ${shortDate(upd.end)}`);
+}
+// Upgrade: start the new plan today and credit the unused part of the current one
+function upgradeCredit(m){
+  if (!m || !m.end || m.end < today() || !(+m.fee > 0) || !m.from) return 0;
+  const total = daysBetween(m.from, m.end) + 1, left = daysBetween(today(), m.end);
+  return total > 0 && left > 0 ? Math.round(+m.fee * left / total) : 0;
+}
+function transferSheet(){
+  const m = Hub.members.find(x => x.id === S.sheet.id) || {}, others = Hub.members.filter(x => x.id !== m.id && x.status !== "left");
+  return `<h2>Transfer ${esc(firstOf(m.name))}'s membership</h2><span class="small muted">The rest of the membership (until ${m.end ? shortDate(m.end) + " " + parse(m.end).getFullYear() : "–"}) moves to another person. ${esc(firstOf(m.name))} is marked as left.</span>
+  <label class="f">Transfer to<select id="xf-to"><option value="">A new person (enter below)</option>${others.map(x => `<option value="${x.id}">${esc(x.name)}${x.phone ? " · " + esc(x.phone) : ""}</option>`).join("")}</select></label>
+  <div class="grid2"><label class="f">New person's name<input id="xf-name"></label><label class="f">Phone<input id="xf-phone" type="tel" inputmode="tel"></label></div>
+  <label class="f">Transfer fee ₹ (optional)<input id="xf-fee" inputmode="numeric" placeholder="0"></label>
+  <button class="btn primary block" data-act="xf-save">Transfer membership</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+async function transferSave(){
+  const m = Hub.members.find(x => x.id === S.sheet.id); if (!m) return;
+  if (!m.end || m.end < today()) return toast("There's no active membership to transfer.");
+  const toId = val("xf-to"), fee = Math.max(0, Math.round(+val("xf-fee") || 0));
+  let to = toId ? Hub.members.find(x => x.id === toId) : null;
+  try {
+    if (!to){
+      const name = val("xf-name").trim().slice(0, 120), phone = val("xf-phone").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
+      if (!name) return toast("Choose a member or enter the new person's name.");
+      const r = gref("members").doc(); await r.set(clean({name, phone: phone || null, uid: null, status: "active", due: 0, created: today(), by: Cloud.user.uid, start: today()})); to = {id: r.id, name, due: 0};
+    }
+    await gref("members").doc(to.id).update(clean({planId: m.planId || null, planName: m.planName || null, months: m.months || null, fee: m.fee || null, from: today(), end: m.end, status: "active", leftOn: null, exitReason: null, exitNote: null,
+      due: Math.round(((+to.due || 0) + fee) * 100) / 100, xferNote: `Transferred from ${String(m.name || "").slice(0, 100)} on ${today()}`}));
+    await gref("members").doc(m.id).update({end: addDays(today(), -1), status: "left", leftOn: today(), exitReason: "other", exitNote: `Transferred to ${String(to.name || "").slice(0, 100)}`, xferNote: `Transferred to ${String(to.name || "").slice(0, 100)} on ${today()}`});
+  } catch(e){ return toast("Couldn't transfer: " + (e.code || "error")); }
+  S.sheet = {kind: "gmember", id: to.id}; S.forceRender = true; render(); toast(`Membership moved to ${firstOf(to.name)}`);
+}
+
+/* ---- UPI: straight to the gym's own UPI ID ---- */
+const RX_UPI = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.]{1,63}$/;
+const gymUPI = () => { const g = Hub.gym || {}; return RX_UPI.test(g.upi || "") ? g.upi : null; };
+const upiLink = (amount, note) => `upi://pay?pa=${encodeURIComponent(gymUPI())}&pn=${encodeURIComponent(String((Hub.gym || {}).upiName || gymName()).slice(0, 50))}&am=${(Math.round(+amount * 100) / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(String(note || "").slice(0, 60))}`;
+function upiBlock(amount, note){
+  if (!gymUPI()) return isOwner() ? `<span class="small muted">Add your UPI ID in Settings to show a UPI QR code here.</span>` : "";
+  if (!(+amount > 0)) return "";
+  return `<div class="card" style="align-items:center;text-align:center"><div style="width:200px;max-width:100%;background:#fff;padding:8px;border-radius:10px">${qrSVG(upiLink(amount, note), 4)}</div>
+  <div class="small">Scan with any UPI app to pay <b>${rupee(amount)}</b> to <b>${esc(gymUPI())}</b>. Check the money has arrived before saving.</div></div>`;
+}
+const upiText = amount => gymUPI() ? `Pay ${rupee(amount)} by UPI to ${gymUPI()} (${(Hub.gym || {}).upiName || gymName()}).` : "";
+
+/* ---- Leads and enquiries ---- */
+const LEAD_SRC = [["walkin", "Walk-in"], ["phone", "Phone call"], ["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["google", "Google"], ["website", "Website"], ["referral", "Friend / referral"], ["other", "Other"]];
+const LEAD_LOST = [["price", "Price"], ["timing", "Timings"], ["location", "Too far"], ["elsewhere", "Joined another gym"], ["noreply", "Stopped replying"], ["other", "Other"]];
+const LEAD_ST = {new: ["New", ""], trial: ["Trial", "blue"], follow: ["Following up", "warn"], won: ["Joined", "good"], lost: ["Lost", "bad"]};
+const leadSrc = k => (LEAD_SRC.find(x => x[0] === k) || [, "Other"])[1];
+const leadOpen = l => l.status !== "won" && l.status !== "lost";
+const leadDue = l => leadOpen(l) && ((l.next && l.next <= today()) || (l.trial && l.trial === today()));
+function leadRow(l){
+  const st = LEAD_ST[l.status] || LEAD_ST.new;
+  return `<div class="row between" style="border-top:1px solid var(--line);padding-top:8px;flex-wrap:nowrap;gap:8px"><div style="min-width:0"><button class="btn ghost" style="padding:0;font-weight:700;text-align:left" data-act="gl-open" data-id="${l.id}">${esc(l.name)}</button>
+  <div class="small muted">${esc(leadSrc(l.source))}${l.note ? " · " + esc(l.note) : ""}${l.trial && leadOpen(l) ? ` · trial ${shortDate(l.trial)}` : ""}${l.next && leadOpen(l) ? ` · follow up ${l.next < today() ? "overdue since " : ""}${shortDate(l.next)}` : ""}</div></div>
+  <div class="row" style="gap:6px;flex:none"><span class="pill ${st[1]}">${st[0]}</span>${l.phone ? `<a class="btn" href="${esc(waURL(l.phone, `Hi ${firstOf(l.name)}, this is ${gymName()}. `))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></div>`;
+}
+function leadSheet(){
+  const id = S.sheet.id, l = id ? (Hub.leads || []).find(x => x.id === id) || {} : {status: "new", source: "walkin", next: addDays(today(), 1)};
+  const st = S.sheet.st || l.status || "new";
+  let h = `<h2>${id ? esc(l.name) : "New enquiry"}</h2>
+  <div class="grid2"><label class="f">Name<input id="gl-name" value="${esc(l.name || "")}" maxlength="120"></label><label class="f">Phone (WhatsApp)<input id="gl-phone" type="tel" inputmode="tel" value="${esc(l.phone || "")}"></label></div>
+  <div class="grid2"><label class="f">Came from<select id="gl-src">${LEAD_SRC.map(([k, v]) => `<option value="${k}" ${k === l.source ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="f">Interested in<input id="gl-note" value="${esc(l.note || "")}" maxlength="200" placeholder="e.g. weight loss, evening batch, PT"></label></div>
+  <div class="chips">${Object.entries(LEAD_ST).filter(([k]) => k !== "won").map(([k, [v]]) => `<button class="chip ${st === k ? "on" : ""}" data-act="gl-st" data-v="${k}">${v}</button>`).join("")}</div>
+  <div class="grid2"><label class="f">Next follow-up<input type="date" id="gl-next" value="${esc(l.next || "")}"></label><label class="f">Trial visit<input type="date" id="gl-trial" value="${esc(l.trial || "")}"></label></div>
+  ${st === "lost" ? `<label class="f">Why lost<select id="gl-lost">${LEAD_LOST.map(([k, v]) => `<option value="${k}" ${k === l.lostWhy ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
+  <label class="f">Add a note to the history (optional)<input id="gl-log" maxlength="200" placeholder="e.g. Called, coming Saturday 7 am"></label>
+  <button class="btn primary block" data-act="gl-save">${id ? "Save" : "Add enquiry"}</button>`;
+  if (id && leadOpen(l)) h += `<button class="btn blue block" data-act="gl-won">Joined: add as a member</button>`;
+  if (id && l.wonMid) h += `<button class="btn block" data-act="g-mopen" data-id="${l.wonMid}">Open their member record</button>`;
+  const log = Array.isArray(l.log) ? l.log.slice(-10).reverse() : [];
+  if (log.length) h += `<h3>History</h3>${log.map(x => `<div class="small"><b>${x && RX_DATE.test(x.d) ? shortDate(x.d) : ""}</b> ${esc(str(x && x.t, 200) || "")}</div>`).join("")}`;
+  if (id && isOwner()) h += `<button class="btn ghost danger block" data-act="gl-del">Delete enquiry</button>`;
+  return h + `<button class="btn block" data-act="sheet-close">Close</button>`;
+}
+async function leadSave(){
+  const id = S.sheet.id, old = id ? (Hub.leads || []).find(x => x.id === id) || {} : {};
+  const name = val("gl-name").trim().slice(0, 120); if (!name) return toast("Enter their name.");
+  const phone = val("gl-phone").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
+  const st = S.sheet.st || old.status || "new", note = val("gl-log").trim().slice(0, 200);
+  const log = [...(Array.isArray(old.log) ? old.log : [])]; if (note) log.push({d: today(), t: note});
+  if (st !== old.status && id) log.push({d: today(), t: `Marked ${LEAD_ST[st][0].toLowerCase()}`});
+  const data = clean({name, phone: phone || null, source: val("gl-src") || "other", note: val("gl-note").trim().slice(0, 200) || null, status: st, next: val("gl-next") || null, trial: val("gl-trial") || null,
+    lostWhy: st === "lost" ? (val("gl-lost") || "other") : null, log: log.slice(-30), last: note ? today() : (old.last || null)});
+  try {
+    if (id) await gref("leads").doc(id).update(data);
+    else await gref("leads").doc().set({...data, created: today(), by: Cloud.user.uid, wonMid: null});
+  } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  S.sheet = null; S.forceRender = true; render(); toast(id ? "Saved" : "Enquiry added");
+}
+function leadsHTML(){
+  const all = Hub.leads || [], f = S.ui.lf || "due";
+  const lists = {due: all.filter(leadDue), open: all.filter(leadOpen), trial: all.filter(l => leadOpen(l) && l.trial && l.trial >= today()), won: all.filter(l => l.status === "won"), lost: all.filter(l => l.status === "lost")};
+  const chips = [["due", "To follow up"], ["trial", "Trials"], ["open", "All open"], ["won", "Joined"], ["lost", "Lost"]];
+  const list = lists[f].sort((a, b) => (a.next || a.trial || "9").localeCompare(b.next || b.trial || "9") || (b.created || "").localeCompare(a.created || ""));
+  let h = `<section class="card"><div class="row between"><h3>Enquiries</h3><button class="btn blue" data-act="gl-new">New enquiry</button></div>
+  <div class="chips">${chips.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-act="gl-filter" data-v="${k}">${l} (${lists[k].length})</button>`).join("")}</div>
+  ${list.length ? list.slice(0, 60).map(leadRow).join("") : `<div class="empty">${f === "due" ? "No follow-ups due today." : "None here."}</div>`}</section>`;
+  if (isOwner()){
+    const since = addDays(today(), -90), recent = all.filter(l => (l.created || "") >= since), by = {};
+    recent.forEach(l => { const k = l.source || "other"; by[k] = by[k] || {n: 0, won: 0}; by[k].n++; if (l.status === "won") by[k].won++; });
+    const rows = Object.entries(by).sort((a, b) => b[1].n - a[1].n);
+    h += `<section class="card"><h3>Where members come from (90 days)</h3>${rows.length ? `<div class="tbl"><table><tr><th>Came from</th><th>Enquiries</th><th>Joined</th><th>Conversion</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(leadSrc(k))}</td><td class="num">${v.n}</td><td class="num">${v.won}</td><td class="num">${Math.round(v.won / v.n * 100)}%</td></tr>`).join("")}</table></div>` : `<div class="empty">Add enquiries to see which sources bring members.</div>`}
+    ${(() => { const lost = recent.filter(l => l.status === "lost"); if (!lost.length) return ""; const w = {}; lost.forEach(l => { w[l.lostWhy || "other"] = (w[l.lostWhy || "other"] || 0) + 1; }); return `<span class="small muted">Lost because: ${Object.entries(w).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc((LEAD_LOST.find(x => x[0] === k) || [, "Other"])[1])} ${n}`).join(" · ")}</span>`; })()}</section>`;
+  }
+  return h;
+}
+
+/* ---- Today's list: renewals, dues, birthdays, members not seen lately, follow-ups ---- */
+const DEFAULT_MSGS = {
+  renew: "Hi {name}, your {gym} membership ends on {date}. Renew at the desk or reply here and we'll keep your spot. {upi}",
+  due: "Hi {name}, a balance of {amount} is due at {gym}. {upi} Thank you!",
+  bday: "Happy birthday {name}! 🎉 Wishing you a strong year ahead from all of us at {gym}.",
+  lapsed: "Hi {name}, we haven't seen you at {gym} for a while. Everything okay? Your trainer would love to see you back this week."
+};
+const msgTpl = k => { const m = (Hub.gym || {}).msgs || {}; return typeof m[k] === "string" && m[k].trim() ? m[k] : DEFAULT_MSGS[k]; };
+const fillMsg = (t, m, x) => t.replace(/\{name\}/g, firstOf(m.name)).replace(/\{gym\}/g, gymName()).replace(/\{date\}/g, x.date ? shortDate(x.date) : "").replace(/\{amount\}/g, x.amount != null ? rupee(x.amount) : "").replace(/\{upi\}/g, x.amount != null ? upiText(x.amount) : (gymUPI() ? `UPI: ${gymUPI()}.` : "")).replace(/\s+/g, " ").trim();
+function todayList(){
+  const out = [], t = today(), mmdd = t.slice(5), act = Hub.members.filter(m => m.status !== "left");
+  const usesCheckin = Hub.checks.length > 0;
+  act.forEach(m => {
+    if (m.end && m.end >= addDays(t, -7) && m.end <= addDays(t, 7) && !frozenNow(m)) out.push({key: "renew_" + m.id + "_" + m.end, kind: "renew", m, why: m.end < t ? `Membership ended ${shortDate(m.end)}` : `Membership ends ${shortDate(m.end)}`, msg: fillMsg(msgTpl("renew"), m, {date: m.end, amount: null})});
+    if (+m.due > 0) out.push({key: "due_" + m.id + "_" + t, kind: "due", m, why: `Balance due ${rupee(m.due)}`, msg: fillMsg(msgTpl("due"), m, {amount: +m.due})});
+    if (m.dob && String(m.dob).slice(5) === mmdd) out.push({key: "bday_" + m.id + "_" + t.slice(0, 4), kind: "bday", m, why: "Birthday today 🎂", msg: fillMsg(msgTpl("bday"), m, {})});
+    if (usesCheckin && m.end && m.end >= t && !frozenNow(m)){ const lv = m.lastVisit || m.start || m.from; if (lv && lv <= addDays(t, -14)) out.push({key: "lapsed_" + m.id + "_" + mondayOf(t), kind: "lapsed", m, why: `Not seen since ${shortDate(lv)}`, msg: fillMsg(msgTpl("lapsed"), m, {})}); }
+  });
+  (Hub.leads || []).filter(leadDue).forEach(l => out.push({key: "lead_" + l.id + "_" + t, kind: "lead", m: l, lead: true, why: l.trial === t ? "Trial visit today" : `Follow up (${leadSrc(l.source)})`, msg: `Hi ${firstOf(l.name)}, this is ${gymName()}. `}));
+  return out;
+}
+const LIST_LABEL = {renew: "Renewals", due: "Balances due", bday: "Birthdays", lapsed: "Not seen lately", lead: "Enquiry follow-ups"};
+function todayListHTML(){
+  const items = todayList(), sent = (Hub.remind && Hub.remind.sent) || {}, open = items.filter(x => !sent[x.key]), done = items.length - open.length;
+  let h = `<section class="card"><div class="row between"><h3>Today's list</h3><span class="small muted">${open.length} to do${done ? ` · ${done} done` : ""}</span></div>
+  <span class="small muted">Tap WhatsApp to send the ready message, then Done. Done items are shared with everyone at the desk.</span>`;
+  if (!open.length) h += `<div class="empty">${items.length ? "All done for today. 🎉" : "Nothing to do today."}</div>`;
+  Object.keys(LIST_LABEL).forEach(k => { const g = open.filter(x => x.kind === k); if (!g.length) return;
+    h += `<h3>${LIST_LABEL[k]} (${g.length})</h3>` + g.map(x => `<div class="row between" style="border-top:1px solid var(--line);padding-top:8px;flex-wrap:nowrap;gap:8px"><div style="min-width:0"><button class="btn ghost" style="padding:0;font-weight:700;text-align:left" data-act="${x.lead ? "gl-open" : "g-mopen"}" data-id="${x.m.id}">${esc(x.m.name)}</button><div class="small muted">${esc(x.why)}</div></div>
+    <div class="row" style="gap:6px;flex:none">${x.m.phone ? `<a class="btn" href="${esc(waURL(x.m.phone, x.msg))}" target="_blank" rel="noopener">WhatsApp</a>` : `<span class="small muted">No phone</span>`}<button class="btn ghost" data-act="tl-done" data-k="${esc(x.key)}">Done</button></div></div>`).join(""); });
+  return h + `</section>`;
+}
+async function tlDone(k){
+  const ref = gref("remind").doc(today()), sent = {...((Hub.remind && Hub.remind.sent) || {}), [k]: true};
+  Hub.remind = {sent}; S.forceRender = true; render();
+  await ref.set({sent}).catch(e => toast("Couldn't save: " + (e.code || "error")));
+}
+function viewFollowups(){
+  return `<div><span class="eyebrow">${esc(gymName())} · ${shortDate(today())}</span><h1>Follow-ups</h1></div>` + todayListHTML() + leadsHTML();
 }
 
 /* ============ DEXA-based balance work ============ */
@@ -6336,7 +6601,7 @@ function reportCardToday(){
 }
 function reportCardProgress(){
   const months = [prevMonth(), prevMonth(prevMonth()), prevMonth(prevMonth(prevMonth()))];
-  const cur = monthKey(today()), opts = [cur, ...months], m = opts.includes(S.ui.mrMonth) ? S.ui.mrMonth : (+today().slice(8) <= 7 ? months[0] : cur);
+  const cur = monthKey(today()), opts = [cur, ...months], m = opts.includes(S.ui.mrMonth) ? S.ui.mrMonth : (+today().slice(8) <= 7 && monthReport(months[0]).workouts > 0 ? months[0] : cur);
   return `<div class="chips">${opts.map(k => `<button class="chip ${k === m ? "on" : ""}" data-act="mr-month" data-v="${k}">${esc(monthName(k).split(" ")[0])}${k === cur ? " (so far)" : ""}</button>`).join("")}</div>` + reportCardHTML(monthReport(m), {share: !S.cctx});
 }
 async function shareReport(m){
@@ -6549,12 +6814,14 @@ const gstRate = () => Hub.gym && Hub.gym.gstin ? (num(Hub.gym.gstRate) ? +Hub.gy
 const rcptPrefix = () => ((Hub.gym && Hub.gym.prefix) || gymName().split(/\s+/).map(w => w[0]).join("").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || "PS");
 
 function hubStop(){ Hub.unsub.forEach(f => { try { f(); } catch(e){} }); if (Hub.ptsUnsub) try { Hub.ptsUnsub(); } catch(e){}
-  Object.assign(Hub, {gid: null, gym: null, plans: [], members: [], pays: [], checks: [], staff: [], joined: null, unsub: [], payCache: {}, tSync: "", pts: [], ptsFrom: null, ptsUnsub: null, rewards: [], fame: {}, board: null, mlSync: {}}); }
+  Object.assign(Hub, {gid: null, gym: null, plans: [], members: [], pays: [], checks: [], staff: [], joined: null, unsub: [], payCache: {}, tSync: "", pts: [], ptsFrom: null, ptsUnsub: null, rewards: [], fame: {}, board: null, mlSync: {}, leads: [], remind: null}); camStop(); }
 function attachHub(){
   const gid = hubGid(); if (Hub.gid === gid && Hub.unsub.length) return;
   hubStop(); Hub.gid = gid; if (!gid) return render();
   const on = () => {
     Hub.unsub.push(gref().onSnapshot(sn => { Hub.gym = sn.exists ? sn.data() : {}; syncGymTrainers(); ensurePtsListener(); publishBoard(); syncGymPub(); render(); }, () => {}));
+    Hub.unsub.push(gref("leads").where("created", ">=", addDays(today(), -180)).onSnapshot(q => { Hub.leads = okDocs(q).map(d => ({...d.data(), id: d.id, name: str(d.data().name, 120) || "Enquiry", phone: str(d.data().phone, 20) || "", note: str(d.data().note, 200) || "", status: LEAD_ST[d.data().status] ? d.data().status : "new", next: RX_DATE.test(d.data().next) ? d.data().next : null, trial: RX_DATE.test(d.data().trial) ? d.data().trial : null, wonMid: safeId(d.data().wonMid) || null})); render(); }, () => {}));
+    Hub.unsub.push(gref("remind").doc(today()).onSnapshot(sn => { Hub.remind = sn.exists ? {sent: (sn.data() || {}).sent || {}} : {sent: {}}; render(); }, () => {}));
     Hub.unsub.push(gref("rewards").onSnapshot(q => { Hub.rewards = okDocs(q).map(d => ({id: d.id, ...d.data(), name: str(d.data().name, 80) || "Reward"})).sort((a, b) => (+a.pts || 0) - (+b.pts || 0)); syncGymPub(); render(); }, () => {}));
     Hub.unsub.push(famRef(gid).onSnapshot(sn => { Hub.fame = sn.exists ? cleanFame(sn.data()) : {}; render(); }, () => {}));
     Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, () => {}));
@@ -6611,6 +6878,7 @@ function syncMemberTrainers(){
 function memState(m){
   if (m.status === "left") return "left";
   if (!m.end) return "none";
+  if (frozenNow(m)) return "frozen";
   if (m.end < today()) return "expired";
   return daysBetween(today(), m.end) <= 30 ? "ending" : "active";
 }
@@ -6629,6 +6897,7 @@ function memberActivity(m){
 }
 function memPill(m){
   const s = memState(m);
+  if (s === "frozen") return `<span class="pill blue">Frozen to ${shortDate(frozenNow(m).to)}</span>`;
   return s === "left" ? `<span class="pill">Left</span>` : s === "expired" ? `<span class="pill bad">Expired ${shortDate(m.end)}</span>` : s === "ending" ? `<span class="pill warn">Ends ${shortDate(m.end)}</span>` : s === "none" ? `<span class="pill">No plan</span>` : `<span class="pill good">Until ${shortDate(m.end)}</span>`;
 }
 const duePill = m => +m.due > 0 ? ` <span class="pill warn">Due ${rupee(m.due)}</span>` : "";
@@ -6637,22 +6906,22 @@ const waURL = (phone, text) => { let p = digits(phone); if (p.length === 10) p =
 /* ---- layout ---- */
 function gymNav(){
   const t = isOwner()
-    ? [["owner", "Dashboard", I.chart], ["gmembers", "Members", I.body], ["gcheck", "Check-in", I.check], ["gpay", "Payments", I.note], ["grewards", "Rewards", I.star], ["oretention", "Retention", I.squad], ["gsettings", "Settings", I.gear]]
-    : [["gcheck", "Check-in", I.check], ["gmembers", "Members", I.body], ["gpay", "Payments", I.note], ["grewards", "Rewards", I.star], ["gaccount", "Account", I.gear]];
+    ? [["owner", "Dashboard", I.chart], ["gmembers", "Members", I.body], ["gcheck", "Check-in", I.check], ["gfollow", "Follow-ups", I.clock], ["gpay", "Payments", I.note], ["grewards", "Rewards", I.star], ["oretention", "Retention", I.squad], ["gsettings", "Settings", I.gear]]
+    : [["gcheck", "Check-in", I.check], ["gmembers", "Members", I.body], ["gfollow", "Follow-ups", I.clock], ["gpay", "Payments", I.note], ["grewards", "Rewards", I.star], ["gaccount", "Account", I.gear]];
   const cur = S.view === "otrainer" ? "owner" : S.view === "gfame" ? "grewards" : S.view;
   return `<nav class="tabs" aria-label="Sections"><div class="wrap" style="grid-template-columns:repeat(${t.length},1fr)">${t.map(([k, l, ic]) => `<button data-act="otab" data-v="${k}" class="${cur === k ? "on" : ""}">${ic}<span>${l}</span></button>`).join("")}</div></nav>`;
 }
 function gymHeader(){
   return `<header class="top"><div class="wrap"><img class="mark lt" src="${MARK_NAVY}" alt=""><img class="mark dk" src="${MARK_WHITE}" alt=""><div class="brand"><b>${esc(gymName())}</b><span>${isOwner() ? "Gym owner" : "Front desk"} · ${esc((Cloud.me && Cloud.me.name) || "")}</span></div></div></header>`;
 }
-const OWNER_VIEWS = ["owner", "otrainer", "oretention", "gmembers", "gcheck", "gpay", "grewards", "gfame", "gsettings"], DESK_VIEWS = ["gcheck", "gmembers", "gpay", "grewards", "gfame", "gaccount"];
+const OWNER_VIEWS = ["owner", "otrainer", "oretention", "gmembers", "gcheck", "gfollow", "gpay", "grewards", "gfame", "gsettings"], DESK_VIEWS = ["gcheck", "gmembers", "gfollow", "gpay", "grewards", "gfame", "gaccount"];
 function viewGymSide(){
   if (isDesk() && Hub.joined !== true) return viewDeskJoin();
   const allowed = isOwner() ? OWNER_VIEWS : DESK_VIEWS;
   if (!allowed.includes(S.view)) S.view = allowed[0];
   const v = S.view;
   return v === "otrainer" ? viewOwnerTrainer() : v === "oretention" ? viewOwnerRetention() : v === "gmembers" ? viewMembers() : v === "gcheck" ? viewCheckin()
-    : v === "gpay" ? viewPayments() : v === "grewards" ? viewRewards() : v === "gfame" ? viewFameScreen() : v === "gsettings" ? viewGymSettings() : v === "gaccount" ? viewDeskAccount() : viewOwner();
+    : v === "gpay" ? viewPayments() : v === "grewards" ? viewRewards() : v === "gfollow" ? viewFollowups() : v === "gfame" ? viewFameScreen() : v === "gsettings" ? viewGymSettings() : v === "gaccount" ? viewDeskAccount() : viewOwner();
 }
 
 /* ---- front desk: joining a gym ---- */
@@ -6698,17 +6967,20 @@ function checkinResults(){
 function viewCheckin(){
   const todays = Hub.checks.filter(c => c.date === today()).sort((a, b) => (b.time || "").localeCompare(a.time || ""));
   return `<div class="row between"><div><span class="eyebrow">${esc(dayLabel(today()))} · ${shortDate(today())}</span><h1>Check-in</h1></div><button class="btn blue" data-act="g-madd">Add member</button></div>
+  <section class="card"><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="g-scan" placeholder="Scan QR code or tap card" autocomplete="off" style="flex:1;min-width:0;border:2px solid var(--accent);border-radius:10px;padding:12px 14px;font-size:18px;background:var(--surface);color:var(--ink)"><button class="btn blue" data-act="g-cam">📷 Camera</button></div>
+  <span class="small muted">USB QR scanners and card readers type into this box. Or use the camera to scan a member's QR code.</span></section>
   <section class="card"><input id="g-q" value="${esc(S.ui.gq || "")}" placeholder="Search by name or phone" autocomplete="off" style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:18px;background:var(--surface);color:var(--ink)"><div id="g-res" style="display:flex;flex-direction:column;gap:10px">${checkinResults()}</div></section>
   <section class="card"><div class="row between"><h3>Today's visits</h3><span class="pill">${todays.length}</span></div>${todays.length ? `<div class="tbl"><table><tr><th>Time</th><th>Member</th><th>Membership</th></tr>${todays.map(c => { const m = Hub.members.find(x => x.id === c.memberId) || {name: c.name}; return `<tr><td class="num">${esc(c.time || "")}</td><td>${esc(m.name || c.name || "")}</td><td>${m.id ? memPill(m) + duePill(m) : ""}</td></tr>`; }).join("")}</table></div>` : `<div class="empty">No one has checked in yet today.</div>`}</section>`;
 }
-async function checkIn(id){
+async function checkIn(id, how){
   const m = Hub.members.find(x => x.id === id); if (!m) return;
   try {
-    await gref("checkins").doc(`${id}_${today()}`).set({memberId: id, name: m.name || "", date: today(), time: nowHM(), by: Cloud.user.uid});
+    await gref("checkins").doc(`${id}_${today()}`).set({memberId: id, name: m.name || "", date: today(), time: nowHM(), by: Cloud.user.uid, how: how || "desk"});
     await gref("members").doc(id).update({lastVisit: today()});
   } catch(e){ return toast("Couldn't check in: " + (e.code || "error")); }
   await checkinPoints(m);
   const st = memState(m);
+  if (st === "frozen") return toast(`${firstOf(m.name)} checked in. Note: membership is frozen until ${shortDate(frozenNow(m).to)}.`);
   toast(st === "expired" ? `${firstOf(m.name)} checked in. Membership expired ${shortDate(m.end)}: please renew.` : +m.due > 0 ? `${firstOf(m.name)} checked in. Balance due ${rupee(m.due)}.` : `${firstOf(m.name)} checked in`);
 }
 const firstOf = n => String(n || "").trim().split(/\s+/)[0] || "Member";
@@ -6744,10 +7016,14 @@ function memberSheet(){
   let h = `<h2>${id ? esc(m.name || "Member") : "Add a member"}</h2>`;
   if (id) h += `<div class="row" style="gap:6px">${memPill(m)}${duePill(m)}${m.uid ? `<span class="pill blue">Uses the app</span>` : ""}</div>
     <span class="small">${m.planName ? `${esc(m.planName)} · ${m.from ? shortDate(m.from) : ""} – ${m.end ? shortDate(m.end) : ""}` : "No plan yet."}${m.lastVisit ? ` · last visit ${shortDate(m.lastVisit)}` : ""}${m.status === "left" ? ` · left ${m.leftOn ? shortDate(m.leftOn) : ""} (${esc(exitLabel(m.exitReason))})` : ""}</span>
-    <div class="grid2"><button class="btn primary" data-act="g-payopen" data-id="${id}">Record payment</button>${m.status === "left" ? `<button class="btn" data-act="g-rejoin" data-id="${id}">Rejoined</button>` : `<button class="btn" data-act="g-in" data-id="${id}">Check in</button>`}</div>`;
+    <div class="grid2"><button class="btn primary" data-act="g-payopen" data-id="${id}">Record payment</button>${m.status === "left" ? `<button class="btn" data-act="g-rejoin" data-id="${id}">Rejoined</button>` : `<button class="btn" data-act="g-in" data-id="${id}">Check in</button>`}</div>
+    ${m.status !== "left" && m.end && m.end >= today() ? `<div class="grid3"><button class="btn" data-act="fz-open" data-id="${id}">Freeze</button><button class="btn" data-act="g-payopen" data-id="${id}" data-up="1">Upgrade</button><button class="btn" data-act="xf-open" data-id="${id}">Transfer</button></div>` : ""}
+    <button class="btn block" data-act="g-qr" data-id="${id}">Member card with QR code</button>
+    ${freezeList(m).length ? `<span class="small muted">Frozen: ${freezeList(m).slice(-3).map(f => `${shortDate(f.from)} – ${shortDate(f.to)}`).join(", ")}</span>` : ""}${m.xferNote ? `<span class="small muted">${esc(m.xferNote)}</span>` : ""}`;
   h += `<label class="f">Name<input id="gm-name" value="${esc(m.name || "")}" autocomplete="off"></label>
   <div class="grid2"><label class="f">Phone (WhatsApp)<input id="gm-phone" type="tel" inputmode="tel" value="${esc(m.phone || "")}" placeholder="98450 12345"></label><label class="f">Email (optional)<input id="gm-email" type="email" value="${esc(m.email || "")}"></label>
-  <label class="f">Trainer${sel("gm-trainer", opts, m.trainerId)}</label><label class="f">Joined the gym<input id="gm-start" type="date" value="${esc(m.start || today())}"></label></div>`;
+  <label class="f">Trainer${sel("gm-trainer", opts, m.trainerId)}</label><label class="f">Joined the gym<input id="gm-start" type="date" value="${esc(m.start || today())}"></label>
+  <label class="f">Card number (tap the card on the reader)<input id="gm-card" value="${esc(m.card || "")}" autocomplete="off" maxlength="40"></label><label class="f">Birthday (optional, for wishes)<input id="gm-dob" type="date" value="${esc(m.dob || "")}"></label></div>`;
   if (isOwner()){
     const linked = new Set(Hub.members.filter(x => x.id !== id).map(x => x.uid).filter(Boolean));
     const apps = appMembers().filter(c => !linked.has(c.id));
@@ -6772,14 +7048,17 @@ async function saveMember(){
   if (phone && digits(phone).length < 10) return toast("Enter a 10-digit phone number.");
   const dup = phone && Hub.members.find(x => x.id !== id && digits(x.phone).slice(-10) === digits(phone).slice(-10));
   if (dup && !S.sheet.dupOK){ S.sheet.dupOK = true; return toast(`${dup.name} already has this number. Tap again to save anyway.`); }
-  const data = clean({name: name.slice(0, 120), phone: phone || null, email: val("gm-email").slice(0, 120) || null, trainerId: val("gm-trainer") || null, start: val("gm-start") || today(), notes: val("gm-notes").slice(0, 300) || null});
+  const card = (val("gm-card") || "").replace(/\s+/g, "").slice(0, 40);
+  if (card && Hub.members.some(x => x.id !== id && x.card && String(x.card).replace(/\s+/g, "").toUpperCase() === card.toUpperCase())) return toast("That card belongs to another member.");
+  const data = clean({name: name.slice(0, 120), phone: phone || null, email: val("gm-email").slice(0, 120) || null, trainerId: val("gm-trainer") || null, start: val("gm-start") || today(), notes: val("gm-notes").slice(0, 300) || null, card: card || null, dob: val("gm-dob") || null});
   if (document.getElementById("gm-uid")) data.uid = val("gm-uid") || null;
   if (document.getElementById("gm-ref")){ const rb = val("gm-ref") || null; data.refBy = rb; data.refName = rb ? String((Hub.members.find(x => x.id === rb) || {}).name || "").slice(0, 120) : null; }
   const old = id ? (Hub.members.find(x => x.id === id) || {}) : {};
   if (isOwner() && "uid" in data && old.uid && old.uid !== data.uid) Cloud.db.collection("memberlinks").doc(old.uid).delete().catch(() => {});
   try {
     if (id) await gref("members").doc(id).update(data);
-    else { const r = gref("members").doc(); await r.set({...data, uid: data.uid || null, status: "active", due: 0, created: today(), by: Cloud.user.uid}); S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
+    else { const r = gref("members").doc(); await r.set({...data, uid: data.uid || null, status: "active", due: 0, created: today(), by: Cloud.user.uid});
+      if (S.sheet.leadId) await gref("leads").doc(S.sheet.leadId).update({status: "won", wonMid: r.id, next: null, log: [...((((Hub.leads || []).find(x => x.id === S.sheet.leadId) || {}).log) || []), {d: today(), t: "Joined"}].slice(-30)}).catch(() => {}); S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
   } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   S.sheet = null; S.forceRender = true; render(); toast("Saved");
 }
@@ -6817,8 +7096,9 @@ function payCalc(P){
   if (P.plan === "dues") return {m, dues: true, base: +m.due || 0, gst: 0, total: +m.due || 0, from: null, to: null};
   const pl = Hub.plans.find(x => x.id === P.plan); if (!pl) return {m};
   const rate = gstRate(), base = +pl.price, gst = Math.round(base * rate) / 100, total = Math.round((base + gst) * 100) / 100;
-  const from = P.from || (m.end && m.end >= today() ? addDays(m.end, 1) : today()), to = addDays(addMonths(from, +pl.months), -1);
-  return {m, pl, rate, base, gst, total, from, to};
+  const credit = P.upgrade ? upgradeCredit(m) : 0;
+  const from = P.upgrade ? today() : P.from || (m.end && m.end >= today() ? addDays(m.end, 1) : today()), to = addDays(addMonths(from, +pl.months), -1);
+  return {m, pl, rate, base, gst, credit, total: Math.max(0, Math.round((total - credit) * 100) / 100), from, to};
 }
 function paySheet(){
   const P = S.sheet; const mems = Hub.members.filter(m => m.status !== "left" || m.id === P.mid);
@@ -6832,16 +7112,19 @@ function paySheet(){
   <label class="f">Member<select id="gp-mem"><option value="">Choose a member</option>${mems.map(x => `<option value="${x.id}" ${x.id === P.mid ? "selected" : ""}>${esc(x.name)}${x.phone ? " · " + esc(x.phone) : ""}</option>`).join("")}</select></label>
   ${m.id ? `<div class="row" style="gap:6px">${memPill(m)}${duePill(m)}</div>` : ""}
   <div class="grid2"><label class="f">For<select id="gp-plan">${plans.map(p => `<option value="${p.id}" ${p.id === P.plan ? "selected" : ""}>${esc(p.name)} · ${rupee(p.price)}</option>`).join("")}${+m.due > 0 ? `<option value="dues" ${P.plan === "dues" ? "selected" : ""}>Balance due only · ${rupee(m.due)}</option>` : ""}</select></label>
-  ${c.dues ? "" : `<label class="f">Starts<input id="gp-from" type="date" value="${esc(c.from || "")}"></label>`}</div>
+  ${c.dues || P.upgrade ? "" : `<label class="f">Starts<input id="gp-from" type="date" value="${esc(c.from || "")}"></label>`}</div>
+  ${!c.dues && m.end && m.end >= today() && +m.fee > 0 ? `<label class="row small" style="gap:10px;flex-wrap:nowrap"><input type="checkbox" id="gp-up" ${P.upgrade ? "checked" : ""} style="width:22px;height:22px;margin:0;flex:none"><span>Upgrade now: start the new plan today and credit the unused days of the current one (${rupee(upgradeCredit(m))})</span></label>` : ""}
   ${c.dues ? "" : c.pl ? `<div class="tbl"><table><tr><td>Membership</td><td>${shortDate(c.from)} – ${shortDate(c.to)} ${parse(c.to).getFullYear()}</td></tr><tr><td>Price</td><td class="num">${rupee(c.base)}</td></tr>${c.rate ? `<tr><td>GST ${c.rate}%</td><td class="num">${rupee(c.gst)}</td></tr>` : ""}<tr><td><b>Total</b></td><td class="num"><b>${rupee(c.total)}</b></td></tr></table></div>` : ""}
   <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Paid by</div><div class="chips">${PAY_MODES.map(([k, l]) => `<button class="chip ${(P.mode || "upi") === k ? "on" : ""}" data-act="g-pmode" data-v="${k}">${l}</button>`).join("")}</div></div>
   <div class="grid2"><label class="f">Amount received (₹)<input id="gp-paid" inputmode="decimal" value="${esc(P.paid ?? "")}"></label><label class="f">Reference (optional)<input id="gp-ref" value="${esc(P.ref || "")}" placeholder="UPI ref / last 4 digits"></label></div>
   <span class="small muted">If less than the total is paid, the rest is saved as a balance due.</span>
+  ${(P.mode || "upi") === "upi" ? upiBlock(+P.paid || c.total, m.name ? `${gymName()} ${m.name}`.slice(0, 60) : gymName()) : ""}
+  ${(P.mode || "upi") === "upi" && gymUPI() && m.phone && +(P.paid || c.total) > 0 ? `<a class="btn block" href="${esc(waURL(m.phone, `Hi ${firstOf(m.name)}, ${upiText(+P.paid || c.total)} Thank you! - ${gymName()}`))}" target="_blank" rel="noopener">Send payment request on WhatsApp</a>` : ""}
   <button class="btn primary block" data-act="g-paysave">Save and make receipt</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
 }
 function payCollect(){ const P = S.sheet; if (!P || P.kind !== "gpay") return; const e = id => document.getElementById(id);
   if (e("gp-mem")) P.mid = e("gp-mem").value || null; if (e("gp-plan")) P.plan = e("gp-plan").value; if (e("gp-from")) P.from = e("gp-from").value || null;
-  if (e("gp-paid")) P.paid = e("gp-paid").value; if (e("gp-ref")) P.ref = e("gp-ref").value; }
+  if (e("gp-paid")) P.paid = e("gp-paid").value; if (e("gp-ref")) P.ref = e("gp-ref").value; if (e("gp-up")) P.upgrade = e("gp-up").checked; }
 async function savePayment(){
   payCollect(); const P = S.sheet, c = payCalc(P), m = c.m;
   if (!m || !m.id) return toast("Choose the member.");
@@ -6852,7 +7135,7 @@ async function savePayment(){
   const date = today(), fy = finYear(date), ctr = gref("counters").doc("receipt-" + fy), payRef = gref("payments").doc(), memRef = gref("members").doc(m.id);
   const due = Math.max(0, Math.round(((+m.due || 0) + c.total - paid) * 100) / 100);
   const pay = clean({memberId: m.id, memberName: m.name || "", phone: m.phone || null, kind: c.dues ? "dues" : "plan", planId: c.dues ? null : c.pl.id, planName: c.dues ? "Balance payment" : c.pl.name, months: c.dues ? null : +c.pl.months,
-    from: c.from, to: c.to, base: c.base, gstRate: c.dues ? 0 : c.rate, gst: c.gst, total: c.total, paid, due, mode: P.mode || "upi", ref: (P.ref || "").slice(0, 60) || null, date, by: Cloud.user.uid, byName: Cloud.me.name || ""});
+    from: c.from, to: c.to, base: c.base, gstRate: c.dues ? 0 : c.rate, gst: c.gst, total: c.total, credit: c.credit || null, paid, due, mode: P.mode || "upi", ref: (P.ref || "").slice(0, 60) || null, date, by: Cloud.user.uid, byName: Cloud.me.name || ""});
   const upd = c.dues ? {due} : {planId: c.pl.id, planName: c.pl.name, months: +c.pl.months, fee: c.total, from: c.from, end: c.to, due, status: "active", leftOn: null, exitReason: null, exitNote: null};
   let receipt = null;
   try {
@@ -6873,6 +7156,7 @@ function receiptHTML(p){
   <table><tr><th>Description</th>${g.sac ? "<th>SAC</th>" : ""}<th style="text-align:right">Amount</th></tr>
   <tr><td>${p.kind === "dues" ? "Payment towards balance due" : `Gym membership: ${esc(p.planName)} (${shortDate(p.from)} – ${shortDate(p.to)} ${parse(p.to).getFullYear()})`}</td>${g.sac ? `<td>${esc(g.sac)}</td>` : ""}<td class="num" style="text-align:right">${rupee(p.base)}</td></tr>
   ${tax ? `<tr><td>CGST ${half}%</td>${g.sac ? "<td></td>" : ""}<td class="num" style="text-align:right">${rupee(p.gst / 2)}</td></tr><tr><td>SGST ${half}%</td>${g.sac ? "<td></td>" : ""}<td class="num" style="text-align:right">${rupee(p.gst / 2)}</td></tr>` : ""}
+  ${+p.credit > 0 ? `<tr><td>Credit for unused days of the previous plan</td>${g.sac ? "<td></td>" : ""}<td class="num" style="text-align:right">− ${rupee(p.credit)}</td></tr>` : ""}
   <tr><td><b>Total</b></td>${g.sac ? "<td></td>" : ""}<td class="num" style="text-align:right"><b>${rupee(p.total)}</b></td></tr>
   <tr><td>Received (${esc(modeLabel(p.mode))}${p.ref ? ", ref " + esc(p.ref) : ""})</td>${g.sac ? "<td></td>" : ""}<td class="num" style="text-align:right">${rupee(p.paid)}</td></tr>
   ${p.due > 0 ? `<tr><td>Balance due</td>${g.sac ? "<td></td>" : ""}<td class="num" style="text-align:right">${rupee(p.due)}</td></tr>` : ""}</table>
@@ -6929,6 +7213,10 @@ function viewGymSettings(){
   <label class="f">Address<input id="gs-addr" value="${esc(g.address || "")}" placeholder="Street, area, city, PIN"></label>
   <div class="grid3"><label class="f">GST rate %<input id="gs-rate" inputmode="decimal" value="${esc(g.gstRate ?? 18)}"></label><label class="f">SAC code (optional)<input id="gs-sac" value="${esc(g.sac || "")}" inputmode="numeric"></label><label class="f">Receipt prefix<input id="gs-prefix" value="${esc(g.prefix || rcptPrefix())}" autocapitalize="characters" maxlength="6"></label></div>
   <span class="small muted">With a GSTIN, receipts become tax invoices and split GST into CGST and SGST (for members in your state). Receipt numbers restart each financial year (April). Check your SAC code and rate with your accountant.</span>
+  <div class="grid2"><label class="f">UPI ID for payments (optional)<input id="gs-upi" value="${esc(g.upi || "")}" placeholder="yourgym@okhdfcbank" autocapitalize="off"></label><label class="f">Name shown in UPI apps<input id="gs-upiname" value="${esc(g.upiName || "")}" placeholder="${esc(g.name || gymName())}"></label></div>
+  <span class="small muted">Members pay straight into this UPI account by scanning a QR code at the desk. No fees; check the money has arrived before saving the payment.</span>
+  ${Object.entries({renew: "Renewal reminder", due: "Balance due", bday: "Birthday wish", lapsed: "Not seen lately"}).map(([k, l]) => `<label class="f">${l} message<textarea id="gs-msg-${k}">${esc(((g.msgs || {})[k]) || DEFAULT_MSGS[k])}</textarea></label>`).join("")}
+  <span class="small muted">Used in the Follow-ups list. {name} = first name, {gym}, {date}, {amount}, {upi} = your UPI details.</span>
   <label class="f">Win-back message (sent from the Retention page)<textarea id="gs-offer" placeholder="Use {name} for the member's first name and {gym} for the gym">${esc(g.offer || DEFAULT_OFFER)}</textarea></label>
   <button class="btn primary block" data-act="g-gsave">Save details</button></section>
   <section class="card"><div class="row between"><h3>Membership plans</h3><button class="btn blue" data-act="g-planopen">Add plan</button></div>
@@ -6946,7 +7234,10 @@ async function saveGymDetails(){
   if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(gstin)) return toast("That GSTIN doesn't look right: it has 15 characters, like 29ABCDE1234F1Z5.");
   if (!(rate >= 0 && rate <= 28)) return toast("Enter a GST rate between 0 and 28.");
   const data = {name: name.slice(0, 80), gstin: gstin || null, gstRate: rate, address: val("gs-addr").slice(0, 200) || null, sac: val("gs-sac").slice(0, 10) || null,
-    prefix: val("gs-prefix").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || null, offer: (document.getElementById("gs-offer").value || "").trim().slice(0, 500) || null};
+    prefix: val("gs-prefix").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || null, offer: (document.getElementById("gs-offer").value || "").trim().slice(0, 500) || null,
+    upi: val("gs-upi").trim() || null, upiName: val("gs-upiname").trim().slice(0, 50) || null,
+    msgs: Object.fromEntries(["renew", "due", "bday", "lapsed"].map(k => [k, ((document.getElementById("gs-msg-" + k) || {}).value || "").trim().slice(0, 500) || DEFAULT_MSGS[k]]))};
+  if (data.upi && !RX_UPI.test(data.upi)) return toast("That UPI ID doesn't look right: it looks like name@bank.");
   try {
     await gref().update(data);
     if (name !== Cloud.me.gymName){ await uref().update({gymName: name}).catch(() => {}); if (Cloud.me.gymCode) await Cloud.db.collection("gymcodes").doc(Cloud.me.gymCode).update({name}).catch(() => {}); if (Hub.gym && Hub.gym.deskCode) await Cloud.db.collection("gymcodes").doc(Hub.gym.deskCode).update({name}).catch(() => {}); }

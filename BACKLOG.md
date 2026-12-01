@@ -60,7 +60,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Seasons (idea 3): 6–8 week themed seasons (e.g. "Monsoon Season", "Road to HYROX") lined up with program blocks; season boards reset so newcomers can compete; season badges; a natural renewal moment.
 - Gym Hall of Fame (idea 4): gym records board (heaviest lifts, fastest 5 km, longest streak…), records confirmed by a trainer, shown on the gym TV screen.
 
-**7. Front office: selling against Yoactiv — proposed 30 Nov 2026 (which items go in still to agree)**
+**7. Front office: selling against Yoactiv — agreed 1 Dec 2026: QR + card check-in, leads, freeze/upgrade/transfer, UPI pay, today's list BUILT (see Built, front office build); fingerprint check-in and class booking moved to the next build**
 - Check-in by QR, fingerprint and card (decided 30 Nov 2026: support all three):
   - QR: each member has a QR code in the app (or printed on a card); the desk scans it with the PC/tablet camera, or the member scans a QR code at the gym entrance with their phone. Free. Earns gym points like any check-in.
   - Card (RFID/NFC): most desk card readers act as a USB keyboard, so a tap types the card number into the check-in screen; link each card to a member once. Works in the web app with no extra service.
@@ -68,31 +68,33 @@ Builds in order. Each groups items that share setup; later builds depend on earl
   - Optional later: door or turnstile release on a valid, paid-up check-in.
 - Leads and enquiries: walk-ins, phone, Instagram and website enquiries; follow-up dates and a daily follow-up list; trial visits; converted or lost (with reason); source report (where members come from).
 - Membership freeze, upgrade and transfer at the desk: a freeze moves the end date automatically (with a freeze fee if the gym charges one); upgrade to a longer plan with the unused amount credited; transfer to another person.
-- Pay by UPI: a UPI QR or payment link with the amount filled in, paid straight to the gym's own UPI ID (no payment company, no fees); the desk confirms it arrived and the GST receipt follows. Card/auto-pay stays in build 11.
+- Pay by UPI: a UPI QR or payment link with the amount filled in, paid straight to the gym's own UPI ID (no payment company, no fees); the desk confirms it arrived and the GST receipt follows. Card/auto-pay stays in build 12.
 - Daily reminder list: renewals due, dues, birthdays, trial follow-ups and lapsed members in one list, each with a ready WhatsApp message (one tap each). Fully automatic WhatsApp/SMS sending needs a paid WhatsApp Business provider: later.
 - Class booking: members book classes in the app with spaces and a waitlist; trainers see who's coming; no-shows tracked.
 - Later (paid services or bigger work): automatic WhatsApp/SMS/email campaigns, selling products at the desk (supplements, merchandise) with stock, staff payroll and trainer commissions, several branches with one pass, a member app in the gym's own name, diet and meal plans, PT and physio appointments, EMI.
 
-**8. Play Store and phone features**
+**8. Fingerprint check-in and class booking (moved from build 7)** — see the build 7 notes above for how fingerprint terminals connect; decide Blaze (Cloud Functions) or a desk-PC bridge first.
+
+**9. Play Store and phone features**
 - Play Store readiness: signed release bundle (.aab), target Android 16 (API 36), final app ID decision, store listing, Data safety and health declarations, 12-tester / 14-day closed test.
 - Firebase App Check.
 - Wearables via Health Connect (steps, heart rate, sleep, workouts, VO2 max; covers Fitbit, Samsung, Oura, Whoop, Strava, Ultrahuman and others).
 - Wearable data on the gym big screen (coach chooses what to show).
 - Email verification back on, after Firebase emails are sent through your own Gmail (SMTP).
 
-**9. Blaze plan: storage, notifications, AI** (switch on Firebase's paid Blaze plan once)
+**10. Blaze plan: storage, notifications, AI** (switch on Firebase's paid Blaze plan once)
 - Health report files on all devices (shared with the trainer only when the report is shared).
 - Progress photos for bodybuilding/physique.
 - Push notifications for trainer alerts and buddy high-fives.
 - AI insights for trainers and AI coaching (Claude API key).
 - Age verification and parental consent for under-18s (DPDP Act).
 
-**10. Video coaching**
+**11. Video coaching**
 - Scheduled call links per session (Google Meet / Jitsi), logged against the client.
-- Form-check videos: client records a set, trainer replies later (needs storage from build 9).
+- Form-check videos: client records a set, trainer replies later (needs storage from build 10).
 - In-app video calls through a provider (100ms, Agora, Daily).
 
-**11. Online payments**
+**12. Online payments**
 - Paid client plans: app only / weekly check-in without or with video / video every workout.
 - Billing and payouts for independent trainers (Razorpay Route, trainer KYC).
 - Members pay online through Razorpay, with GST invoices (needs the Blaze plan, a Razorpay business account with KYC, and a small server). Builds on the gym web app's hand-recorded payments (build 3).
@@ -146,7 +148,7 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 15. **Anniversary badges.** 3, 6 and 12 months as a member.
 16. **Exit reason.** (Going into build 3, gym web app.) One question when a member goes inactive or deletes their account: cost, time, injury, moved, lost interest, other. Owner sees totals.
 17. **Trainer retention ranking.** (Going into build 3, gym web app.) Owner view ranking trainers by how long their clients keep training.
-18. **Member reminders by push**, e.g. "You planned Mon/Wed/Fri, missed Wednesday", plus a streak-saver reminder. Needs push notifications (Blaze plan, build 9).
+18. **Member reminders by push**, e.g. "You planned Mon/Wed/Fri, missed Wednesday", plus a streak-saver reminder. Needs push notifications (Blaze plan, build 10).
 19. **WhatsApp automated reminders** through the WhatsApp Business API. Charged per message; later.
 20. **Revenue at risk.** (Going into build 3, gym web app.) At-risk members × membership fee. Needs membership fees (payments build) or a fee entered by hand.
 
@@ -241,6 +243,14 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (December 2026, front office build)
+- Check-in by QR code and card: scan box on the Check-in page for USB QR scanners and card readers (they type and press Enter), and a camera scanner (works on phones, tablets and laptops). Members' check-in QR in the app (Troop → Show my check-in QR code, once the owner has linked their record); printable member card with QR for members without the app; card numbers linked on the member record. Check-ins record how they were made (desk, QR, card). Android app asks for the camera only when scanning.
+- Membership freeze (from date, days, reason, optional fee added to dues): the end date moves; "Frozen" status; check-in still works with a note. Upgrade: start a new plan today with credit for the unused days of the current one (shown on the receipt). Transfer: the rest of a membership moves to another member or a new person; the original member is marked as left.
+- Pay by UPI: the gym's UPI ID in Settings; the payment sheet shows a UPI QR code with the amount for any UPI app, and a WhatsApp payment request. Money goes straight to the gym; the desk checks it arrived and saves the payment as usual.
+- Leads and enquiries (new Follow-ups page, owner and front desk): name, phone, where they came from, interest, status (new, trial, following up, joined, lost with reason), next follow-up and trial dates, history notes; "Joined" opens the member form pre-filled and links the two. Owner: where members come from (90 days, conversion by source) and why enquiries were lost.
+- Today's list (Follow-ups page): renewals (ending or ended within 7 days), balances due, birthdays (optional birthday on the member record), members not seen for 14 days (gyms using check-in), and enquiry follow-ups and trials, each with a ready WhatsApp message (owner can edit the messages in Settings) and a Done mark shared by everyone at the desk.
+- Privacy policy 1.7. Database rules: leads, remind, new member fields (card, dob, freezes, xferNote), check-in `how`, payment `credit`. 329 rule checks pass.
 
 ## Built (November 2026, rewards build)
 - Words: people who train are "athletes" (trainer's Athletes tab, sign-up "Athlete"); the gym side says "members". On-screen only.

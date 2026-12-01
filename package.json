@@ -2,7 +2,7 @@
   "name": "primal-strength",
   "version": "1.0.0",
   "private": true,
-  "description": "Primal Strength \u2014 Android app",
+  "description": "Primal Strength — Android app",
   "dependencies": {
     "@capacitor/android": "7.6.10",
     "@capacitor/app": "7.1.2",
@@ -11,13 +11,15 @@
     "@capacitor/filesystem": "7.1.9",
     "@capacitor/haptics": "7.0.5",
     "@capacitor/share": "7.0.4",
-    "firebase": "10.14.1"
+    "firebase": "10.14.1",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
-    "jsdom": "24.1.3",
+    "@capacitor/assets": "3.0.5",
     "@firebase/rules-unit-testing": "3.0.4",
     "firebase-tools": "13.35.1",
-    "@capacitor/assets": "3.0.5"
+    "jsdom": "24.1.3"
   },
   "scripts": {
     "test": "node test/smoke.js",

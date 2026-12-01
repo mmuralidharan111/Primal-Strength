@@ -157,10 +157,13 @@ service cloud.firestore {
     match /gyms/{gid}/members/{mid} {
       function memberOK(d) {
         return d.keys().hasOnly(['name', 'phone', 'email', 'trainerId', 'start', 'notes', 'uid', 'status', 'due', 'created', 'by',
-             'planId', 'planName', 'months', 'fee', 'from', 'end', 'leftOn', 'exitReason', 'exitNote', 'lastVisit', 'refBy', 'refName', 'refPaid'])
+             'planId', 'planName', 'months', 'fee', 'from', 'end', 'leftOn', 'exitReason', 'exitNote', 'lastVisit', 'refBy', 'refName', 'refPaid',
+             'card', 'dob', 'freezes', 'xferNote'])
           && d.name is string && d.name.size() > 0 && d.name.size() <= 120
           && textUpTo(d, 'phone', 20) && textUpTo(d, 'email', 120) && textUpTo(d, 'notes', 300)
-          && textUpTo(d, 'exitNote', 200) && isNum(d, 'due') && isNum(d, 'fee') && textUpTo(d, 'refName', 120) && textUpTo(d, 'refBy', 128);
+          && textUpTo(d, 'exitNote', 200) && isNum(d, 'due') && isNum(d, 'fee') && textUpTo(d, 'refName', 120) && textUpTo(d, 'refBy', 128)
+          && textUpTo(d, 'card', 40) && textUpTo(d, 'dob', 10) && textUpTo(d, 'xferNote', 200)
+          && (d.get('freezes', null) == null || (d.freezes is list && d.freezes.size() <= 24));
       }
       allow read: if gymTeam(gid);
       // Only the owner links a member to an app account
@@ -174,7 +177,7 @@ service cloud.firestore {
       allow read: if gymTeam(gid);
       allow create: if gymTeam(gid) && request.resource.data.by == request.auth.uid
         && request.resource.data.keys().hasOnly(['memberId', 'memberName', 'phone', 'kind', 'planId', 'planName', 'months', 'from', 'to', 'base', 'gstRate',
-             'gst', 'total', 'paid', 'due', 'mode', 'ref', 'date', 'by', 'byName', 'receipt', 'n'])
+             'gst', 'total', 'paid', 'due', 'mode', 'ref', 'date', 'by', 'byName', 'receipt', 'n', 'credit'])
         && request.resource.data.paid is number && request.resource.data.paid > 0 && request.resource.data.total is number
         && request.resource.data.mode in ['upi', 'cash', 'card', 'bank'] && request.resource.data.receipt is string && request.resource.data.receipt.size() <= 40
         && textUpTo(request.resource.data, 'memberName', 120) && textUpTo(request.resource.data, 'ref', 60) && textUpTo(request.resource.data, 'byName', 120);
@@ -216,10 +219,31 @@ service cloud.firestore {
         && textUpTo(request.resource.data, 'name', 80) && isNum(request.resource.data, 'value');
       allow delete: if isMe(gid);
     }
+    // Enquiries (people who haven't joined yet): the gym's team records and follows them up; only the owner deletes
+    match /gyms/{gid}/leads/{lid} {
+      function leadOK(d) {
+        return d.keys().hasOnly(['name', 'phone', 'source', 'note', 'status', 'next', 'trial', 'lostWhy', 'log', 'last', 'created', 'by', 'wonMid'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+          && d.status in ['new', 'trial', 'follow', 'won', 'lost']
+          && textUpTo(d, 'phone', 20) && textUpTo(d, 'source', 20) && textUpTo(d, 'note', 200) && textUpTo(d, 'next', 10) && textUpTo(d, 'trial', 10)
+          && textUpTo(d, 'lostWhy', 20) && textUpTo(d, 'last', 10) && textUpTo(d, 'created', 10) && textUpTo(d, 'wonMid', 128)
+          && (d.get('log', null) == null || (d.log is list && d.log.size() <= 30));
+      }
+      allow read: if gymTeam(gid);
+      allow create, update: if gymTeam(gid) && leadOK(request.resource.data);
+      allow delete: if isMe(gid);
+    }
+    // Today's follow-up list: which reminders the desk has already sent (one document per day)
+    match /gyms/{gid}/remind/{day} {
+      allow read: if gymTeam(gid);
+      allow write: if gymTeam(gid) && request.resource.data.keys().hasOnly(['sent'])
+        && request.resource.data.sent is map && request.resource.data.sent.size() <= 1000;
+    }
     match /gyms/{gid}/checkins/{cid} {
       allow read: if gymTeam(gid);
       allow create, update: if gymTeam(gid) && request.resource.data.by == request.auth.uid
-        && request.resource.data.keys().hasOnly(['memberId', 'name', 'date', 'time', 'by']) && textUpTo(request.resource.data, 'name', 120);
+        && request.resource.data.keys().hasOnly(['memberId', 'name', 'date', 'time', 'by', 'how']) && textUpTo(request.resource.data, 'name', 120)
+        && textUpTo(request.resource.data, 'how', 10);
       allow delete: if isMe(gid);
     }
     match /gyms/{gid}/counters/{cid} {

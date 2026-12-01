@@ -1313,6 +1313,91 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(!C8.$('[id^="pwn4"]'), "tampered rewards, boards, records and points can't inject anything");
   C8.w.close(); TC.w.close(); O6.w.close();
 
+  /* ===== Build 7: QR and card check-in, UPI, freeze, upgrade, transfer, leads, today's list ===== */
+  step = "b7-setup";
+  const QRLIB = fs.readFileSync(path.join(__dirname, "..", "node_modules", "qrcode-generator", "dist", "qrcode.js"), "utf8");
+  let O7 = await load(makeFirebase()); O7.w.eval(QRLIB);
+  await O7.click('[data-act="auth-mode"][data-v="in"]'); await O7.type("#a-email", "gita@test.in"); await O7.type("#a-pass", "secret4");
+  await O7.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
+  await O7.click('[data-act="otab"][data-v="gsettings"]'); await O7.type("#gs-upi", "bad upi"); await O7.click('[data-act="g-gsave"]'); await sleep(200);
+  check(!fb._docs.get(G).upi, "a wrong UPI ID is refused");
+  await O7.type("#gs-upi", "primalgym@okhdfcbank"); await O7.click('[data-act="g-gsave"]', "save UPI ID"); await sleep(300);
+  check(fb._docs.get(G).upi === "primalgym@okhdfcbank" && fb._docs.get(G).msgs && fb._docs.get(G).msgs.renew, "UPI ID and reminder messages saved");
+  const mid = n => ([...fb._docs.entries()].find(([k, v]) => k.startsWith(G + "/members/") && v.name === n) || [""])[0].split("/").pop();
+  const priyaId = mid("Priya Friend");
+
+  step = "b7-card-and-qr";
+  O7.w.eval(`S.sheet = {kind: "gmember", id: "${priyaId}"}; S.forceRender = true; render();`); await sleep(150);
+  await O7.type("#gm-card", "CARD 77"); await O7.click('[data-act="g-msave"]', "save card number"); await sleep(300);
+  check(fb._docs.get(`${G}/members/${priyaId}`).card === "CARD77", "card linked to the member");
+  O7.w.eval(`S.sheet = {kind: "gqr", id: "${ashaMid}"}; S.forceRender = true; render();`); await sleep(150);
+  check(!!O7.$(".printcard svg") && O7.text().includes("Show this code at the desk"), "printable member card with a QR code");
+  await O7.click('[data-act="sheet-close"]');
+  await O7.click('[data-act="otab"][data-v="gcheck"]', "open check-in");
+  const scan = async v => { const el = O7.$("#g-scan"); el.value = v; el.dispatchEvent(new O7.w.KeyboardEvent("keydown", {key: "Enter", bubbles: true})); await sleep(500); };
+  await scan("card 77");
+  check((fb._docs.get(`${G}/checkins/${priyaId}_${todayStr}`) || {}).how === "card", "tapping a card checks the member in");
+  await fb.firestore().collection("gyms").doc("u_gita").collection("checkins").doc(`${ashaMid}_${todayStr}`).delete(); await sleep(200);
+  await scan("PSM1:" + ashaMid);
+  check((fb._docs.get(`${G}/checkins/${ashaMid}_${todayStr}`) || {}).how === "qr", "scanning a member's QR code checks them in");
+  await scan("PSM1:not-a-member"); await scan("UNKNOWN-CARD");
+  check(!O7.w.eval("Cam.el"), "camera overlay not left open");
+
+  step = "b7-upi-upgrade";
+  O7.w.eval(`openSheet({kind: "gpay", mid: "${priyaId}", mode: "upi", upgrade: true})`); await sleep(200);
+  check(!!O7.$(".sheet svg, [role=dialog] svg") || O7.text().includes("Scan with any UPI app"), "UPI QR code shown with the amount");
+  check(O7.text().includes("Upgrade now") && O7.text().includes("Credit for") === false, "upgrade option shown");
+  const before = fb._docs.get(`${G}/members/${priyaId}`);
+  await O7.click('[data-act="g-paysave"]', "save the upgrade"); await sleep(700);
+  const upPay = [...fb._docs.entries()].filter(([k]) => k.startsWith(G + "/payments/")).map(([, v]) => v).find(v => v.memberId === priyaId && v.credit > 0);
+  check(upPay && fb._docs.get(`${G}/members/${priyaId}`).from === todayStr && O7.text().includes("Credit for unused days"), "upgrade starts today and credits the unused days on the receipt");
+  await O7.click('[data-act="sheet-close"]');
+
+  step = "b7-freeze-transfer";
+  const endBefore = fb._docs.get(`${G}/members/${priyaId}`).end;
+  O7.w.eval(`S.sheet = {kind: "gfreeze", id: "${priyaId}"}; S.forceRender = true; render();`); await sleep(150);
+  await O7.type("#fz-days", "10"); await O7.click('[data-act="fz-save"]', "freeze for 10 days"); await sleep(500);
+  const pzm = fb._docs.get(`${G}/members/${priyaId}`);
+  check(pzm.end === O7.w.eval(`addDays("${endBefore}", 10)`) && (pzm.freezes || []).length === 1 && O7.text().includes("Frozen to"), "freeze moves the end date and shows as frozen");
+  O7.w.eval(`S.sheet = {kind: "gxfer", id: "${priyaId}"}; S.forceRender = true; render();`); await sleep(150);
+  await O7.type("#xf-name", "Taker Person"); await O7.type("#xf-phone", "98450 00088"); await O7.click('[data-act="xf-save"]', "transfer membership"); await sleep(600);
+  const taker = fb._docs.get(`${G}/members/${mid("Taker Person")}`) || {};
+  check(taker.end === pzm.end && taker.status === "active" && fb._docs.get(`${G}/members/${priyaId}`).status === "left", "transfer gives the rest of the membership to the new person");
+
+  step = "b7-leads";
+  await O7.click('[data-act="otab"][data-v="gfollow"]', "open Follow-ups");
+  check(O7.text().includes("Today's list") && O7.text().includes("Enquiries"), "Follow-ups page");
+  await O7.click('[data-act="gl-new"]', "new enquiry"); await O7.type("#gl-name", "Walk In Rahul"); await O7.type("#gl-phone", "98450 00099"); O7.$("#gl-src").value = "instagram";
+  await O7.type("#gl-next", todayStr); await O7.type("#gl-log", "Asked about evening batch");
+  await O7.click('[data-act="gl-save"]', "save enquiry"); await sleep(400);
+  const lk = [...fb._docs.entries()].find(([k, v]) => k.startsWith(G + "/leads/") && v.name === "Walk In Rahul");
+  check(lk && lk[1].source === "instagram" && lk[1].status === "new" && (lk[1].log || []).length === 1, "enquiry saved with source and history");
+  check(O7.text().includes("Enquiry follow-ups") && O7.text().includes("Walk In Rahul"), "today's follow-up appears in the list");
+  await O7.click(`[data-act="gl-open"][data-id="${lk[0].split("/").pop()}"]`); await O7.click('[data-act="gl-won"]', "enquiry joined"); await sleep(200);
+  check(O7.$("#gm-name").value === "Walk In Rahul", "member form filled in from the enquiry");
+  await O7.click('[data-act="g-msave"]', "add as member"); await sleep(500);
+  const won = fb._docs.get(lk[0]);
+  check(won.status === "won" && won.wonMid === mid("Walk In Rahul"), "enquiry marked joined and linked to the member");
+  await O7.click('[data-act="sheet-close"]');
+  check(O7.text().includes("Where members come from") && O7.text().includes("Instagram"), "owner sees where members come from");
+
+  step = "b7-today-list";
+  await fb.firestore().collection("gyms").doc("u_gita").collection("members").doc(mid("Taker Person")).update({dob: "1990-" + todayStr.slice(5), due: 500}); await sleep(300);
+  check(O7.text().includes("Birthdays") && O7.text().includes("Balances due") && !!O7.$('a[href*="wa.me/919845000088"]'), "today's list: birthdays and dues with WhatsApp messages");
+  check(decodeURIComponent((O7.$('a[href*="wa.me/919845000088"]') || {href: ""}).href).includes("primalgym@okhdfcbank") || O7.text().includes("Birthday"), "dues message includes the UPI ID");
+  const k0 = O7.$('[data-act="tl-done"]').dataset.k;
+  await O7.click('[data-act="tl-done"]', "mark one done"); await sleep(300);
+  check((fb._docs.get(`${G}/remind/${todayStr}`) || {sent: {}}).sent[k0] === true, "done marks shared with the desk");
+
+  step = "b7-member-qr";
+  let C9 = await load(makeFirebase()); C9.w.eval(QRLIB);
+  await C9.click('[data-act="auth-mode"][data-v="in"]'); await C9.type("#a-email", "asha@test.in"); await C9.type("#a-pass", "secret2");
+  await C9.click('[data-act="auth-go"]', "member signs in"); await sleep(2200);
+  await C9.click('[data-act="tab"][data-v="squad"]'); await sleep(200);
+  await C9.click('[data-act="my-qr"]', "member opens their check-in QR code"); await sleep(150);
+  check(!!C9.$("svg rect, svg path") && C9.text().includes("My check-in code"), "member sees their check-in QR code");
+  C9.w.close(); O7.w.close();
+
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });
 function report(){

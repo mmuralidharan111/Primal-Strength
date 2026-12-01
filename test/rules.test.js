@@ -430,6 +430,23 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("front desk writes the Hall of Fame", () => setDoc(doc(deepa, "fame/gita"), {records: rec, updated: "2026-11-30"}));
   await allow("anyone signed in looks at the gym's Hall of Fame", () => getDoc(doc(bob, "fame/gita")));
 
+  console.log("Front office (build 7)");
+  const lead = (o = {}) => ({name: "Walk-in Priya", phone: "9845000123", source: "walkin", note: "evening batch", status: "new", next: "2026-12-02", trial: null, log: [{d: "2026-12-01", t: "Came in"}], created: "2026-12-01", by: "deepa", wonMid: null, ...o});
+  await allow("front desk records an enquiry", () => setDoc(doc(deepa, "gyms/gita/leads/l1"), lead()));
+  await deny("enquiry with an unknown status", () => setDoc(doc(deepa, "gyms/gita/leads/l2"), lead({status: "vip"})));
+  await deny("enquiry with extra fields", () => setDoc(doc(deepa, "gyms/gita/leads/l3"), lead({aadhaar: "1234"})));
+  await allow("front desk marks an enquiry as joined", () => updateDoc(doc(deepa, "gyms/gita/leads/l1"), {status: "won", wonMid: "m9"}));
+  await deny("a trainer reads the gym's enquiries", () => getDocs(collection(coach, "gyms/gita/leads")));
+  await deny("a member reads the gym's enquiries", () => getDocs(collection(ravi2, "gyms/gita/leads")));
+  await deny("removed front desk adds an enquiry", () => setDoc(doc(dan, "gyms/gita/leads/l4"), lead({by: "dan"})));
+  await deny("front desk deletes an enquiry", () => deleteDoc(doc(deepa, "gyms/gita/leads/l1")));
+  await allow("gym owner deletes an enquiry", () => deleteDoc(doc(gita, "gyms/gita/leads/l1")));
+  await allow("front desk marks reminders sent", () => setDoc(doc(deepa, "gyms/gita/remind/2026-12-01"), {sent: {renew_m1_2026_12_05: true}}));
+  await deny("a member reads the reminder list", () => getDoc(doc(ravi2, "gyms/gita/remind/2026-12-01")));
+  await allow("front desk adds a card number, birthday and freeze", () => updateDoc(doc(deepa, "gyms/gita/members/m1"), {card: "0012345678", dob: "1990-12-01", freezes: [{from: "2026-12-01", to: "2026-12-14", days: 14, why: "travel"}], end: "2027-01-15"}));
+  await allow("check-in by QR code", () => setDoc(doc(deepa, "gyms/gita/checkins/m1_2026-12-01"), {memberId: "m1", name: "Ravi Kumar", date: "2026-12-01", time: "07:02", by: "deepa", how: "qr"}));
+  await allow("payment with an upgrade credit", () => setDoc(doc(deepa, "gyms/gita/payments/p9"), {memberId: "m1", memberName: "Ravi Kumar", kind: "plan", total: 3000, paid: 3000, due: 0, credit: 770, mode: "upi", receipt: "PG/2026-27/0099", date: "2026-12-01", by: "deepa"}));
+
   console.log("Deleting an account");
   await deny("stranger deletes a client's account", () => deleteDoc(doc(bob, "users/asha")));
   await deny("trainer deletes their client's account", () => deleteDoc(doc(coach, "users/asha")));

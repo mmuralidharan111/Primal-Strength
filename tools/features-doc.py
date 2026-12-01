@@ -78,7 +78,7 @@ sec("Gym web app: owner and front desk", "Runs in a browser on the front-desk PC
  ("Payments and dues", "Record payments by UPI, cash, card or bank transfer. Renewals start the day after the current membership ends; part payments leave a balance due.", "No missed dues and no arithmetic at the desk."),
  ("GST receipts", "Numbered receipts per financial year; with a GSTIN they are tax invoices showing CGST and SGST. Print or send on WhatsApp.", "Professional, compliant receipts in seconds."),
  ("Payments page and export", "Payments by month with totals by method and GST, and a .csv export.", "Accounts and GST filing are quicker."),
- ("Desk check-in", "Search by name or phone and check in with one tap, with a warning if the membership has expired or money is due.", "Fast entry, and dues get collected at the door."),
+ ("Desk check-in: QR, card or name", "Members check in by scanning their QR code (from the app or a printed member card), tapping a card on a reader, or by name or phone at the desk. Warns if the membership has expired, is frozen or money is due.", "Entry in a second, and dues get collected at the door."),
  ("Owner dashboard", "Paid-up members, money received this month, balance due, revenue at risk, and to-do lists: members needing a new program, new members without one, overdue and ending soon.", "The owner sees the whole business on one screen each morning."),
  ("Trainer performance", "For each trainer: members, active rate, workouts per member, adherence, personal bests, challenges and attendance.", "Manage trainers on results, not impressions."),
  ("Gym leaderboard", "The top members across the gym each week.", "Gym-wide buzz and recognition."),
@@ -87,7 +87,7 @@ sec("Gym web app: owner and front desk", "Runs in a browser on the front-desk PC
 sec("Privacy, security and running costs", "", [
  ("Privacy built in", "Clear consent before anything is stored, a separate opt-in for health data, and a one-tap way for members to delete their account. Written for India's DPDP Act.", "Gyms can offer the app with confidence; members trust it with their data."),
  ("Owners see summaries only", "Gym owners and front desk never see body weight, measurements, health reports, pain scores or trainers' notes.", "Members are happy for the gym to use it."),
- ("Security-tested", "Every update is checked against 315 automatic security tests of who can see what, plus full security reviews and a safety filter on every screen.", "Member data stays private, and the gym's reputation stays safe."),
+ ("Security-tested", "Every update is checked against 329 automatic security tests of who can see what, plus full security reviews and a safety filter on every screen.", "Member data stays private, and the gym's reputation stays safe."),
  ("Low running cost", "Runs on Google Firebase, on its free plan at current size.", "Affordable for gyms of any size."),
 ])
 sec("Rewards, seasons and Hall of Fame", "Turns showing up into something members can see and spend.", [
@@ -95,6 +95,13 @@ sec("Rewards, seasons and Hall of Fame", "Turns showing up into something member
  ("Bring-a-friend", "Members invite friends on WhatsApp. The desk records who referred a new member, and the referrer gets bonus points automatically when the friend first pays, plus a Recruiter badge.", "New members at almost no cost, and the owner sees who brings them."),
  ("Seasons", "Themed seasons of 4–12 weeks (for example \"Monsoon Season\" or \"Road to HYROX\") with a season board, progress on members' Today screen and a badge for reaching the visit target.", "A fresh start for newcomers and a natural renewal moment."),
  ("Gym Hall of Fame", "Gym records (squat, bench, deadlift, overhead press, 5 km, longest streak; Open, Men and Women) confirmed by a trainer, shown in the app and full screen on the gym TV. Members can keep themselves off the boards with one switch.", "Pride in the gym, and something members talk about."),
+])
+
+sec("Front office", "Added December 2026: the everyday work of the front desk.", [
+ ("Pay by UPI QR", "The payment screen shows a UPI QR code with the amount filled in, paid straight to the gym's own UPI ID from any UPI app, and can send a payment request on WhatsApp.", "Faster collection with no payment-company fees."),
+ ("Freeze, upgrade and transfer", "Freeze a membership (the end date moves automatically, with an optional fee), upgrade to a bigger plan with credit for unused days, or transfer the rest of a membership to someone else.", "Handles everyday desk requests correctly without manual date or money calculations."),
+ ("Leads and enquiries", "Record walk-ins, calls, Instagram and WhatsApp enquiries with follow-up dates, trial visits, notes and joined or lost (with the reason). See which sources bring members.", "Fewer lost prospects, and marketing spend goes where it works."),
+ ("Today's follow-up list", "Every morning: renewals due, balances due, birthdays, members not seen in two weeks and enquiry follow-ups, each with a ready WhatsApp message the gym can edit and a Done mark shared by the desk.", "The desk knows exactly who to contact today, in minutes."),
 ])
 
 def build(for_pdf):
@@ -114,8 +121,8 @@ tr { page-break-inside: avoid; }
 td.n { width: 22pt; color: #5a6472; } td.f { width: 120pt; font-weight: 700; } td.w { width: 34%; }
 </style>"""
     out = [f"<html><head><meta charset='utf-8'><title>{E(TITLE)}</title>{css}</head><body>", f"<h1>{E(TITLE)}</h1>"]
-    if for_pdf: out.append("<p class='sub'>Everything the app does for gyms, trainers and their members · 30 November 2026</p>")
-    else: out.append("<p><i>Everything the app does for gyms, trainers and their members · 30 November 2026</i></p>")
+    if for_pdf: out.append("<p class='sub'>Everything the app does for gyms, trainers and their members · 1 December 2026</p>")
+    else: out.append("<p><i>Everything the app does for gyms, trainers and their members · 1 December 2026</i></p>")
     out += [f"<p>{E(p)}</p>" for p in INTRO]
     n = 0
     for name, blurb, rows in S:

@@ -60,7 +60,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Seasons (idea 3): 6–8 week themed seasons (e.g. "Monsoon Season", "Road to HYROX") lined up with program blocks; season boards reset so newcomers can compete; season badges; a natural renewal moment.
 - Gym Hall of Fame (idea 4): gym records board (heaviest lifts, fastest 5 km, longest streak…), records confirmed by a trainer, shown on the gym TV screen.
 
-**7. Front office: selling against Yoactiv — agreed 1 Dec 2026: QR + card check-in, leads, freeze/upgrade/transfer, UPI pay, today's list BUILT (see Built, front office build); fingerprint check-in and class booking moved to the next build**
+**7. Front office: selling against Yoactiv — agreed 1 Dec 2026: QR + card check-in, leads, freeze/upgrade/transfer, UPI pay, today's list BUILT and released as build-63 (see Built, front office build); fingerprint check-in and class booking moved to the next build**
 - Check-in by QR, fingerprint and card (decided 30 Nov 2026: support all three):
   - QR: each member has a QR code in the app (or printed on a card); the desk scans it with the PC/tablet camera, or the member scans a QR code at the gym entrance with their phone. Free. Earns gym points like any check-in.
   - Card (RFID/NFC): most desk card readers act as a USB keyboard, so a tap types the card number into the check-in screen; link each card to a member once. Works in the web app with no extra service.

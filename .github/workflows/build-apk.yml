@@ -36,11 +36,23 @@ jobs:
           cp node_modules/firebase/firebase-app-compat.js node_modules/firebase/firebase-app-check-compat.js node_modules/firebase/firebase-auth-compat.js node_modules/firebase/firebase-firestore-compat.js www/vendor/
           cp node_modules/qrcode-generator/dist/qrcode.js node_modules/jsqr/dist/jsQR.js www/vendor/
 
+      - name: Unit tests (business rules in www/js/core.js)
+        run: node test/unit.test.js
+
       - name: Smoke test (client and trainer flows)
         run: node test/smoke.js
 
       - name: Database rules tests (official Firestore emulator)
         run: npx firebase emulators:exec --only firestore --project demo-primal "node test/rules.test.js"
+
+      - name: Stamp the build number (app and version.json, for the "please update" notice)
+        run: |
+          N=${{ github.run_number }}
+          grep -q '^const APP_BUILD = 0;' www/index.html || { echo "::error::APP_BUILD line not found in www/index.html"; exit 1; }
+          sed -i "s/^const APP_BUILD = 0;/const APP_BUILD = $N;/" www/index.html
+          MIN=$(node -e 'console.log(+require("./www/version.json").min || 0)')
+          printf '{"latest": %s, "min": %s, "commit": "%s"}\n' "$N" "$MIN" "${GITHUB_SHA::7}" > www/version.json
+          cat www/version.json
 
       - name: Package the web version for GitHub Pages
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
@@ -199,6 +211,24 @@ jobs:
           files: |
             PrimalStrength-*.apk
             PrimalStrength.apk
+
+  # Publishes firestore.rules to the live database and checks the live rules match (needs the
+  # FIREBASE_SERVICE_ACCOUNT secret; without it, warns that the rules must be pasted by hand). No packages.
+  rules:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: Publish and check the database rules
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node tools/publish-rules.js
 
   web:
     needs: build

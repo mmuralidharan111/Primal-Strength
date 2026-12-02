@@ -74,7 +74,10 @@ flowchart LR
 | --- | --- |
 | `www/index.html` | **The whole app**: about 6,093 lines; HTML, CSS and vanilla JavaScript in one file; no framework, no build step. |
 | `www/privacy.html`, `delete-account.html`, `download.html` | Static pages: privacy policy v1.2, account deletion instructions, tester download page. |
-| `firestore.rules` | Firestore security rules, the only server-side enforcement. Pasted into the Firebase console by hand after each change. |
+| `www/js/core.js` | Business rules as plain, tested functions (money, membership, report sharing, health removal, totals, versions). |
+| `firestore.rules` | Firestore security rules, the only server-side enforcement. Published on release by `tools/publish-rules.js` once the `FIREBASE_SERVICE_ACCOUNT` secret exists (otherwise pasted into the Firebase console by hand). |
+| `test/unit.test.js` | Unit tests of `www/js/core.js`. |
+| `docs/HANDBOOK.md` | Service handbook: custody, releases, failures, backups, handover. |
 | `firebase.json` | Emulator configuration for the rules tests. |
 | `capacitor.config.json` | Android shell settings: WebView debugging off, mixed content off. |
 | `test/smoke.js` | End-to-end test: loads the app in jsdom with an in-memory Firebase stand-in and clicks through every role's flows. |

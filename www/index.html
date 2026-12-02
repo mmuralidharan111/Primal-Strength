@@ -11,6 +11,7 @@
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="vendor/jsQR.js"></script>
+<script src="js/core.js"></script>
 <title>Primal Strength</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>/* Barlow fonts, self-hosted (SIL Open Font License 1.1, see fonts/OFL.txt) */
@@ -207,6 +208,12 @@ nav.tabs button svg.troopicon{width:30px}
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:45}
 .confetti i{position:absolute;top:-16px;width:8px;height:14px;border-radius:2px;animation:ps-fall 2.4s linear forwards}
 @keyframes ps-fall{to{transform:translateY(105vh) rotate(540deg);opacity:.9}}
+#sbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:45;width:min(560px,calc(100% - 32px));display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#sbar .sb{pointer-events:auto;display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+#sbar .sb.warn{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+#sbar .sb.info{background:var(--surface)}
+#sbar .sb.good{background:var(--good-soft);border-color:color-mix(in srgb,var(--good) 40%,transparent);justify-content:center}
+#sbar .sb .btn{min-height:0;padding:6px 12px;flex:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:50;font-size:15px;max-width:calc(100% - 32px)}
 /* week strip */
 .strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
@@ -1758,6 +1765,35 @@ function render(){
   html += timerHTML() + wtHTML() + sheetHTML();
   setHTML(app, html);
 }
+/* ============ Status bar: save status and "please update" (outside #app, so screen redraws don't touch it) ============ */
+let sbarEl = null;
+function sbarRender(){
+  if (!sbarEl){ sbarEl = document.createElement("div"); sbarEl.id = "sbar"; sbarEl.setAttribute("role", "status"); sbarEl.setAttribute("aria-live", "polite"); document.body.appendChild(sbarEl); }
+  const parts = [], up = Upd.state, f = Cloud.user ? sqFailed() : [];
+  if (up === "required") parts.push(`<div class="sb warn"><span><b>Please update the app.</b> This version is too old to keep your records in step.</span><a class="btn" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Update</a></div>`);
+  else if (up === "available" && lsGet("ps-upd-seen") !== String(Upd.latest)) parts.push(`<div class="sb info"><span>A new version of the app is ready.</span><a class="btn" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Update</a><button class="btn ghost" data-act="upd-later">Later</button></div>`);
+  if (f.length) parts.push(`<div class="sb warn"><span><b>${f.length} ${f.length === 1 ? "change" : "changes"} couldn't be saved to the cloud.</b> ${f[0].why === "permission-denied" ? "The database refused it." : "Check your connection."}</span><button class="btn" data-act="save-retry">Retry</button></div>`);
+  else if (SaveQ.pending && SaveQ.shownWaiting) parts.push(`<div class="sb"><span>☁︎ Saved on this phone · waiting to sync${navigator.onLine === false ? " (offline)" : ""}</span></div>`);
+  else if (SaveQ.synced && Date.now() - SaveQ.synced < 3000) parts.push(`<div class="sb good"><span>✓ Synced</span></div>`);
+  setHTML(sbarEl, parts.join(""));
+}
+const DOWNLOAD_URL = "https://mmuralidharan111.github.io/Primal-Strength/download.html";
+const VERSION_URL = "https://mmuralidharan111.github.io/Primal-Strength/version.json";
+// APP_BUILD is set to the GitHub build number when the app is built (0 in the source, so it never nags then).
+const APP_BUILD = 0;
+const Upd = {state: "ok", latest: 0};
+// The Android app checks once a day whether it's out of date (the website is always the latest version).
+async function checkForUpdate(force){
+  if (!NATIVE || !APP_BUILD) return;
+  const day = lsGet("ps-upd-day");
+  let info = null;
+  if (!force && day === today()){ try { info = JSON.parse(lsGet("ps-upd-info") || "null"); } catch(e){} }
+  if (!info){
+    try { const r = await fetch(VERSION_URL, {cache: "no-store"}); if (!r.ok) return; info = await r.json(); } catch(e){ return; }
+    lsSet("ps-upd-day", today()); lsSet("ps-upd-info", JSON.stringify({latest: +info.latest || 0, min: +info.min || 0}));
+  }
+  Upd.state = Core.updateState(APP_BUILD, info); Upd.latest = +info.latest || 0; sbarRender();
+}
 function header(){
   const w = weekOf(today()), ph = phaseOf(w);
   const wk = !hasProgram() ? "No program yet" : w < 1 ? `Starts ${shortDate(startDate())}` : w > blk().weeks ? "Block complete" : `Week ${w} of ${blk().weeks} · ${ph.name}`;
@@ -1845,7 +1881,7 @@ function todayStatsBlock(){
   const firstWaist = [...S.data.body].filter(b => b.waist).sort((a,b)=>a.date.localeCompare(b.date))[0];
   out += `<section class="grid3"><div class="stat"><b class="num">${lw ? fmt(wOut(lw.weight)) : "–"}</b><span>Weight ${wUnit()}</span></div>
   <div class="stat"><b class="num">${lwa ? fmt(lenOut(lwa.waist)) : "–"}</b><span>Waist ${lenUnit()}${firstWaist && lwa && firstWaist.id !== lwa.id ? ` (${(lwa.waist-firstWaist.waist>0?"+":"")}${fmt(lenOut(lwa.waist-firstWaist.waist))})` : ""}</span></div>
-  <div class="stat"><b class="num">${S.data.sessions.length}</b><span>Workouts logged</span></div></section>`;
+  ${(() => { const t = myWorkoutTotal(); return `<div class="stat"><b class="num">${t.total}</b><span>${totalLabel(t)}</span></div>`; })()}</section>`;
   if (hasProgram() && isCloudClient() && !Cloud.me.trainerId) out += `<section class="card"><div class="row between" style="flex-wrap:nowrap"><div><b>Working with a trainer?</b><div class="small muted">Enter their invite code to get your program from them.</div></div><button class="btn blue" data-act="settings">Add code</button></div></section>`;
   return out;
 }
@@ -2237,14 +2273,12 @@ async function eraseHealthData(){
   else {
     for (const r of [...S.data.dexa]) await delRec("dexa", r.id);
     for (const r of [...(S.data.reports || [])]) await delRec("reports", r.id);
-    for (const s of S.data.sessions.filter(x => x.backPain != null || (x.pre && x.pre.backPain != null))) await saveRec("sessions", {...s, backPain: null, pre: s.pre ? {...s.pre, backPain: null} : s.pre}).catch(() => fails.push("sessions"));
-    for (const b of S.data.body.filter(x => x.backPain != null)) await saveRec("body", {...b, backPain: null}).catch(() => fails.push("body"));
-    for (const s of S.data.sessions.filter(x => x.pain)) await saveRec("sessions", {...s, pain: null}).catch(() => fails.push("sessions"));
+    for (const c of ["sessions", "body"]) for (const x of S.data[c].filter(Core.hasHealth)) await saveRec(c, Core.stripHealth(x)).catch(() => fails.push(c));
   }
   // What's on this phone goes straight away, whatever the database says
   S.data.dexa = []; S.data.reports = [];
-  S.data.sessions = S.data.sessions.map(x => ({...x, backPain: null, pain: null, pre: x.pre ? {...x.pre, backPain: null} : x.pre}));
-  S.data.body = S.data.body.map(x => ({...x, backPain: null}));
+  S.data.sessions = S.data.sessions.map(x => Core.hasHealth(x) ? Core.stripHealth(x) : x);
+  S.data.body = S.data.body.map(x => Core.hasHealth(x) ? Core.stripHealth(x) : x);
   const it = {...(set_().intake || {})}; it.health = {}; it.pain = []; it.other = "";
   Object.assign(S.profile.settings, {intake: clean(it), trackBack: false, backNormal: null});
   if (pauseList().some(p => ["ill", "injury"].includes(p.why))) await savePauses(pauseList().map(p => ["ill", "injury"].includes(p.why) ? {...p, why: "other"} : p)).catch(() => fails.push("pauses"));
@@ -3493,6 +3527,7 @@ function softRender(){ render(); }
 async function onAuth(u){
   const had = !!Cloud.user;
   stopListeners(); Cloud.user = u; Cloud.me = null;
+  SaveQ.failed = null; SaveQ.pending = 0; SaveQ.shownWaiting = false; sqResume(); sbarRender();
   if (!u){
     if (!had) return;
     const {data, profile} = await Store.loadAll(); S.data = data; if (profile) S.profile = profile;
@@ -3573,16 +3608,51 @@ function attachTrainer(){
     if (!Cloud.tpSweepT) Cloud.tpSweepT = setTimeout(() => tpSweep().catch(() => {}), 6000);
   }, () => {}));
 }
+/* ============ Save status (architecture review F02) ============
+   A save is "on this phone" as soon as Firestore has it (it keeps unsent writes on the phone, even if the app
+   closes) and "synced" when the database confirms it. The bar at the bottom says which:
+   "Saved on this phone · waiting to sync", then "Synced", or "Couldn't save … Retry" when the database refused a
+   write. Refused writes are kept on this phone (localStorage) until they're retried, so nothing is silently lost.
+   Saves never wait for the internet: the screen carries on and the bar keeps the person informed. */
+const SaveQ = {pending: 0, shownWaiting: false, synced: 0, failed: null, timer: null};
+const sqKey = () => Cloud.user ? Cloud.user.uid : "";
+function sqFailed(){
+  if (!SaveQ.failed || SaveQ.failed.uid !== sqKey()){ let f = []; try { f = JSON.parse(lsGet("ps-failed:" + sqKey()) || "[]"); } catch(e){} SaveQ.failed = Object.assign(Array.isArray(f) ? f : [], {uid: sqKey()}); }
+  return SaveQ.failed;
+}
+function sqStore(){ lsSet("ps-failed:" + sqKey(), JSON.stringify(sqFailed().slice(-50))); lsSet("ps-pending:" + sqKey(), String(SaveQ.pending)); }
+function trackSave(p, item){
+  SaveQ.pending++; sqStore();
+  clearTimeout(SaveQ.timer); SaveQ.timer = setTimeout(() => { if (SaveQ.pending){ SaveQ.shownWaiting = true; sbarRender(); } }, 1500);
+  const done = () => { SaveQ.pending = Math.max(0, SaveQ.pending - 1); sqStore();
+    if (!SaveQ.pending && SaveQ.shownWaiting){ SaveQ.shownWaiting = false; SaveQ.synced = Date.now(); setTimeout(sbarRender, 3200); } sbarRender(); };
+  p.then(() => { const f = sqFailed(), i = f.findIndex(x => x.col === item.col && x.id === item.id); if (i >= 0){ f.splice(i, 1); } done(); },
+    e => { const f = sqFailed(); if (!f.some(x => x.col === item.col && x.id === item.id && x.op === item.op)) f.push({...item, why: (e && e.code) || "error", at: today()}); done(); });
+  return p;
+}
+async function retryFailed(){
+  const f = sqFailed().splice(0); sqStore(); sbarRender();
+  for (const x of f){
+    if (x.op === "del") cloudDelRec(x.col, x.id);
+    else if (x.op === "set" && x.rec) cloudSaveRec(x.col, x.rec);
+    else if (x.op === "profile") persistProfile();
+  }
+}
+// After a restart, writes queued from last time are still in Firestore's queue: show them until they're confirmed.
+function sqResume(){
+  if (!cloudOK() || !Cloud.user || !Cloud.db || !Cloud.db.waitForPendingWrites) return;
+  if (+(lsGet("ps-pending:" + sqKey()) || 0) > 0) trackSave(Cloud.db.waitForPendingWrites(), {op: "queue", col: "", id: ""});
+}
 async function cloudSaveRec(col, rec){
   const r = {...rec}; delete r.col;
-  uref().collection(col).doc(r.id).set(clean(r)).catch(e => toast("Couldn't sync that entry: " + (e.code || "error")));
+  trackSave(uref().collection(col).doc(r.id).set(clean(r)), {op: "set", col, id: r.id, rec: clean(r)}).catch(() => {});
 }
-async function cloudDelRec(col, id){ uref().collection(col).doc(id).delete().catch(() => toast("Couldn't delete online.")); }
+async function cloudDelRec(col, id){ trackSave(uref().collection(col).doc(id).delete(), {op: "del", col, id}).catch(() => {}); }
 async function persistProfile(){
   if (isCloudClient()){
     const upd = {settings: clean(S.profile.settings)};
     if (!trainerManaged()) upd.program = clean(S.profile.program);
-    uref().update(upd).catch(() => toast("Couldn't sync settings."));
+    trackSave(uref().update(upd), {op: "profile", col: "profile", id: "me"}).catch(() => {});
     return;
   }
   return Store.saveProfile(S.profile);
@@ -3639,8 +3709,7 @@ async function fixReportShares(){
   if (!isCloudClient() || S.repFixed) return; S.repFixed = true;
   const tid = Cloud.me.trainerId || null, from = Cloud.me.trainerFrom || null;
   for (const r of (S.data.reports || []).filter(r => r.shared || r.sharedTo)){
-    const keep = tid && !(from && (r.date || "") < from);
-    const want = keep && r.shared ? tid : null;
+    const want = Core.reportShareTarget(r, tid, from);
     if ((r.sharedTo || null) !== want) await saveRec("reports", {...r, shared: !!want, sharedTo: want}).catch(() => {});
   }
 }
@@ -4518,7 +4587,7 @@ function viewTrophies(){
   <span class="small muted">${t >= 4 ? `That's about ${Math.floor(t / 4)} Asian elephant${Math.floor(t / 4) === 1 ? "" : "s"} (about 4 tonnes each).` : `That's about ${Math.max(0, Math.round(t / 1.5 * 10) / 10)} cars' worth (about 1.5 tonnes each).`}</span>
   <div class="row between small"><span>Total run</span><b class="num">${D(G.totalKm)}</b></div>
   ${nextPlace ? `<div class="meter"><i style="width:${Math.min(100, G.totalKm / nextPlace[0] * 100)}%"></i></div><span class="small muted">${D(nextPlace[0] - G.totalKm)} to go to cover ${nextPlace[1]} (${D(nextPlace[0], nextPlace[0] < 100 ? 1 : 0)}).</span>` : `<span class="small muted">You've run further than ${places[places.length - 1][1]}.</span>`}
-  <div class="row between small"><span>Workouts logged</span><b class="num">${S.data.sessions.length}</b></div></section>`;
+  ${(() => { const t = myWorkoutTotal(); return `<div class="row between small"><span>${totalLabel(t)}${totalMore(t)}</span><b class="num">${t.total}</b></div>${t.complete ? "" : `<span class="small muted">Workout badges count the history loaded on this phone. Load all to see every badge you've earned.</span>`}`; })()}</section>`;
   out += `<section class="card"><h3>Badges · ${G.badges.size} of ${BADGES.length}</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px">${BADGES.map(([id, ic, nm, ds]) => { const on = G.badges.has(id); return `<div class="stat" style="text-align:center;${on ? "" : "opacity:.42;filter:grayscale(1)"}" title="${esc(ds)}"><div style="font-size:28px">${ic}</div><b style="font-size:14px;font-family:var(--f-body)">${esc(nm)}</b><span>${esc(ds)}</span></div>`; }).join("")}</div></section>`;
   const best = Object.entries(G.pb.best).filter(([n]) => G.pb.events.some(e => e.n === n)).sort((a, b) => b[1].date.localeCompare(a[1].date));
   out += `<section class="card"><h3>PB wall</h3>${best.length ? `<div class="tbl"><table><tr><th>Exercise</th><th>Best</th><th>Set on</th></tr>${best.map(([n, b]) => `<tr><td>${esc(n)}</td><td>${esc(b.text)}</td><td>${shortDate(b.date)}</td></tr>`).join("")}</table></div>` : `<div class="empty">Beat a previous best on any exercise and it appears here.</div>`}</section>`;
@@ -4592,7 +4661,7 @@ function cleanPub(d){
   if (!d || typeof d !== "object") return d;
   const o = {...d};
   PUB_NUMS.forEach(k => { if (o[k] != null) o[k] = Number.isFinite(+o[k]) ? +o[k] : 0; });
-  ["name", "rank", "week", "firstSession", "joined", "memberEnd", "trainerId"].forEach(k => { if (o[k] != null) o[k] = str(o[k], k === "name" ? 120 : 40); });
+  ["name", "rank", "week", "firstSession", "joined", "memberEnd", "trainerId", "totalSince"].forEach(k => { if (o[k] != null) o[k] = str(o[k], k === "name" ? 120 : 40); });
   o.weekCounts = o.weekCounts && typeof o.weekCounts === "object" ? Object.fromEntries(Object.entries(o.weekCounts).slice(0, 20).map(([k, v]) => [str(k, 10), Number.isFinite(+v) ? +v : 0])) : {};
   o.lastWorkout = o.lastWorkout && typeof o.lastWorkout === "object" ? {title: str(o.lastWorkout.title, 200) || "", date: str(o.lastWorkout.date, 10) || null, sid: safeId(o.lastWorkout.sid) || null} : null;
   o.program = o.program && typeof o.program === "object" ? {...o.program, name: str(o.program.name, 120) || "Program", days: +o.program.days || 0, weeks: +o.program.weeks || 0, week: +o.program.week || 0,
@@ -4700,7 +4769,7 @@ async function syncSocial(){
   const G = gameStats(), last = sessionsSorted()[0], sc = strengthScore();
   const payload = clean({name: dispName(), trainerId: Cloud.me.trainerId || null, showOnBoard: !!set_().showOnBoard, week: weekKey(),
     weekSessions: G.weekSessions, weekPoints: G.weekPts, weekCardio: G.weekCardio, streak: G.streak.cur, xp: G.xp, rank: G.rank.name,
-    totalSessions: S.data.sessions.length, strength: sc ? sc.score : null,
+    totalSessions: myWorkoutTotal().total, totalSince: myWorkoutTotal().since, strength: sc ? sc.score : null,
     lastWorkout: last ? {title: last.title, date: last.date, sid: last.id} : null,
     pbs: G.pb.events.slice(-5).reverse().map(e => ({n: e.n, text: e.text, date: e.date})),
     weekCounts: Object.fromEntries(Array.from({length: 8}, (_, i) => { const m = addDays(weekKey(), -7 * i), e = addDays(m, 6); return [m, S.data.sessions.filter(s => s.date >= m && s.date <= e).length]; })),
@@ -5529,7 +5598,7 @@ function memberCardSheet(){
 
 /* ---- membership: freeze, upgrade (in the payment sheet), transfer ---- */
 const freezeList = m => Array.isArray(m.freezes) ? m.freezes.filter(f => f && RX_DATE.test(f.from) && RX_DATE.test(f.to)) : [];
-const frozenNow = m => freezeList(m).find(f => f.from <= today() && f.to >= today()) || null;
+const frozenNow = m => Core.frozenOn(m, today());
 const FREEZE_WHY = [["travel", "Travel"], ["medical", "Medical"], ["work", "Work"], ["other", "Other"]];
 function freezeSheet(){
   const m = Hub.members.find(x => x.id === S.sheet.id) || {};
@@ -5553,11 +5622,7 @@ async function freezeSave(){
   S.sheet = {kind: "gmember", id: m.id}; S.forceRender = true; render(); toast(`Frozen ${shortDate(from)} – ${shortDate(to)}; membership now ends ${shortDate(upd.end)}`);
 }
 // Upgrade: start the new plan today and credit the unused part of the current one
-function upgradeCredit(m){
-  if (!m || !m.end || m.end < today() || !(+m.fee > 0) || !m.from) return 0;
-  const total = daysBetween(m.from, m.end) + 1, left = daysBetween(today(), m.end);
-  return total > 0 && left > 0 ? Math.round(+m.fee * left / total) : 0;
-}
+const upgradeCredit = m => Core.upgradeCredit(m, today());
 function transferSheet(){
   const m = Hub.members.find(x => x.id === S.sheet.id) || {}, others = Hub.members.filter(x => x.id !== m.id && x.status !== "left");
   return `<h2>Transfer ${esc(firstOf(m.name))}'s membership</h2><span class="small muted">The rest of the membership (until ${m.end ? shortDate(m.end) + " " + parse(m.end).getFullYear() : "–"}) moves to another person. ${esc(firstOf(m.name))} is marked as left.</span>
@@ -6830,6 +6895,15 @@ function comebackBanner(){
 }
 
 /* ---- Member since, anniversaries ---- */
+/* Workout total, labelled honestly: a phone loads about 6 months of history unless asked for more, so the total
+   covers everything only when all history since the person started is loaded (architecture review F05). */
+function myWorkoutTotal(){
+  const H = S.hist, cloud = isCloudClient();
+  return Core.workoutTotal({count: S.data.sessions.length, loadedFrom: cloud && H && !H.all ? addDays(today(), -HISTORY_DAYS) : null,
+    startedOn: memberSince(), allLoaded: !cloud || !!(H && H.all)});
+}
+const totalLabel = t => t.complete ? "Workouts logged" : `Workouts since ${shortDate(t.since)} ${parse(t.since).getFullYear()}`;
+const totalMore = t => t.complete ? "" : ` <button class="btn ghost" data-act="hist-all" style="padding:2px 8px;min-height:0">Load all</button>`;
 function memberSince(){
   const c = [S.profile && S.profile.since, S.profile && S.profile.created, S.data.sessions.length ? ascSessions()[0].date : null].filter(Boolean).sort();
   return c[0] || null;
@@ -7247,13 +7321,7 @@ function syncMemberTrainers(){
 }
 
 /* ---- membership state ---- */
-function memState(m){
-  if (m.status === "left") return "left";
-  if (!m.end) return "none";
-  if (frozenNow(m)) return "frozen";
-  if (m.end < today()) return "expired";
-  return daysBetween(today(), m.end) <= 30 ? "ending" : "active";
-}
+const memState = m => Core.memState(m, today());
 const isOverdue = m => m.status !== "left" && (memState(m) === "expired" || (+m.due || 0) > 0);
 const monthlyFee = m => +m.fee && +m.months ? +m.fee / +m.months : 0;
 const appMembers = () => Owner.trainers.flatMap(t => (Owner.clients[t.id] || []).map(c => ({...c, _t: t.name || t.email || "Trainer", _tid: t.id})));
@@ -7467,7 +7535,7 @@ function payCalc(P){
   const m = Hub.members.find(x => x.id === P.mid) || {};
   if (P.plan === "dues") return {m, dues: true, base: +m.due || 0, gst: 0, total: +m.due || 0, from: null, to: null};
   const pl = Hub.plans.find(x => x.id === P.plan); if (!pl) return {m};
-  const rate = gstRate(), base = +pl.price, gst = Math.round(base * rate) / 100, total = Math.round((base + gst) * 100) / 100;
+  const rate = gstRate(), {base, gst, total} = Core.planTotal(pl.price, rate);
   const credit = P.upgrade ? upgradeCredit(m) : 0;
   const from = P.upgrade ? today() : P.from || (m.end && m.end >= today() ? addDays(m.end, 1) : today()), to = addDays(addMonths(from, +pl.months), -1);
   return {m, pl, rate, base, gst, credit, total: Math.max(0, Math.round((total - credit) * 100) / 100), from, to};
@@ -7501,16 +7569,16 @@ async function savePayment(){
   payCollect(); const P = S.sheet, c = payCalc(P), m = c.m;
   if (!m || !m.id) return toast("Choose the member.");
   if (!c.dues && !c.pl) return toast("Choose a plan.");
-  const paid = Math.round(+P.paid * 100) / 100;
-  if (!(paid > 0)) return toast("Enter the amount received.");
-  if (paid > c.total + 0.5) return toast(`That's more than the total of ${rupee(c.total)}.`);
+  const paid = Core.round2(P.paid), pp = Core.paymentProblem({paid, total: c.total, oldDue: m.due, duesOnly: c.dues});
+  if (pp === "amount") return toast("Enter the amount received.");
+  if (pp) return toast(`That's more than the total of ${rupee(c.total)}.`);
   if (P.saving) return;
   /* The payment keeps one id for as long as this sheet is open, so pressing Save again (double tap, or a retry after
      the connection dropped) finds the payment already saved instead of recording it twice. */
   P.pid = P.pid || gref("payments").doc().id;
   const date = today(), fy = finYear(date), ctr = gref("counters").doc("receipt-" + fy), payRef = gref("payments").doc(P.pid), memRef = gref("members").doc(m.id);
   // Balance after this payment: a payment towards the balance takes it down; a plan payment adds the plan's total first.
-  const newDue = oldDue => Math.max(0, Math.round(((+oldDue || 0) + (c.dues ? 0 : c.total) - paid) * 100) / 100);
+  const newDue = oldDue => Core.balanceAfter({oldDue, total: c.total, paid, duesOnly: c.dues});
   const due = newDue(m.due);
   const pay = clean({memberId: m.id, memberName: m.name || "", phone: m.phone || null, kind: c.dues ? "dues" : "plan", planId: c.dues ? null : c.pl.id, planName: c.dues ? "Balance payment" : c.pl.name, months: c.dues ? null : +c.pl.months,
     from: c.from, to: c.to, base: c.base, gstRate: c.dues ? 0 : c.rate, gst: c.gst, total: c.total, credit: c.credit || null, paid, due, mode: P.mode || "upi", ref: (P.ref || "").slice(0, 60) || null, date, by: Cloud.user.uid, byName: Cloud.me.name || ""});
@@ -7525,7 +7593,7 @@ async function savePayment(){
       const ms = await tx.get(memRef), sn = await tx.get(ctr);
       if (!ms.exists) throw {code: "member-gone"};
       const cur = +ms.data().due || 0;
-      if (c.dues && paid > cur + 0.5) throw {code: "over-balance", cur};
+      if (Core.paymentProblem({paid, total: c.total, oldDue: cur, duesOnly: c.dues})) throw {code: "over-balance", cur};
       const fresh = newDue(cur);
       const n = (sn.exists ? +sn.data().n || 0 : 0) + 1;
       const no = `${rcptPrefix()}/${fy}/${String(n).padStart(4, "0")}`;
@@ -8058,8 +8126,17 @@ async function boot(){
   try { const d = JSON.parse(localStorage.getItem("sl-draft") || "null"); if (d && d.exercises) S.draft = d; } catch(e){}
   S.ready = true; S.forceRender = true; render();
   cloudInit();
+  sbarRender(); checkForUpdate().catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate().catch(() => {}); });
   if (Store.mode === "memory") toast("This browser is blocking storage. Save a backup before closing.");
 }
+// The status bar sits outside #app, so its buttons have their own click handler.
+document.addEventListener("click", ev => {
+  const t = ev.target.closest && ev.target.closest("#sbar [data-act]"); if (!t) return;
+  if (t.dataset.act === "save-retry") retryFailed();
+  if (t.dataset.act === "upd-later"){ lsSet("ps-upd-seen", String(Upd.latest)); sbarRender(); }
+});
+window.addEventListener("online", () => sbarRender()); window.addEventListener("offline", () => sbarRender());
 nativeSetup();
 boot();
 </script>

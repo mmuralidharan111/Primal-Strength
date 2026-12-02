@@ -8,11 +8,10 @@ Requested features, not yet built.
 
 The outside architecture review (PDF, findings F01–F10). F01 payments, F03 trainer change/report sharing and F04 health-data removal are fixed in the classes build. The rest, for build 9 and later:
 
-**Build 9 (proposed)**
-- Save status (F02): show "Saved on this phone, waiting to sync" vs "Synced" for workouts and payments, and a clear failed state with retry, instead of a pop-up that disappears. Storage helpers should return whether the save reached the cloud.
-- "Not syncing" warning (F10): about 30 database listeners ignore errors; show a visible bar on staff and athlete screens when updates stop (lost connection, permissions), and when offline storage couldn't start.
-- Release safety (F09): publish `firestore.rules` automatically on release (needs the `FIREBASE_SERVICE_ACCOUNT` secret, also wanted by the race job) and record the app/rules version together; a "please update" notice when an installed Android version is too old (minimum version in a small public doc).
-- Honest totals (F05): `totalSessions` in the public summary counts only history loaded on that phone (about 6 months); keep a true running count or label it "last 6 months". Write down what each business number means (gym visit = desk check-in or trainer-approved workout, not a home workout; active member = paid and not frozen).
+**Next build (agreed 2 Dec 2026)**
+- "Not syncing" warning (F10): about 30 database listeners ignore errors; show a visible bar on staff and athlete screens when updates stop (lost connection, permissions), and when offline storage couldn't start. (The new `#sbar` status bar is the place for it.)
+- Write down what each business number means (F05): gym visit = desk check-in or trainer-approved workout, not a home workout; active member = paid and not frozen; show the definition next to dashboard numbers.
+- Plus the "Later" items below when Manas picks them.
 
 **Decisions for Manas (from the review)**
 - First launch: rely on in-app payments and balances from day one, or run the gym's current billing alongside for a while?
@@ -24,8 +23,8 @@ The outside architecture review (PDF, findings F01–F10). F01 payments, F03 tra
 **Later (when needed)**
 - Gym identity separate from the owner's account (F06): a gym id that survives an owner change; gym-owned attendance tagged with the gym at the time. Cheaper before lots of data builds up; needed for a change of owner or a second branch.
 - Member list paging and search (F07): the gym screens load the whole member list; fine for a few hundred members, switch to search-and-page when it gets slow. Measure reads first.
-- Split the code into parts (F08): payments, reports and permissions as separate tested functions first; `withCtx` must never be used with async work. Gradually, no rewrite.
-- Short service handbook (F10): who owns which account, how to release, how to restore, what staff do when the app is down; a test restore with made-up data.
+- Keep splitting the code (F08): more rules into `www/js/core.js` as they're touched (risk score `riskOf`, points values, retention numbers); `withCtx` must never be used with async work. Gradually, no rewrite.
+- Test restore with made-up data, once a backup method is chosen (handbook section 5).
 - Small server for payments/deletion (F01/F04): only if the paid Blaze plan is adopted; the in-app fixes cover it for now.
 
 ## Build plan (agreed 24 Nov 2026)
@@ -297,7 +296,8 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Trainer badges (bronze/silver/gold): Member keeper, Attendance, Comeback coach, Progress maker, Record setter, Recruiter, Event coach; shown to the trainer and the owner.
 - Privacy policy 1.8. Database rules: class bookings, quests, trainer points (values and evidence checked), rewards "for", gympub trainer rewards, lead trainer.
 - Architecture review fixes: a payment towards a balance now takes it down correctly (owing ₹1,000 and paying ₹400 leaves ₹600; it used to show ₹1,600); the balance is read from the database at the moment of saving, so two people at the desk can't overwrite each other, and a payment larger than the current balance is refused; a payment keeps one id while its sheet is open, so a double tap or a retry after a dropped connection can't record it twice. Health reports are now shared with a named trainer (`sharedTo`), and the database only lets that trainer read them, so a new trainer can never read a report shared with the old one. Switching off health data now searches the whole database (not just history on the phone), removes pain alerts sent to the trainer and the live workout copy, says honestly if something couldn't be removed, and retries next time the app opens (`healthErasePending`). Account deletion stops and says so if the person's own records couldn't all be removed, instead of claiming success.
-- 372 rule checks pass.
+- Also from the review: save status bar ("Saved on this phone · waiting to sync", "Synced", "Couldn't be saved · Retry", refused saves kept on the phone); rules published automatically on release and read back to check (`tools/publish-rules.js`, needs the `FIREBASE_SERVICE_ACCOUNT` secret); "please update" notice in the Android app (build number stamped by CI, `version.json` with `latest`/`min`); honest workout totals ("Workouts since …" with Load all, `totalSince` in the public summary); business rules moved into `www/js/core.js` with 40 unit tests; service handbook `docs/HANDBOOK.md`.
+- 372 rule checks, 1,307 app checks and 40 unit tests pass.
 
 ## Built (December 2026, front office build)
 - Check-in by QR code and card: scan box on the Check-in page for USB QR scanners and card readers (they type and press Enter), and a camera scanner (works on phones, tablets and laptops). Members' check-in QR in the app (Troop → Show my check-in QR code, once the owner has linked their record); printable member card with QR for members without the app; card numbers linked on the member record. Check-ins record how they were made (desk, QR, card). Android app asks for the camera only when scanning.

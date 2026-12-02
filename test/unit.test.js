@@ -1,0 +1,68 @@
+/* Unit tests for the business rules in www/js/core.js. No browser, no database: each rule is checked with plain
+   inputs and expected outputs. Run: node test/unit.test.js  (takes well under a second). */
+const Core = require("../www/js/core.js");
+let pass = 0; const fails = [];
+const eq = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w){ pass++; console.log("  ✓ " + name); } else { fails.push(name); console.log(`  ✗ ${name}\n      got ${g}\n      want ${w}`); }
+};
+
+console.log("Dates");
+eq("days between", Core.daysBetween("2026-12-01", "2026-12-31"), 30);
+eq("across a year", Core.daysBetween("2026-12-31", "2027-01-01"), 1);
+eq("add days", Core.addDays("2026-02-27", 3), "2026-03-02");
+
+console.log("Money: balance after a payment (architecture review F01)");
+eq("owes ₹1,000, pays ₹400 towards it: ₹600 left", Core.balanceAfter({oldDue: 1000, total: 1000, paid: 400, duesOnly: true}), 600);
+eq("pays the full ₹1,000: nothing left", Core.balanceAfter({oldDue: 1000, total: 1000, paid: 1000, duesOnly: true}), 0);
+eq("two payments of ₹400 and ₹300 against ₹1,000: ₹300 left",
+  Core.balanceAfter({oldDue: Core.balanceAfter({oldDue: 1000, paid: 400, duesOnly: true}), paid: 300, duesOnly: true}), 300);
+eq("new plan ₹1,770, pays ₹1,000, owed nothing before: ₹770", Core.balanceAfter({oldDue: 0, total: 1770, paid: 1000}), 770);
+eq("new plan ₹1,770 fully paid, ₹200 owed from before: ₹200 still owed", Core.balanceAfter({oldDue: 200, total: 1770, paid: 1770}), 200);
+eq("never below zero", Core.balanceAfter({oldDue: 100, paid: 150, duesOnly: true}), 0);
+eq("paise rounding", Core.balanceAfter({oldDue: 100.105, paid: 0.1, duesOnly: true}), 100.01);
+eq("no amount is a problem", Core.paymentProblem({paid: 0, total: 100}), "amount");
+eq("more than the total is a problem", Core.paymentProblem({paid: 200, total: 100}), "over-total");
+eq("more than the balance right now is a problem", Core.paymentProblem({paid: 300, total: 500, oldDue: 100, duesOnly: true}), "over-balance");
+eq("a normal payment is fine", Core.paymentProblem({paid: 400, total: 1000, oldDue: 1000, duesOnly: true}), null);
+eq("plan price with 18% GST", Core.planTotal(1500, 18), {base: 1500, gst: 270, total: 1770});
+eq("upgrade credit: half the plan left", Core.upgradeCredit({from: "2026-12-01", end: "2026-12-30", fee: 3000}, "2026-12-16"), 1400);
+eq("no credit for an expired plan", Core.upgradeCredit({from: "2026-10-01", end: "2026-10-31", fee: 3000}, "2026-12-01"), 0);
+
+console.log("Membership state");
+const T = "2026-12-02";
+eq("left", Core.memState({status: "left", end: "2027-01-01"}, T), "left");
+eq("never paid", Core.memState({}, T), "none");
+eq("expired", Core.memState({end: "2026-11-30"}, T), "expired");
+eq("ending within 30 days", Core.memState({end: "2026-12-20"}, T), "ending");
+eq("active", Core.memState({end: "2027-03-01"}, T), "active");
+eq("frozen today", Core.memState({end: "2027-03-01", freezes: [{from: "2026-12-01", to: "2026-12-10"}]}, T), "frozen");
+eq("a freeze in the past doesn't count", Core.memState({end: "2027-03-01", freezes: [{from: "2026-11-01", to: "2026-11-10"}]}, T), "active");
+
+console.log("Sharing health reports (architecture review F03)");
+eq("shared report goes to the current trainer", Core.reportShareTarget({shared: true, date: "2026-11-01"}, "coachB", null), "coachB");
+eq("private report goes to nobody", Core.reportShareTarget({shared: false, date: "2026-11-01"}, "coachB", null), null);
+eq("fresh start: an older report isn't shared with the new trainer", Core.reportShareTarget({shared: true, date: "2026-11-01"}, "coachB", "2026-12-01"), null);
+eq("fresh start: a newer report is", Core.reportShareTarget({shared: true, date: "2026-12-02"}, "coachB", "2026-12-01"), "coachB");
+eq("no trainer: nobody", Core.reportShareTarget({shared: true}, null, null), null);
+
+console.log("Health data removal (architecture review F04)");
+eq("pain fields emptied, the rest kept", Core.stripHealth({id: "s1", title: "Legs", backPain: 4, pain: {where: "knee"}, pre: {backPain: 3, sleep: 7}}),
+  {id: "s1", title: "Legs", backPain: null, pain: null, pre: {backPain: null, sleep: 7}});
+eq("finds pain in a workout", Core.hasHealth({pre: {backPain: 0}}), true);
+eq("no pain, nothing to do", Core.hasHealth({title: "x", backPain: null}), false);
+
+console.log("Honest workout totals (architecture review F05)");
+eq("new member: everything is loaded", Core.workoutTotal({count: 12, loadedFrom: "2026-06-02", startedOn: "2026-09-01"}), {total: 12, complete: true, since: null});
+eq("long-time member on a new phone: count is since the loaded date", Core.workoutTotal({count: 80, loadedFrom: "2026-06-02", startedOn: "2024-01-10"}), {total: 80, complete: false, since: "2026-06-02"});
+eq("all history loaded: complete", Core.workoutTotal({count: 300, loadedFrom: "2026-06-02", startedOn: "2024-01-10", allLoaded: true}), {total: 300, complete: true, since: null});
+eq("on-device only (no cloud): complete", Core.workoutTotal({count: 5, loadedFrom: null}), {total: 5, complete: true, since: null});
+
+console.log("App versions (please-update notice)");
+eq("too old", Core.updateState(60, {latest: 66, min: 62}), "required");
+eq("newer available", Core.updateState(63, {latest: 66, min: 62}), "available");
+eq("up to date", Core.updateState(66, {latest: 66, min: 62}), "ok");
+eq("web version (no build number) never nags", Core.updateState(0, {latest: 66, min: 62}), "ok");
+
+console.log(`\n${pass} passed, ${fails.length} failed`);
+if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

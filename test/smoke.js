@@ -6,7 +6,9 @@ const { JSDOM } = require("jsdom");
 
 const html = fs.readFileSync(path.join(__dirname, "..", "www", "index.html"), "utf8")
   .replace(/<script src="vendor\/[^"]+"><\/script>/g, "")      // real SDK not loaded in the test
-  .replace(/<link[^>]+fonts[^>]+>/g, "");
+  .replace(/<link[^>]+fonts[^>]+>/g, "")
+  // the app's own script files are put inline (jsdom doesn't fetch files here)
+  .replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, f) => `<script>${fs.readFileSync(path.join(__dirname, "..", "www", f), "utf8")}</script>`);
 const errors = [];
 const pad2 = n => String(n).padStart(2, "0");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1558,6 +1560,33 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(!hep, "nothing left pending" + (hep ? ` (pending: ${hep}; toast: ${(CH.$(".toast") || {}).textContent})` : ""));
   check(CH.w.eval("eraseHealthCloud()") && await CH.w.eval("eraseHealthCloud()").then(f => f.length === 0), "a second pass finds nothing left to fail");
   CH.w.close();
+
+  step = "review-save-status";
+  let CS = await signIn("neha@test.in", "secret8");
+  const sbar = () => (CS.$("#sbar") || {textContent: ""}).textContent;
+  CS.w.eval(`trackSave(new Promise(r => setTimeout(r, 2600)), {op: "set", col: "sessions", id: "slow"})`); await sleep(1900);
+  check(/Saved on this phone · waiting to sync/.test(sbar()), "a save the cloud hasn't confirmed shows 'waiting to sync'");
+  await sleep(1000);
+  check(/Synced/.test(sbar()), "then 'Synced' once the cloud confirms it");
+  await sleep(3400);
+  check(!sbar().trim(), "and the bar goes away");
+  CS.w.eval(`trackSave(Promise.reject({code: "permission-denied"}), {op: "set", col: "sessions", id: "zz1", rec: {id: "zz1", date: today(), title: "Kept for retry", day: "A", week: 1, exercises: []}}).catch(() => {})`); await sleep(300);
+  check(/couldn't be saved to the cloud/.test(sbar()) && /refused/.test(sbar()) && CS.w.eval(`(lsGet("ps-failed:" + Cloud.user.uid) || "").includes("Kept for retry")`), "a refused save is shown with Retry and kept on the phone");
+  await CS.click('#sbar [data-act="save-retry"]', "retry the refused save"); await sleep(500);
+  check(!!fb._docs.get("users/u_neha/sessions/zz1") && !/couldn't be saved/.test(sbar()), "retry saves it and clears the warning");
+  CS.w.eval(`Upd.state = "required"; sbarRender()`); await sleep(100);
+  check(/Please update the app/.test(sbar()) && !!CS.$('#sbar a[href$="download.html"]'), "an app that's too old is asked to update, with the download link");
+  CS.w.eval(`Upd.state = "available"; Upd.latest = 99; sbarRender()`); await sleep(100);
+  await CS.click('#sbar [data-act="upd-later"]', "not now"); await sleep(100);
+  check(!/new version/.test(sbar()), "'Later' hides the notice for that version");
+
+  step = "review-honest-totals";
+  CS.w.eval(`S.profile.since = "2024-01-15"; if (S.hist) S.hist.all = false; S.view = "progress"; S.ui.ptab = "trophies"; S.forceRender = true; render()`); await sleep(200);
+  const tot = CS.w.eval("myWorkoutTotal()");
+  check(tot.complete === false && CS.text().includes("Workouts since") && !!CS.$('[data-act="hist-all"]'), "a long-time member on a phone with 6 months loaded sees 'Workouts since …' and Load all");
+  CS.w.eval(`S.hist.all = true; S.forceRender = true; render()`); await sleep(200);
+  check(CS.w.eval("myWorkoutTotal().complete") && CS.text().includes("Workouts logged"), "with all history loaded it's the full total");
+  CS.w.close();
 
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });

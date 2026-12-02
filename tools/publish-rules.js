@@ -17,6 +17,16 @@ async function token(sa){
   const j = await r.json(); if (!j.access_token) throw new Error("couldn't sign in with the service account: " + (j.error_description || j.error || r.status));
   return j.access_token;
 }
+/* The secret should be the whole .json key file. Accept it with stray spaces or base64-encoded; otherwise say what's
+   wrong without ever printing any of it. */
+function readKey(raw){
+  let s = String(raw).trim();
+  if (!s.startsWith("{")){ const d = Buffer.from(s, "base64").toString("utf8").trim(); if (d.startsWith("{")) s = d; }
+  const bad = "the FIREBASE_SERVICE_ACCOUNT secret isn't the key file. It must be the whole contents of the .json file from Firebase → Project settings → Service accounts → Generate new private key (it starts with { and contains \"type\": \"service_account\").";
+  let sa; try { sa = JSON.parse(s); } catch(e){ throw new Error(bad); }
+  if (!sa || sa.type !== "service_account" || !sa.client_email || !sa.private_key) throw new Error(bad);
+  return sa;
+}
 async function call(tok, method, url, body){
   const r = await fetch(url, {method, headers: {Authorization: "Bearer " + tok, "Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
   const j = await r.json().catch(() => ({}));
@@ -36,7 +46,7 @@ async function main(){
     summary("Rules: **not published automatically** (no FIREBASE_SERVICE_ACCOUNT secret). Paste firestore.rules into the Firebase console.");
     return;
   }
-  const sa = JSON.parse(raw), src = fs.readFileSync(path.join(__dirname, "..", "firestore.rules"), "utf8");
+  const sa = readKey(raw), src = fs.readFileSync(path.join(__dirname, "..", "firestore.rules"), "utf8");
   const tok = await token(sa);
   // 1. Upload the rules (Google checks they compile) 2. make them the live Firestore rules 3. read back and compare
   const rs = await call(tok, "POST", `${API}/rulesets`, {source: {files: [{name: "firestore.rules", content: src}]}});

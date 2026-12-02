@@ -4,6 +4,30 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
+## Architecture review follow-ups (review of 30 Nov 2026; agreed 2 Dec 2026)
+
+The outside architecture review (PDF, findings F01–F10). F01 payments, F03 trainer change/report sharing and F04 health-data removal are fixed in the classes build. The rest, for build 9 and later:
+
+**Build 9 (proposed)**
+- Save status (F02): show "Saved on this phone, waiting to sync" vs "Synced" for workouts and payments, and a clear failed state with retry, instead of a pop-up that disappears. Storage helpers should return whether the save reached the cloud.
+- "Not syncing" warning (F10): about 30 database listeners ignore errors; show a visible bar on staff and athlete screens when updates stop (lost connection, permissions), and when offline storage couldn't start.
+- Release safety (F09): publish `firestore.rules` automatically on release (needs the `FIREBASE_SERVICE_ACCOUNT` secret, also wanted by the race job) and record the app/rules version together; a "please update" notice when an installed Android version is too old (minimum version in a small public doc).
+- Honest totals (F05): `totalSessions` in the public summary counts only history loaded on that phone (about 6 months); keep a true running count or label it "last 6 months". Write down what each business number means (gym visit = desk check-in or trainer-approved workout, not a home workout; active member = paid and not frozen).
+
+**Decisions for Manas (from the review)**
+- First launch: rely on in-app payments and balances from day one, or run the gym's current billing alongside for a while?
+- Visits: confirm a home workout doesn't count as a gym visit.
+- Trainer leaves a gym: old attendance and call history should stay with the old gym (today it follows the trainer's current gym; see F06 below).
+- Business continuity: write down who else can get into GitHub, Firebase and the signing key if Manas can't; keep the backup signing key safe.
+- Backups: Firebase managed backups need Blaze; on the free plan, a weekly encrypted export through GitHub is possible. Decide which.
+
+**Later (when needed)**
+- Gym identity separate from the owner's account (F06): a gym id that survives an owner change; gym-owned attendance tagged with the gym at the time. Cheaper before lots of data builds up; needed for a change of owner or a second branch.
+- Member list paging and search (F07): the gym screens load the whole member list; fine for a few hundred members, switch to search-and-page when it gets slow. Measure reads first.
+- Split the code into parts (F08): payments, reports and permissions as separate tested functions first; `withCtx` must never be used with async work. Gradually, no rewrite.
+- Short service handbook (F10): who owns which account, how to release, how to restore, what staff do when the app is down; a test restore with made-up data.
+- Small server for payments/deletion (F01/F04): only if the paid Blaze plan is adopted; the in-app fixes cover it for now.
+
 ## Build plan (agreed 24 Nov 2026)
 
 Builds in order. Each groups items that share setup; later builds depend on earlier ones. Build numbers on GitHub follow the run count, so they're named here, not numbered.
@@ -271,7 +295,9 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Streak freezes: every 4 weeks in a row earns a freeze (up to 2 saved); a missed week uses one instead of breaking the streak. Shown as ❄️ next to the streak; Today says when one was used.
 - Trainer points and rewards: trainers at a gym earn points (values agreed with Manas): approvals and class attendance +2, follow-ups +5, athlete back training +25, athletes still training at 90 days +50 and 180 days +100, Hall of Fame records +20, enquiries they looked after that join +100, athlete progress +15 (personal best on a main lift, faster race, fitness test improved, waist or weight towards their goal; each at most once per 8 weeks), consistency +20, 8+ classes a month +10, races +20, completed challenges +10; at most 100 points per athlete per month from progress and engagement; points last 12 months. Owner gives bonuses and removes wrong entries; owner or desk redeems trainer rewards (bonus, swag, a day off) added on the Rewards page "for trainers". Trainers see their points, badges, history and the trainer rewards (Account).
 - Trainer badges (bronze/silver/gold): Member keeper, Attendance, Comeback coach, Progress maker, Record setter, Recruiter, Event coach; shown to the trainer and the owner.
-- Privacy policy 1.8. Database rules: class bookings, quests, trainer points (values and evidence checked), rewards "for", gympub trainer rewards, lead trainer. 365 rule checks pass.
+- Privacy policy 1.8. Database rules: class bookings, quests, trainer points (values and evidence checked), rewards "for", gympub trainer rewards, lead trainer.
+- Architecture review fixes: a payment towards a balance now takes it down correctly (owing ₹1,000 and paying ₹400 leaves ₹600; it used to show ₹1,600); the balance is read from the database at the moment of saving, so two people at the desk can't overwrite each other, and a payment larger than the current balance is refused; a payment keeps one id while its sheet is open, so a double tap or a retry after a dropped connection can't record it twice. Health reports are now shared with a named trainer (`sharedTo`), and the database only lets that trainer read them, so a new trainer can never read a report shared with the old one. Switching off health data now searches the whole database (not just history on the phone), removes pain alerts sent to the trainer and the live workout copy, says honestly if something couldn't be removed, and retries next time the app opens (`healthErasePending`). Account deletion stops and says so if the person's own records couldn't all be removed, instead of claiming success.
+- 372 rule checks pass.
 
 ## Built (December 2026, front office build)
 - Check-in by QR code and card: scan box on the Check-in page for USB QR scanners and card readers (they type and press Enter), and a camera scanner (works on phones, tablets and laptops). Members' check-in QR in the app (Troop → Show my check-in QR code, once the owner has linked their record); printable member card with QR for members without the app; card numbers linked on the member record. Check-ins record how they were made (desk, QR, card). Android app asks for the camera only when scanning.

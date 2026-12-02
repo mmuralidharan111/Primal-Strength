@@ -2200,23 +2200,71 @@ async function verifyResend(){
   try { await (firebase.auth().currentUser || Cloud.user).sendEmailVerification(); toast("Link sent to " + Cloud.user.email); }
   catch(e){ toast(e && e.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes, then try again." : "Couldn't send the email. Try again shortly."); }
 }
+/* Health data removal. Signed in, it searches the whole database (not just the history loaded on this phone), also
+   removes pain alerts sent to the trainer and strips pain from the open workout. Every step is checked: if any fails
+   (no internet, for example) the account keeps a "removal pending" mark and the app tries again each time it opens,
+   and the person is told it isn't finished. Returns true when everything is gone. */
+const HE_WAIT = 15000;
+const heStep = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), HE_WAIT))]);
+async function eraseHealthCloud(){
+  const ref = uref(), fails = [];
+  const each = async (what, fn) => { try { await heStep(fn()); } catch(e){ fails.push(what); } };
+  const srv = q => q.get({source: "server"});
+  for (const c of ["dexa", "reports"]) await each(c, async () => { const q = await srv(ref.collection(c)); for (const d of q.docs) await heStep(ref.collection(c).doc(d.id).delete()); });
+  const strip = async (c, field) => {
+    const q = await srv(ref.collection(c).where(field, "!=", null));
+    for (const d of q.docs){ const x = d.data(), u = {};
+      if (field === "pre.backPain") u.pre = {...(x.pre || {}), backPain: null}; else u[field] = null;
+      await heStep(ref.collection(c).doc(d.id).update(u)); }
+  };
+  await each("sessions", () => strip("sessions", "backPain"));
+  await each("sessions", () => strip("sessions", "pre.backPain"));
+  await each("sessions", () => strip("sessions", "pain"));
+  await each("body", () => strip("body", "backPain"));
+  if (Cloud.me && Cloud.me.trainerId) await each("alerts", async () => {
+    const al = Cloud.db.collection("trainers").doc(Cloud.me.trainerId).collection("alerts");
+    const q = await srv(al.where("clientId", "==", Cloud.user.uid));
+    for (const d of q.docs){ const a = d.data(); if (a.kind === "pain" || a.backPain != null) await heStep(al.doc(d.id).delete()); }
+  });
+  await each("live", async () => { const lv = ref.collection("live").doc("now"), sn = await lv.get(); if (sn.exists) await heStep(lv.delete()); });
+  return [...new Set(fails)];
+}
 async function eraseHealthData(){
   toast("Deleting your health data…");
-  for (const r of [...S.data.dexa]) await delRec("dexa", r.id);
-  for (const r of [...(S.data.reports || [])]) await delRec("reports", r.id);
-  for (const s of S.data.sessions.filter(x => x.backPain != null || (x.pre && x.pre.backPain != null))) await saveRec("sessions", {...s, backPain: null, pre: s.pre ? {...s.pre, backPain: null} : s.pre}).catch(() => {});
-  for (const b of S.data.body.filter(x => x.backPain != null)) await saveRec("body", {...b, backPain: null}).catch(() => {});
-  for (const s of S.data.sessions.filter(x => x.pain)) await saveRec("sessions", {...s, pain: null}).catch(() => {});
+  if (S.draft){ S.draft.backPain = null; if (S.draft.pre) S.draft.pre.backPain = null; S.draft.pain = null; saveDraft(); }
+  let fails = [];
+  if (cloudOK() && Cloud.user && isCloudClient()) fails = await eraseHealthCloud();
+  else {
+    for (const r of [...S.data.dexa]) await delRec("dexa", r.id);
+    for (const r of [...(S.data.reports || [])]) await delRec("reports", r.id);
+    for (const s of S.data.sessions.filter(x => x.backPain != null || (x.pre && x.pre.backPain != null))) await saveRec("sessions", {...s, backPain: null, pre: s.pre ? {...s.pre, backPain: null} : s.pre}).catch(() => fails.push("sessions"));
+    for (const b of S.data.body.filter(x => x.backPain != null)) await saveRec("body", {...b, backPain: null}).catch(() => fails.push("body"));
+    for (const s of S.data.sessions.filter(x => x.pain)) await saveRec("sessions", {...s, pain: null}).catch(() => fails.push("sessions"));
+  }
+  // What's on this phone goes straight away, whatever the database says
+  S.data.dexa = []; S.data.reports = [];
+  S.data.sessions = S.data.sessions.map(x => ({...x, backPain: null, pain: null, pre: x.pre ? {...x.pre, backPain: null} : x.pre}));
+  S.data.body = S.data.body.map(x => ({...x, backPain: null}));
   const it = {...(set_().intake || {})}; it.health = {}; it.pain = []; it.other = "";
   Object.assign(S.profile.settings, {intake: clean(it), trackBack: false, backNormal: null});
-  if (pauseList().some(p => ["ill", "injury"].includes(p.why))) await savePauses(pauseList().map(p => ["ill", "injury"].includes(p.why) ? {...p, why: "other"} : p)).catch(() => {});
+  if (pauseList().some(p => ["ill", "injury"].includes(p.why))) await savePauses(pauseList().map(p => ["ill", "injury"].includes(p.why) ? {...p, why: "other"} : p)).catch(() => fails.push("pauses"));
+  S.profile.settings.healthErasePending = fails.length ? today() : null;
+  return !fails.length;
+}
+// Tries an unfinished health data removal again (called when the app syncs).
+async function healthErasePendingRetry(){
+  if (!set_().healthErasePending || healthOK() || S.heRetrying) return;
+  S.heRetrying = true;
+  try { const ok = await eraseHealthData(); await persistProfile(); if (ok) toast("Your health data has now been fully deleted"); }
+  finally { S.heRetrying = false; }
 }
 async function setHealthConsent(on){
-  if (!on) await eraseHealthData();
+  const done = on ? true : await eraseHealthData();
   const rec = clean({...(consentRec() || {v: CONSENT_V, policy: POLICY_V}), health: on, healthAt: new Date().toISOString()});
   S.profile.settings.consent = rec; await persistProfile();
   if (cloudOK() && Cloud.user){ Cloud.me.consent = rec; await uref().update({consent: rec}).catch(() => toast("Couldn't sync — check your connection.")); }
-  S.forceRender = true; render(); toast(on ? "Health data switched on" : "Health data switched off and deleted");
+  S.forceRender = true; render();
+  toast(on ? "Health data switched on" : done ? "Health data switched off and deleted" : "Health data switched off. Some of it couldn't be deleted yet (check your internet); the app will finish the job next time it opens.");
 }
 async function deleteAccount(pass){
   const u = firebase.auth().currentUser; if (!u) return;
@@ -2224,8 +2272,12 @@ async function deleteAccount(pass){
   catch(e){ return toast(["auth/wrong-password","auth/invalid-credential","auth/invalid-login-credentials"].includes(e && e.code) ? "Wrong password." : "Couldn't confirm your password: " + ((e && e.code) || "error")); }
   toast("Deleting your account…");
   const uid = u.uid, me = {...(Cloud.me || {})}, db = Cloud.db;
-  const del = r => r.delete().catch(() => {});
-  const delAll = async col => { const q = await col.get().catch(() => null); if (q) for (const d of q.docs) await del(col.doc(d.id)); };
+  /* Every step is counted. If the person's own records (workouts, reports, profile…) can't all be removed, we stop
+     before deleting the login, say so, and they can simply try again. Shared extras that fail (an entry in someone
+     else's list) are counted and reported, never hidden behind a "deleted" message. */
+  let fails = 0, extraFails = 0;
+  const del = (r, own) => r.delete().catch(() => { if (own) fails++; else extraFails++; });
+  const delAll = async (col, own) => { const q = await col.get().catch(() => null); if (!q){ if (own) fails++; else extraFails++; return; } for (const d of q.docs) await del(col.doc(d.id), own); };
   try {
     stopListeners();
     if (me.role === "client"){
@@ -2240,11 +2292,11 @@ async function deleteAccount(pass){
       }
       const pub = await db.collection("public").doc(uid).get().catch(() => null);
       for (const b of ((pub && pub.exists && pub.data().buddies) || [])) await db.collection("public").doc(b).update({buddies: firebase.firestore.FieldValue.arrayRemove(uid)}).catch(() => {});
-      await delAll(db.collection("public").doc(uid).collection("fives"));
-      await del(db.collection("public").doc(uid));
+      await delAll(db.collection("public").doc(uid).collection("fives"), true);
+      await del(db.collection("public").doc(uid), true);
       if (me.buddyCode) await del(db.collection("buddycodes").doc(me.buddyCode));
-      for (const c of COLS) await delAll(uref(uid).collection(c));
-      await del(uref(uid).collection("live").doc("now"));
+      for (const c of COLS) await delAll(uref(uid).collection(c), true);
+      await del(uref(uid).collection("live").doc("now"), true);
       await del(db.collection("transfers").doc(uid));
       await del(db.collection("cityboard").doc(uid));
       await del(db.collection("memberlinks").doc(uid));
@@ -2255,7 +2307,7 @@ async function deleteAccount(pass){
       if (rq) for (const d of rq.docs) await del(db.collection("races").doc(d.id)); }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
-      for (const c of ["squads","notes","alerts","calls","videos","quests"]) await delAll(db.collection("trainers").doc(uid).collection(c));
+      for (const c of ["squads","notes","alerts","calls","videos","quests"]) await delAll(db.collection("trainers").doc(uid).collection(c), true);
       const ch = await db.collection("challenges").where("trainerId", "==", uid).get().catch(() => null);
       if (ch) for (const d of ch.docs){ await delAll(db.collection("challenges").doc(d.id).collection("entries")); await del(db.collection("challenges").doc(d.id)); }
     }
@@ -2265,20 +2317,21 @@ async function deleteAccount(pass){
       if (g && g.exists && g.data().deskCode) await del(db.collection("gymcodes").doc(g.data().deskCode));
       { const mq = await db.collection("gyms").doc(uid).collection("members").get().catch(() => null);
         if (mq) for (const d of mq.docs) if (d.data().uid) await del(db.collection("memberlinks").doc(String(d.data().uid))); }
-      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind", "tpoints"]) await delAll(db.collection("gyms").doc(uid).collection(c));
+      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind", "tpoints"]) await delAll(db.collection("gyms").doc(uid).collection(c), true);
       await del(db.collection("fame").doc(uid));
-      await del(db.collection("gyms").doc(uid));
+      await del(db.collection("gyms").doc(uid), true);
       await del(db.collection("gympub").doc(uid));
       const tq = await db.collection("transfers").where("gymId", "==", uid).get().catch(() => null);
       if (tq) for (const d of tq.docs) await del(db.collection("transfers").doc(d.id));
     }
     if (me.role === "desk" && me.gymId) await del(db.collection("gyms").doc(me.gymId).collection("staff").doc(uid));
+    if (fails){ onAuth(u).catch(() => {}); return toast(`Couldn't delete everything (${fails} ${fails === 1 ? "item" : "items"} left, usually no internet). Your account is still here; check your connection and try again.`); }
     await uref(uid).delete();
     await Store.clearAll(); clearDraft(); S.timer = null;
     S.data = emptyData(); S.profile = defaultsFor(false); await Store.saveProfile(S.profile).catch(() => {});
     S.sheet = null; S.ob = null; S.obOffered = false; S.view = "today"; S.sub = null;
     await u.delete();
-    toast("Your account and data have been deleted");
+    toast(extraFails ? `Your account and data have been deleted. ${extraFails} shared ${extraFails === 1 ? "item" : "items"} (in other people's lists) couldn't be removed; email mmuralidharan111@gmail.com and we'll finish it.` : "Your account and data have been deleted");
   } catch(e){ console.warn(e); toast("Couldn't finish deleting: " + ((e && e.code) || "error") + ". Try again, or email us to finish it."); }
 }
 // A trainer's app tidies up after a client deletes their account: their notes about that client go too.
@@ -3581,6 +3634,16 @@ async function trainerAlert(tid, title, text){
     title: title.slice(0, 200), text: text.slice(0, 500), date: today(), read: false}), ts: ts()}).catch(() => {});
 }
 // Make the switch from this client's own app. t = {id, name, code, keep, byGym}
+// Keeps each shared report addressed to the current trainer (or un-shared when it's older than a fresh start).
+async function fixReportShares(){
+  if (!isCloudClient() || S.repFixed) return; S.repFixed = true;
+  const tid = Cloud.me.trainerId || null, from = Cloud.me.trainerFrom || null;
+  for (const r of (S.data.reports || []).filter(r => r.shared || r.sharedTo)){
+    const keep = tid && !(from && (r.date || "") < from);
+    const want = keep && r.shared ? tid : null;
+    if ((r.sharedTo || null) !== want) await saveRec("reports", {...r, shared: !!want, sharedTo: want}).catch(() => {});
+  }
+}
 async function switchTrainer(t){
   const old = Cloud.me.trainerId || null, oldName = Cloud.me.trainerName || "";
   if (!t.id || !t.code) return toast("That trainer has no invite code yet. Ask them to open the app once.");
@@ -3589,7 +3652,10 @@ async function switchTrainer(t){
   if (old) await trainerAlert(old, "moved to another trainer", `${t.byGym ? "The gym moved this athlete" : "This athlete switched"} to ${t.name || "another trainer"}. You no longer see their workouts; your notes stay private to you.`);
   try { await uref().update({trainerId: t.id, trainerCode: t.code, trainerName: t.name || "your trainer", trainerFrom: from}); }
   catch(e){ return toast("Couldn't switch: " + (e.code || "error") + ". Check the database rules are up to date."); }
-  if (from) for (const r of (S.data.reports || []).filter(r => r.shared && (r.date || "") < from)) await saveRec("reports", {...r, shared: false}).catch(() => {});
+  /* Shared reports name the trainer they're shared with (sharedTo), and the database only lets that trainer read
+     them, so the new trainer can never see a report shared with the old one, even if this phone closes right now.
+     Here we only tidy up: older reports are un-shared on a fresh start, the rest move to the new trainer. */
+  Object.assign(Cloud.me, {trainerId: t.id, trainerFrom: from}); S.repFixed = false; await fixReportShares();
   await trainerAlert(t.id, "is now training with you", `${t.byGym ? "Moved to you by the gym" : "Switched to you"}${oldName ? ` from ${oldName}` : ""}. ${from ? `Fresh start: you see what they log from ${shortDate(from)}.` : "Their full history is shared with you."} Review their program.`);
   await Cloud.db.collection("transfers").doc(Cloud.user.uid).delete().catch(() => {});
   S.transfer = null; S.sheet = null; S.forceRender = true; render();
@@ -4646,6 +4712,7 @@ async function syncSocial(){
   const str = JSON.stringify(payload);
   if (str !== Social.lastWritten){ await pubRef().update(payload); Social.lastWritten = str; }
   syncCityBoard(G).catch(() => {}); syncRacePrep().catch(() => {}); questCheck().catch(() => {}); syncTeamWins().catch(() => {});
+  fixReportShares().catch(() => {}); healthErasePendingRetry().catch(() => {});
   let joined = set_().joined || [];
   const carry = Social.challenges.filter(c => c.prev && joined.includes(c.prev) && !joined.includes(c.id) && c.end >= today());
   if (carry.length){ joined = [...joined, ...carry.map(c => c.id)]; S.profile.settings.joined = joined; await persistProfile(); }
@@ -6016,7 +6083,7 @@ async function saveReport(){
   const custom = sh.custom.filter(c => c.name && c.value !== "").map(c => ({name: c.name.trim(), unit: c.unit.trim(), value: numOrNull(c.value) ?? c.value}));
   const f = document.getElementById("rp-file").files[0];
   if (!Object.keys(values).length && !custom.length && !f && !(ex && ex.fileId)) return toast("Enter at least one result or attach the report.");
-  const rec = {id: ex ? ex.id : uid("r"), type: ty, date: sh.date || today(), title: sh.title, values, custom, notes: sh.notes, shared: !!sh.shared, fileId: ex ? ex.fileId || null : null, fileName: ex ? ex.fileName || null : null};
+  const rec = {id: ex ? ex.id : uid("r"), type: ty, date: sh.date || today(), title: sh.title, values, custom, notes: sh.notes, shared: !!sh.shared, sharedTo: sh.shared && isCloudClient() && Cloud.me.trainerId || null, fileId: ex ? ex.fileId || null : null, fileName: ex ? ex.fileName || null : null};
   if (f){
     if (f.size > 25 * 1024 * 1024) return toast("That file is over 25 MB. Try a smaller photo or PDF.");
     try { const fid = uid("f"); await Store.putFile(fid, f); if (rec.fileId) await Store.delFile(rec.fileId).catch(() => {}); rec.fileId = fid; rec.fileName = f.name; }
@@ -6497,7 +6564,7 @@ function attachData(uid, target, key, onChange, from){
   const merge = c => { const m = new Map(); (hist[c] || []).forEach(r => m.set(r.id, r)); (live[c] || []).forEach(r => m.set(r.id, r)); target.data[c] = [...m.values()]; };
   COLS.forEach(c => {
     let q = ref.collection(c);
-    if (c === "reports" && uid && isTrainer()) q = q.where("shared", "==", true);
+    if (c === "reports" && uid && isTrainer()) q = q.where("sharedTo", "==", Cloud.user.uid);
     if (DATED_COLS.includes(c)) q = q.where("date", ">=", start);
     else if (from && c === "dexa") q = q.where("date", ">=", from);
     unsubs.push(q.onSnapshot(sn => {
@@ -7437,21 +7504,40 @@ async function savePayment(){
   const paid = Math.round(+P.paid * 100) / 100;
   if (!(paid > 0)) return toast("Enter the amount received.");
   if (paid > c.total + 0.5) return toast(`That's more than the total of ${rupee(c.total)}.`);
-  const date = today(), fy = finYear(date), ctr = gref("counters").doc("receipt-" + fy), payRef = gref("payments").doc(), memRef = gref("members").doc(m.id);
-  const due = Math.max(0, Math.round(((+m.due || 0) + c.total - paid) * 100) / 100);
+  if (P.saving) return;
+  /* The payment keeps one id for as long as this sheet is open, so pressing Save again (double tap, or a retry after
+     the connection dropped) finds the payment already saved instead of recording it twice. */
+  P.pid = P.pid || gref("payments").doc().id;
+  const date = today(), fy = finYear(date), ctr = gref("counters").doc("receipt-" + fy), payRef = gref("payments").doc(P.pid), memRef = gref("members").doc(m.id);
+  // Balance after this payment: a payment towards the balance takes it down; a plan payment adds the plan's total first.
+  const newDue = oldDue => Math.max(0, Math.round(((+oldDue || 0) + (c.dues ? 0 : c.total) - paid) * 100) / 100);
+  const due = newDue(m.due);
   const pay = clean({memberId: m.id, memberName: m.name || "", phone: m.phone || null, kind: c.dues ? "dues" : "plan", planId: c.dues ? null : c.pl.id, planName: c.dues ? "Balance payment" : c.pl.name, months: c.dues ? null : +c.pl.months,
     from: c.from, to: c.to, base: c.base, gstRate: c.dues ? 0 : c.rate, gst: c.gst, total: c.total, credit: c.credit || null, paid, due, mode: P.mode || "upi", ref: (P.ref || "").slice(0, 60) || null, date, by: Cloud.user.uid, byName: Cloud.me.name || ""});
   const upd = c.dues ? {due} : {planId: c.pl.id, planName: c.pl.name, months: +c.pl.months, fee: c.total, from: c.from, end: c.to, due, status: "active", leftOn: null, exitReason: null, exitNote: null};
-  let receipt = null;
+  let receipt = null, saved = pay;
+  P.saving = true;
   try {
     receipt = await Cloud.db.runTransaction(async tx => {
-      const sn = await tx.get(ctr); const n = (sn.exists ? +sn.data().n || 0 : 0) + 1;
+      // Reads first: this payment (already saved?), the member's balance as it is now in the database, the counter.
+      const ps = await tx.get(payRef);
+      if (ps.exists){ saved = ps.data(); return saved.receipt; }
+      const ms = await tx.get(memRef), sn = await tx.get(ctr);
+      if (!ms.exists) throw {code: "member-gone"};
+      const cur = +ms.data().due || 0;
+      if (c.dues && paid > cur + 0.5) throw {code: "over-balance", cur};
+      const fresh = newDue(cur);
+      const n = (sn.exists ? +sn.data().n || 0 : 0) + 1;
       const no = `${rcptPrefix()}/${fy}/${String(n).padStart(4, "0")}`;
-      tx.set(ctr, {n}); tx.set(payRef, {...pay, receipt: no, n}); tx.update(memRef, upd);
+      saved = {...pay, due: fresh};
+      tx.set(ctr, {n}); tx.set(payRef, {...saved, receipt: no, n}); tx.update(memRef, {...upd, due: fresh});
       return no;
     });
-  } catch(e){ return toast(/unavailable|offline|network/i.test(String(e && (e.code || e.message))) ? "Couldn't save: no internet. Receipts need a connection; try again when you're online." : "Couldn't save the payment: " + (e.code || "error")); }
-  S.sheet = {kind: "greceipt", p: {...pay, receipt, id: payRef.id}}; S.forceRender = true; render(); toast(`Payment saved · receipt ${receipt}`);
+  } catch(e){ P.saving = false;
+    if (e && e.code === "over-balance") return toast(`The balance is now ${rupee(e.cur)} (someone else may have just recorded a payment). Check the amount.`);
+    if (e && e.code === "member-gone") return toast("That member record no longer exists.");
+    return toast(/unavailable|offline|network/i.test(String(e && (e.code || e.message))) ? "Couldn't save: no internet. Receipts need a connection; try again when you're online." : "Couldn't save the payment: " + (e.code || "error")); }
+  S.sheet = {kind: "greceipt", p: {...saved, receipt, id: payRef.id}}; S.forceRender = true; render(); toast(`Payment saved · receipt ${receipt}`);
   if (!c.dues) await referralBonus(m);
 }
 function receiptHTML(p){

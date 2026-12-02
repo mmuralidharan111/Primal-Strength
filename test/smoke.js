@@ -32,7 +32,9 @@ function makeFirebase(){
   function runQuery(q){
     let rows = [...docs.entries()].filter(([p]) => isDirectChild(p, q.path)).map(([p, d]) => ({p, d}));
     const cmp = {"array-contains-any": (a, b) => Array.isArray(a) && a.some(x => b.includes(x)), "array-contains": (a, b) => Array.isArray(a) && a.includes(b), "==": (a, b) => a === b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b};
-    for (const [f, op, v] of q.wh) rows = rows.filter(r => cmp[op] ? r.d[f] != null && cmp[op](r.d[f], v) : true);
+    cmp["!="] = (a, b) => a !== b;
+    const fld = (d, f) => f.split(".").reduce((o, k) => o == null ? undefined : o[k], d);
+    for (const [f, op, v] of q.wh) rows = rows.filter(r => cmp[op] ? fld(r.d, f) != null && cmp[op](fld(r.d, f), v) : true);
     if (q.ob) rows.sort((a, b) => String(b.d[q.ob[0]]).localeCompare(String(a.d[q.ob[0]])) * (q.ob[1] === "desc" ? 1 : -1));
     if (q.lim) rows = rows.slice(0, q.lim);
     return rows;
@@ -540,6 +542,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await C.click('[data-act="rep-new"]'); await C.type("#rp-ldl", "99"); await C.click('[data-act="rep-save"]', "client saves private report"); await sleep(300);
   const reps = [...fb._docs.entries()].filter(([k]) => k.startsWith("users/u_asha/reports/"));
   check(reps.length === 2 && reps.filter(([, v]) => v.shared).length === 1, "one shared and one private report saved");
+  check(reps.some(([, v]) => v.shared && v.sharedTo === "u_coach") && reps.every(([, v]) => v.shared || !v.sharedTo), "a shared report names the trainer it's shared with");
   await T.click('[data-act="ttab"][data-v="clients"]'); await T.click('[data-act="open-client"]'); await T.click('[data-act="ctab"][data-v="health"]', "trainer Health tab"); await sleep(300);
   check(T.text().includes("HbA1c") && !T.text().includes("LDL"), "trainer sees only the shared report");
 
@@ -1112,7 +1115,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(alertsOf("u_meera").some(x => x.title === "is now training with you" && /Fresh start/.test(x.text)), "new trainer is told, including the fresh start");
   check(alertsOf("u_coach").some(x => x.title === "moved to another trainer"), "old trainer is told");
   check(!(fb._docs.get("users/u_asha/reports/" + "x") || null), "no reports touched by mistake");
-  check(![...fb._docs.entries()].some(([k, v]) => k.startsWith("users/u_asha/reports/") && v.shared && (v.date || "") < todayStr), "older shared health reports are un-shared on a fresh start");
+  check(![...fb._docs.entries()].some(([k, v]) => k.startsWith("users/u_asha/reports/") && (v.shared || v.sharedTo) && (v.date || "") < todayStr), "older shared health reports are un-shared on a fresh start");
   await sleep(3200);
   const linked = [...fb._docs.entries()].filter(([k, v]) => k.startsWith(G + "/members/") && v.uid === "u_asha");
   if (linked.length) check(linked.every(([, v]) => v.trainerId === "u_meera"), "the gym's member record follows the new trainer");
@@ -1501,6 +1504,60 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await O8.click(`[data-act="gl-open"][data-id="${lk8[0].split("/").pop()}"]`); await O8.click('[data-act="gl-won"]'); await O8.click('[data-act="g-msave"]', "enquiry joins"); await sleep(600);
   check((fb._docs.get("gyms/u_gita/tpoints/ld_" + lk8[0].split("/").pop()) || {}).pts === 100, "the trainer gets 100 points when their enquiry joins");
   TB.w.close(); CA.w.close(); CN.w.close(); O8.w.close();
+
+  /* ===== Architecture review fixes: balance payments, repeat saves, health data removal ===== */
+  step = "review-payments";
+  await db8.collection("gyms").doc("u_gita").collection("members").doc("dueM").set({name: "Due Person", phone: "98450 00777", due: 1000, status: "active", created: todayStr});
+  let OR = await signIn("gita@test.in", "secret4"); await sleep(400);
+  const payDues = async amt => {
+    OR.w.eval(`openSheet({kind: "gpay", mid: "dueM"})`); await sleep(200);
+    const sel = OR.$("#gp-plan"); sel.value = "dues"; sel.dispatchEvent(new OR.w.Event("change", {bubbles: true})); await sleep(150);
+    await OR.type("#gp-paid", String(amt)); await OR.click('[data-act="g-paysave"]', `pay ₹${amt} towards the balance`); await sleep(600);
+    await OR.click('[data-act="sheet-close"]'); await sleep(200);
+  };
+  const duePays = () => [...fb._docs.entries()].filter(([k, v]) => k.startsWith("gyms/u_gita/payments/") && v.memberId === "dueM").map(([k, v]) => ({id: k.split("/").pop(), ...v}));
+  await payDues(400);
+  check(fb._docs.get("gyms/u_gita/members/dueM").due === 600 && duePays()[0].due === 600, "owes ₹1,000, pays ₹400: ₹600 left (not ₹1,600)");
+  await payDues(600);
+  check(fb._docs.get("gyms/u_gita/members/dueM").due === 0 && duePays().length === 2, "paying the rest clears the balance");
+  await db8.collection("gyms").doc("u_gita").collection("members").doc("dueM").update({due: 500}); await sleep(400);
+  OR.w.eval(`openSheet({kind: "gpay", mid: "dueM"})`); await sleep(200);
+  { const sel = OR.$("#gp-plan"); sel.value = "dues"; sel.dispatchEvent(new OR.w.Event("change", {bubbles: true})); await sleep(150); }
+  await OR.type("#gp-paid", "200");
+  OR.w.eval("savePayment(); savePayment();"); await sleep(800);
+  check(duePays().length === 3 && fb._docs.get("gyms/u_gita/members/dueM").due === 300, "double-tapping Save records the payment once");
+  await OR.click('[data-act="sheet-close"]'); await sleep(200);
+  const lastPay = duePays().find(p => p.paid === 200);
+  OR.w.eval(`openSheet({kind: "gpay", mid: "dueM", pid: "${lastPay.id}"})`); await sleep(200);
+  { const sel = OR.$("#gp-plan"); sel.value = "dues"; sel.dispatchEvent(new OR.w.Event("change", {bubbles: true})); await sleep(150); }
+  await OR.type("#gp-paid", "200"); await OR.click('[data-act="g-paysave"]', "save again after the connection dropped"); await sleep(600);
+  check(duePays().length === 3 && fb._docs.get("gyms/u_gita/members/dueM").due === 300 && OR.text().includes(lastPay.receipt), "a retry finds the saved payment and shows the same receipt");
+  await OR.click('[data-act="sheet-close"]');
+  OR.w.eval(`openSheet({kind: "gpay", mid: "dueM"})`); await sleep(200);
+  { const sel = OR.$("#gp-plan"); sel.value = "dues"; sel.dispatchEvent(new OR.w.Event("change", {bubbles: true})); await sleep(150); }
+  await db8.collection("gyms").doc("u_gita").collection("members").doc("dueM").update({due: 100}); await sleep(100);
+  await OR.type("#gp-paid", "300"); await OR.click('[data-act="g-paysave"]', "pay more than the balance someone else just reduced"); await sleep(600);
+  check(duePays().length === 3 && fb._docs.get("gyms/u_gita/members/dueM").due === 100, "a payment larger than the live balance is refused");
+  OR.w.close();
+
+  step = "review-health-erase";
+  const ashaT = fb._docs.get("users/u_asha").trainerId;
+  await db8.collection("users").doc("u_asha").collection("sessions").doc("oldpain").set({id: "oldpain", date: dayStr(400), title: "Long ago", day: "A", week: 1, exercises: [], backPain: 4, pre: {backPain: 3}});
+  await db8.collection("users").doc("u_asha").collection("sessions").doc("oldpain2").set({id: "oldpain2", date: dayStr(300), title: "Sore knee", day: "A", week: 1, exercises: [], pain: {where: "knee", level: 6}});
+  await db8.collection("users").doc("u_asha").collection("body").doc("oldbody").set({id: "oldbody", date: dayStr(380), weight: 60, backPain: 2});
+  await db8.collection("users").doc("u_asha").collection("dexa").doc("olddexa").set({id: "olddexa", date: dayStr(500), lean: 40});
+  await db8.collection("trainers").doc(ashaT).collection("alerts").doc("painal").set({clientId: "u_asha", kind: "pain", title: "pain", date: dayStr(300), read: false, ts: 1});
+  await db8.collection("trainers").doc(ashaT).collection("alerts").doc("okal").set({clientId: "u_asha", kind: "workout", title: "finished", date: dayStr(2), read: false, ts: 2});
+  let CH = await signIn("asha@test.in", "secret2");
+  CH.w.eval("setHealthConsent(false)"); await sleep(2500);
+  const op = fb._docs.get("users/u_asha/sessions/oldpain"), op2 = fb._docs.get("users/u_asha/sessions/oldpain2");
+  check(op.backPain == null && op.pre.backPain == null && op2.pain == null && fb._docs.get("users/u_asha/body/oldbody").backPain == null, "pain details deleted from old history the phone never loaded");
+  check(!fb._docs.get("users/u_asha/dexa/olddexa") && ![...fb._docs.keys()].some(k => k.startsWith("users/u_asha/reports/")), "all scans and reports deleted");
+  check(!fb._docs.get(`trainers/${ashaT}/alerts/painal`) && !!fb._docs.get(`trainers/${ashaT}/alerts/okal`), "pain alerts sent to the trainer deleted; other alerts kept");
+  const hep = (fb._docs.get("users/u_asha").settings || {}).healthErasePending;
+  check(!hep, "nothing left pending" + (hep ? ` (pending: ${hep}; toast: ${(CH.$(".toast") || {}).textContent})` : ""));
+  check(CH.w.eval("eraseHealthCloud()") && await CH.w.eval("eraseHealthCloud()").then(f => f.length === 0), "a second pass finds nothing left to fail");
+  CH.w.close();
 
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });

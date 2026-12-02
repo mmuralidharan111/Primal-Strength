@@ -78,7 +78,7 @@ flowchart LR
 | `firebase.json` | Emulator configuration for the rules tests. |
 | `capacitor.config.json` | Android shell settings: WebView debugging off, mixed content off. |
 | `test/smoke.js` | End-to-end test: loads the app in jsdom with an in-memory Firebase stand-in and clicks through every role's flows. |
-| `test/rules.test.js` | 365 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
+| `test/rules.test.js` | 372 allow/deny checks of `firestore.rules` on Google's Firestore emulator, including a security-audit section. |
 | `.github/workflows/build-apk.yml` | CI: tests, Android build, signing, release, Pages deploy. |
 | `.github/workflows/rules-check.yml` | The same tests on `test/**` branches, with no release. |
 | `docs/play-data-safety.md` | Play Store Data safety answers, kept in step with the privacy policy. |
@@ -234,7 +234,7 @@ Security model, in short:
 - **Gym records** (`gyms/{gid}/…`) are readable and writable only by the gym's team: the owner (`isMe(gid)`) or a front desk with a staff record (`isDeskOf(gid)`, an `exists()` check). Trainers and members can't read them. Payment records are append-only for the front desk.
 - **Switching trainer:** the client's app changes `trainerId`, using the new trainer's invite code, so the same code rule applies. A gym owner can only create a move request (`transfers`). "Start fresh" sets `trainerFrom` on the client: the trainer may then read only log records with `date >= trainerFrom`, so trainer-side queries carry that bound (`attachData(..., from)`, `sinceFor()`).
 - **Community data** (`races`, race groups, `cityboard`, `emaillookup`) is readable by any signed-in user, so everything in it is opt in and limited to first name and initial, city and training totals; the app reads it with one-off `get()`s, never live listeners.
-- **Tests:** `test/rules.test.js` has 365 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
+- **Tests:** `test/rules.test.js` has 372 allow/deny checks, including cross-account reads and writes, trainer and owner scope, code takeover, and the retention collections.
 
 ## 7. Main data flows
 

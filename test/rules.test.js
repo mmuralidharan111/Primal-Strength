@@ -32,7 +32,8 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
     await setDoc(doc(db, "users/bob"), {role: "client", name: "Bob", trainerId: null, gymId: null, settings: {}, program: {days: []}});
     await setDoc(doc(db, "users/asha/sessions/s1"), {date: "2026-11-02", title: "Day A"});
     await setDoc(doc(db, "users/asha/reports/private"), {type: "blood", shared: false});
-    await setDoc(doc(db, "users/asha/reports/shared"), {type: "blood", shared: true});
+    await setDoc(doc(db, "users/asha/reports/shared"), {type: "blood", shared: true, sharedTo: "coach", date: "2026-11-01"});
+    await setDoc(doc(db, "users/asha/reports/oldflag"), {type: "blood", shared: true, date: "2026-10-01"});
     await setDoc(doc(db, "users/asha/dexa/d1"), {date: "2026-10-01"});
     await setDoc(doc(db, "public/asha"), {name: "Asha", trainerId: "coach", buddies: [], showOnBoard: false});
     await setDoc(doc(db, "public/bob"), {name: "Bob", trainerId: null, buddies: [], showOnBoard: false});
@@ -72,6 +73,7 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
     await setDoc(doc(db, "codes/OTHER999"), {trainerId: "coach2", name: "Other coach"});
     await setDoc(doc(db, "users/kiran"), {role: "client", name: "Kiran", trainerId: "coach", trainerCode: "ABC123", gymId: null, settings: {}, program: {days: []}});
     await setDoc(doc(db, "users/kiran/sessions/old"), {date: "2026-11-01", title: "Before the move"});
+    await setDoc(doc(db, "users/kiran/reports/oldrep"), {type: "blood", date: "2026-11-01", shared: true, sharedTo: "coach"});
     await setDoc(doc(db, "users/kiran/sessions/new"), {date: "2026-11-12", title: "After the move"});
     await setDoc(doc(db, "users/kiran/dexa/d1"), {date: "2026-10-01"});
     // build 8: a class with 1 space, an approved and an unapproved workout, a call outcome, enquiries
@@ -110,7 +112,12 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("trainer writes their client's DEXA scan", () => setDoc(doc(coach, "users/asha/dexa/d2"), {date: "2026-11-01"}));
   await allow("trainer reads their client's DEXA scan", () => getDoc(doc(coach, "users/asha/dexa/d1")));
   await deny("trainer reads a private health report", () => getDoc(doc(coach, "users/asha/reports/private")));
-  await allow("trainer reads a shared health report", () => getDoc(doc(coach, "users/asha/reports/shared")));
+  await allow("trainer reads a health report shared with them", () => getDoc(doc(coach, "users/asha/reports/shared")));
+  await allow("trainer lists the reports shared with them", () => getDocs(query(collection(coach, "users/asha/reports"), where("sharedTo", "==", "coach"))));
+  await deny("trainer reads a report only marked shared, without their name on it", () => getDoc(doc(coach, "users/asha/reports/oldflag")));
+  await deny("trainer lists every shared report", () => getDocs(query(collection(coach, "users/asha/reports"), where("shared", "==", true))));
+  await deny("client shares a report with someone who isn't their trainer", () => setDoc(doc(asha, "users/asha/reports/x9"), {type: "blood", shared: true, sharedTo: "mallory"}));
+  await allow("client shares a report with their trainer", () => setDoc(doc(asha, "users/asha/reports/x9"), {type: "blood", shared: true, sharedTo: "coach", date: "2026-11-02"}));
   await deny("gym owner reads a client's workouts", () => getDoc(doc(gita, "users/asha/sessions/s1")));
   await deny("gym owner reads a shared health report", () => getDoc(doc(gita, "users/asha/reports/shared")));
   await deny("client writes to an unknown collection", () => setDoc(doc(asha, "users/asha/secrets/x"), {a: 1}));
@@ -341,6 +348,8 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("the old trainer reads the client's workouts", () => getDoc(doc(coach, "users/kiran/sessions/new")));
   await allow("the new trainer reads the client's profile", () => getDoc(doc(coach3, "users/kiran")));
   await allow("the new trainer reads a workout from after the switch", () => getDoc(doc(coach3, "users/kiran/sessions/new")));
+  await deny("trainer change: the new trainer reads a report shared with the old trainer (before any tidy-up)", () => getDoc(doc(coach3, "users/kiran/reports/oldrep")));
+  await deny("trainer change: the old trainer reads the report they were shared", () => getDoc(doc(coach, "users/kiran/reports/oldrep")));
   await deny("fresh start: the new trainer reads a workout from before the switch", () => getDoc(doc(coach3, "users/kiran/sessions/old")));
   await allow("fresh start: the new trainer lists workouts from the switch date", () => getDocs(query(collection(coach3, "users/kiran/sessions"), where("date", ">=", "2026-11-10"))));
   await deny("fresh start: the new trainer lists all workouts", () => getDocs(collection(coach3, "users/kiran/sessions")));

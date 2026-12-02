@@ -73,7 +73,12 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 - He is not a developer. Write to him in plain English, short, no jargon; explain anything he must do in the Firebase/GitHub consoles step by step.
 - **Backlog process (standing instruction):** he batches requests into `BACKLOG.md` and releases a build once 4–5 items are agreed. **Whenever he asks for changes or additions, go through each backlog item and ask whether it should go into the next build.** Don't start building until he says go.
-- After a release: give the APK link, say what changed, and say whether the database rules changed (if so, give the full rules to paste).
+- **Release checklist (agreed 2 Dec 2026).** Before starting work Manas will want released (not only when he says "release"), check what the release needs and tell him up front, so he can sort it out while the work is built:
+  1. Will the database rules change? If so, is automatic publishing working: did the last release's `rules` job say "published and checked" (its run summary or annotations)? If it warned or failed, tell Manas now what to fix (usually the `FIREBASE_SERVICE_ACCOUNT` secret; see `docs/HANDBOOK.md` section 3).
+  2. Anything else only he can do (a console setting, a key, a decision, a machine model)? List it at the start, not at the end.
+  3. Before pushing to `main`: unit tests, smoke test and rules tests all pass locally, then a manual CI run on the branch passes (`build-apk.yml` via workflow_dispatch). New smoke tests set up their own state: open the exact tab or screen they check, and never rely on a pop-up message still being on screen.
+  4. Push to `main`, wait for the run, then check every job (build, release, web, rules), not just the overall result.
+- After a release: give the APK link, say what changed, and say whether the database rules changed. If they changed and the rules job didn't say "published and checked", give the full rules to paste.
 - He prefers metric units and India context (₹, GST, Indian cities).
 
 ## Current state (24 Nov 2026)

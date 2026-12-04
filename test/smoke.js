@@ -228,7 +228,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(A.text().includes("Know your recent best lifts?") && !!A.$('[data-act="ob-skipq"]'), "strength numbers are optional (experienced lifters only)");
   await A.type("#ob-squat-kg", "100"); await A.type("#ob-squat-reps", "5"); await A.type("#ob-bench-kg", "80"); await A.type("#ob-bench-reps", "5");
   await A.click('[data-act="ob-next"]', "build plan");
-  check(A.text().includes("here's your plan") && A.text().includes("In the next 4 weeks") && A.text().includes("Your first workout"), "plan screen leads with the outcome and the first workout");
+  check(/here's your plan/i.test(A.text()) && A.text().includes("In the next 4 weeks") && A.text().includes("Your first workout"), "plan screen leads with the outcome and the first workout");
   check(!/RIR \d/.test(A.$("main").textContent.replace(A.$("details") ? A.$("details").textContent : "", "")), "no gym jargon (RIR) on the plan screen");
   await A.click('[data-act="ob-all"]', "see all workouts");
   check(A.text().includes("Goblet squat") && !A.text().includes("Back squat ["), "back answer swaps to a back-friendly squat");
@@ -319,6 +319,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   A.$("#pf-sport").value = "triathlon"; A.$("#pf-sport2").value = "running";
   await A.click('[data-act="profile-save"]', "save sport"); await sleep(200);
   if (A.$('[data-act="sheet-close"]')) await A.click('[data-act="sheet-close"]');
+  A.w.eval("S.profile.settings.gsHidden = true");   // no workouts since "start over": skip the first-days list to see the rings
   await A.click('[data-act="tab"][data-v="today"]');
   check(A.text().includes("Triathlon this week") && A.text().includes("Swim") && A.text().includes("Bike"), "Today shows swim, bike and run targets for a triathlete");
   check(A.text().includes("Swim + bike + run"), "weekly ring is labelled for the sport");

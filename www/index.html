@@ -3680,6 +3680,7 @@ async function onAuth(u){
   const had = !!Cloud.user;
   stopListeners(); Cloud.user = u; Cloud.me = null;
   if (u && S.guest){ S.guest = false; lsSet("ps-guest", ""); S.view = "today"; S.ob = null; }
+  if (u) S.authPage = null;   // signing out later starts again from the welcome screen
   Net.err = null; SaveQ.failed = null; SaveQ.pending = 0; SaveQ.shownWaiting = false; sqResume(); sbarRender();
   if (!u){
     if (!had) return;
@@ -7859,7 +7860,7 @@ function importSheet(){
     ${R.skipped.length ? `<details><summary class="small"><b>Skipped rows (${R.skipped.length})</b></summary>${R.skipped.slice(0, 50).map(x => `<div class="small">Row ${x.line}${x.name ? ` · ${esc(x.name)}` : ""}: ${esc(x.why)}</div>`).join("")}</details>` : ""}
     ${R.header ? "" : `<span class="small muted">No header row found, so the columns were read as: name, phone, plan, end date, balance due.</span>`}
     ${n ? `<button class="btn primary block" data-act="gi-go">Add ${n} member${n === 1 ? "" : "s"}</button>` : ""}
-    <button class="btn block" data-act="gi-back">Back</button>`;
+    <div class="grid2"><button class="btn" data-act="gi-back">Back</button><button class="btn" data-act="sheet-close">Close</button></div>`;
 }
 function importCheck(){
   const rows = Core.parseTable(S.sheet.text || "");

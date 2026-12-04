@@ -4,6 +4,31 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
+## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11")
+
+Goal: a new person gets something useful fast, and the common case (a gym member with a trainer's code) is the main path. Not yet agreed for a build.
+
+**Athletes**
+1. Trainer code first: the first questionnaire question is "Did your trainer or gym give you a code?" (Yes → code box). Fix the plan screen's outdated "Settings → Trainer" wording.
+2. Invite links and QR: trainer's "Share invite on WhatsApp" sends a link that opens the app with the code filled in (`?code=`), plus a QR code to show at the gym. Note: on Android the link opens the website version (opening the installed app from a link needs app-link setup on a domain we control; GitHub Pages project sites can't host it), so the web page should offer "Open in the app" or carry the code into sign-up.
+3. Shorter start: privacy screen = privacy only; country guessed and moved into the questionnaire; ask age once (date of birth and age are duplicated today); optional parts can be done later.
+4. Sport list: 6 common sports + "More sports"; one-choice questions move on as soon as an answer is tapped (no scrolling to Next).
+5. First week Today: a "Getting started" checklist (first workout, add weight, connect trainer, reminders) instead of quests, rings, points and rank; those appear after the first workout.
+6. "Start today" as well as "Start Monday" on the plan screen.
+
+**Trainers**
+7. Setup checklist for a new trainer: share invite, profile photo and WhatsApp number, first program, first class.
+8. WhatsApp share button on the trainer's invite code card (with 2).
+
+**Gym owners**
+9. Setup checklist with progress on an empty dashboard: gym details and GSTIN, plans, UPI ID, invite trainers, front-desk code, add members.
+10. Import members from Excel/CSV (name, phone, plan, end date, balance due), with a preview and duplicate check by phone. Biggest barrier for a gym switching from a register or another tool.
+
+**Sign-up**
+11. "Who are you?" first (athlete, trainer, gym owner, front desk as four big buttons), then a short form for that role only.
+
+My priority picks: 1, 2, 10, 9, 5.
+
 ## Architecture review follow-ups (review of 30 Nov 2026; agreed 2 Dec 2026)
 
 The outside architecture review (PDF, findings F01–F10). F01 payments, F03 trainer change/report sharing and F04 health-data removal are fixed in the classes build. The rest, for build 9 and later:

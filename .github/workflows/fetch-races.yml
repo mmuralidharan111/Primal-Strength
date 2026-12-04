@@ -1,9 +1,8 @@
 # Weekly online look for races: adds new races from the approved sources in tools/race-sources.json
 # to the app's race calendar. Needs the repo secret FIREBASE_SERVICE_ACCOUNT; without it, it does nothing.
 name: Weekly race look
+# Weekly schedule switched off 4 Dec 2026 (dropped in the strategy review); can still be run by hand.
 on:
-  schedule:
-    - cron: "17 21 * * 0"   # Sundays 21:17 UTC (Monday 02:47 in India)
   workflow_dispatch:
 permissions:
   contents: read

@@ -4,6 +4,14 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
+## Next build (agreed 4 Dec 2026, from the strategy document "Problem & Product Strategy for Gym Owners and Trainers")
+1. Session packs for personal training: a trainer sets up a pack for an athlete (e.g. 12 sessions, ₹6,000, valid 45 days); sessions left shown to both; each session marked Attended / No-show / Late cancel, counted against the pack by the trainer's policy; renewal alert with a ready WhatsApp message at 2 sessions left or 7 days to go; payment by UPI QR (no gateway); no-show rate per athlete for the last 30 days.
+2. Program templates trainers save themselves and reuse for other athletes.
+3. Share a workout on WhatsApp (as text).
+4. Training-volume trend in the retention radar (e.g. "volume down 35% over 3 weeks") alongside visit frequency.
+5. Turn off (hide, don't delete) the race calendar, city board and DEXA scan tracking; can be switched back on if a gym asks.
+Later (needs the paid Firebase plan, keys or verification): AI-drafted nudges, Razorpay payment links with automatic "paid", WhatsApp channel for members without the app, pricing tiers. Dropped: fingerprint check-in, the weekly race search (job's schedule switched off 4 Dec 2026), deeper billing (payroll, more GST features).
+
 ## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11") — BUILT in the onboarding build (see Built)
 
 Goal: a new person gets something useful fast, and the common case (a gym member with a trainer's code) is the main path. Not yet agreed for a build.
@@ -145,9 +153,9 @@ Builds in order. Each groups items that share setup; later builds depend on earl
     - Consistency: athlete meets their weekly workout target 4 weeks in a row: +20.
   - Engagement (proposed): athlete attends 8+ classes in a month: +10; athlete takes part in a race or competition (logged result): +20; athlete earns the gym's season badge: +20; athlete completes a trainer challenge: +10.
   - Caps so points can't be farmed: per-athlete monthly cap (e.g. 100 points per athlete per month from progress and engagement); owner can review and remove any entry.
-- Fingerprint check-in waits until Manas has the terminal's make and model (most Indian gyms use eSSL / ZKTeco, which share one "push" method, so the bridge can likely be built for both).
+- ~~Fingerprint check-in waits until Manas has the terminal's make and model~~ Dropped 4 Dec 2026.
 
-**Fingerprint check-in and class booking (moved from build 7)**
+**Fingerprint check-in — DROPPED 4 Dec 2026** (strategy review: door/attendance hardware is what billing vendors already sell; class booking was built in build 8). Notes kept below for reference.
 - Fingerprint (decided 1 Dec 2026: a free program on the front-desk PC, no Blaze plan): a small Windows program ("Primal Strength desk bridge") that the fingerprint terminal (eSSL / ZKTeco, set to send punches to a server on the local network) talks to. It signs in with a front-desk account (so the normal database rules apply; no secret keys), matches the terminal's user number to the member record (the desk enters each member's fingerprint ID once, like the card number), and records the check-in (how: "finger") and its gym points. Runs only while the PC is on; punches made while it's off are picked up from the terminal when it starts again. Built in CI as a downloadable .exe. Needs from Manas: the terminal's make and model, and a Windows PC at the desk that stays on during gym hours on the same network as the terminal.
 - Class booking: members book classes in the app with a limit on spaces and a waitlist; trainers see who's coming; no-shows tracked.
 

@@ -1,6 +1,6 @@
 # Play Console: Data safety answers
 
-Ready to paste into Play Console → App content → Data safety when the app goes on the Play Store. Matches privacy policy v1.8 (`www/privacy.html`). Re-check this file whenever the app starts collecting something new, and before switching on App Check with reCAPTCHA (see the end).
+Ready to paste into Play Console → App content → Data safety when the app goes on the Play Store. Matches privacy policy v1.9 (`www/privacy.html`). Re-check this file whenever the app starts collecting something new, and before switching on App Check with reCAPTCHA (see the end).
 
 ## Data collection and security
 

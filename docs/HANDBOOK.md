@@ -38,7 +38,7 @@ What runs the app, who controls it, how releases work, and what to do when somet
 
 ## 3. One-time setup: automatic rules publishing
 
-Until this is done, every release warns "Database rules not published" and the rules must be pasted into Firebase by hand (Firestore → Rules → Publish).
+**Done on 4 December 2026** (the key was added and a test publish read the live rules back correctly). If the key is ever replaced, follow these steps again; until it works, releases warn "Database rules not published" and the rules must be pasted into Firebase by hand (Firestore → Rules → Publish).
 
 1. Firebase console → ⚙️ Project settings → **Service accounts** → **Generate new private key**. A `.json` file downloads.
 2. GitHub → the repo → Settings → Secrets and variables → Actions → **New repository secret**:

@@ -127,11 +127,53 @@ async function load(fb){
 }
 
 // The privacy screen every new user sees before anything else
-async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {}){
+async function agree(X, {health = true, staff = false} = {}){
   check(X.text().includes("Your privacy"), "privacy and consent screen shown");
-  if (!staff){ if (dob) await X.type("#cg-dob", dob); if (health) X.$("#cg-health").checked = true; }
   X.$("#cg-agree").checked = true;
   await X.click('[data-act="cg-go"]', "agree and continue"); await sleep(300);
+  // storing health data is its own question in the questionnaire; tests that skip the questions answer it here
+  if (!staff && health){ X.w.eval("setHealthChoice(true)"); await sleep(150); }
+}
+// Answers the one-question-per-screen questionnaire up to the plan (o = the answers; anything missing gets a default)
+async function quiz(X, o = {}){
+  for (let n = 0; n < 40; n++){
+    const at = X.w.eval("S.ob && S.ob.at"); if (!at || at === "plan") return at;
+    const pick = (k, v) => X.click(`[data-act="ob-pick"][data-k="${k}"][data-v="${v}"]`);
+    if (at === "code"){ if (o.code){ await X.click('[data-act="ob-code-yes"]'); await X.type("#ob-code", o.code); await X.click('[data-act="ob-code-go"]'); } else await X.click('[data-act="ob-code-no"]'); }
+    else if (at === "tname"){ await X.type("#ob-tname", o.name || "Pat"); await X.click('[data-act="ob-next"]'); }
+    else if (at === "goal") await pick("goal", o.goal || "fitness");
+    else if (at === "event") await pick("event", o.event || "10k");
+    else if (at === "evdate") await X.click('[data-act="ob-skipq"]');
+    else if (at === "sport"){ const sp = o.sport || "general"; if (!X.$(`[data-act="ob-sport"][data-v="${sp}"]`)) await X.click('[data-act="ob-more"]'); await X.click(`[data-act="ob-sport"][data-v="${sp}"]`); }
+    else if (at === "experience") await pick("experience", o.experience || "some");
+    else if (at === "days") await pick("days", o.days || 3);
+    else if (at === "mins") await pick("mins", o.mins || 60);
+    else if (at === "equipment") await pick("equipment", o.equipment || "gym");
+    else if (at === "age") await pick("ageb", o.ageb || "35");
+    else if (at === "sex") await pick("sex", o.sex || "");
+    else if (at === "height" || at === "weight"){ if (o[at]){ const el = X.$("#ob-" + at); el.value = o[at]; el.dispatchEvent(new X.w.Event("input", {bubbles: true})); await X.click('[data-act="ob-next"]'); } else await X.click('[data-act="ob-skipq"]'); }
+    else if (at === "healthq") await X.click(`[data-act="ob-health"][data-v="${o.health ? "yes" : "no"}"]`);
+    else if (at === "health") await X.click('[data-act="ob-next"]');
+    else if (at === "pain"){ for (const q of o.pain || []) await X.click(`[data-act="ob-pain"][data-v="${q}"]`); await X.click('[data-act="ob-next"]'); }
+    else if (at === "lifts"){ for (const [k, kg, r] of o.lifts || []){ await X.type(`#ob-${k}-kg`, kg); await X.type(`#ob-${k}-reps`, r); } await X.click(o.lifts ? '[data-act="ob-next"]' : '[data-act="ob-skipq"]'); }
+    await sleep(20);
+  }
+}
+// New athlete with an account: welcome → who are you → privacy → (trainer code) → skip or answer the questions → save the plan
+async function signUpAthlete(X, {email, pass, name, code, health = true, answers = null} = {}){
+  await X.click('[data-act="w-start"]', "get started"); await X.click('[data-act="w-role"][data-v="client"]', "I train");
+  await agree(X, {health});
+  if (code){ await X.click('[data-act="ob-code-yes"]'); await X.type("#ob-code", code); await X.click('[data-act="ob-code-go"]', "trainer's code"); if (X.$("#ob-tname")){ await X.type("#ob-tname", name || "Pat"); await X.click('[data-act="ob-next"]'); } }
+  else { await X.click('[data-act="ob-code-no"]', "no trainer code"); if (name) X.w.eval(`S.profile.settings.name = ${JSON.stringify(name)}`); }
+  if (answers){ await quiz(X, answers); await X.click('[data-act="ob-start"][data-v="today"]', "start the plan"); }
+  else await X.click('[data-act="ob-skip"]', "skip the questions");
+  check(X.text().includes(answers ? "Save your plan" : "Create your account") && !X.$("#a-name"), "account is created at the end, with no name question");
+  await X.type("#a-email", email); await X.type("#a-pass", pass); await X.click('[data-act="auth-go"]', "create account"); await sleep(900);
+}
+async function signUpStaff(X, role, {name, email, pass, gym} = {}){
+  await X.click('[data-act="w-start"]', "get started"); await X.click(`[data-act="w-role"][data-v="${role}"]`, `I'm a ${role}`);
+  await X.type("#a-name", name); await X.type("#a-email", email); await X.type("#a-pass", pass); if (gym) await X.type("#a-gym", gym);
+  await X.click('[data-act="auth-go"]', `create ${role} account`); await sleep(800);
 }
 
 (async () => {
@@ -159,35 +201,44 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
     check(r.wa === "https://wa.me/91" && r.ytFrame && r.png && r.btn === "xcolor:red", "safety net keeps normal links, YouTube demo videos, images, buttons and styles");
     check(!A.w.pwned, "nothing ran"); }
   step = "consent";
-  check(!A.$('[data-act="tab"]') && !A.text().includes("I'm your Primal Strength coach"), "nothing opens before the privacy screen");
+  check(!A.$('[data-act="tab"]') && !A.text().includes("What's your main goal?"), "nothing opens before the privacy screen");
   await A.click('[data-act="cg-go"]'); await sleep(100);
   check(A.text().includes("Your privacy"), "can't continue without agreeing to the policy");
-  await agree(A);
+  check(!A.$("#cg-dob") && !A.$("#cg-health") && A.text().includes("Country:"), "privacy screen is short: no date of birth, health data asked separately, country guessed");
+  await agree(A, {health: false});
   step = "onboarding";
-  check(A.text().includes("I'm your Primal Strength coach"), "after consent the coach questionnaire opens");
-  await A.type("#ob-name", "Manas");
-  await A.click('[data-act="ob-next"]', "start questionnaire");
-  check(A.text().includes("What's your sport?") && A.$$('[data-act="ob-sport"]').length === 19, "sport step lists all 19 sports");
-  check(A.$('[data-act="ob-next"]').disabled, "can't continue without picking a sport");
-  await A.click('[data-act="ob-sport"][data-v="general"]', "pick general fitness");
-  await A.click('[data-act="ob-next"]');
+  check(A.text().includes("What's your main goal?") && !A.$("#ob-name"), "after consent the questions start straight away, with no name question");
   await A.click('[data-act="ob-pick"][data-k="goal"][data-v="strength"]', "pick goal");
-  await A.click('[data-act="ob-next"]');
+  check(A.text().includes("What's your sport?") && A.$$('[data-act="ob-sport"]').length === 6, "one question per screen: tapping an answer moves on; sport shows the 6 most common first");
+  await A.click('[data-act="ob-more"]', "more sports"); check(A.$$('[data-act="ob-sport"]').length === 19, "More sports lists all 19");
+  await A.click('[data-act="ob-sport"][data-v="general"]', "pick general fitness");
   await A.click('[data-act="ob-pick"][data-k="experience"][data-v="experienced"]', "pick experience");
-  await A.click('[data-act="ob-next"]');
-  await A.click('[data-act="ob-pick"][data-k="days"][data-v="3"]', "pick days"); await A.click('[data-act="ob-next"]');
-  await A.click('[data-act="ob-pick"][data-k="equipment"][data-v="gym"]', "pick equipment"); await A.click('[data-act="ob-next"]');
-  await A.type("#ob-age", "45"); await A.type("#ob-weight", "86"); await A.click('[data-act="ob-next"]');
-  await A.click('[data-act="ob-pain"][data-v="back"]', "flag lower back"); await A.click('[data-act="ob-next"]');
+  await A.click('[data-act="ob-pick"][data-k="days"][data-v="3"]', "pick days");
+  check(A.text().includes("How long can each workout be?"), "days and minutes are separate questions");
+  await A.click('[data-act="ob-pick"][data-k="mins"][data-v="60"]'); await A.click('[data-act="ob-pick"][data-k="equipment"][data-v="gym"]', "pick equipment");
+  check(A.text().includes("How old are you?") && !A.$('input[type="date"]'), "age is asked with tap buttons, not a date box");
+  await A.click('[data-act="ob-pick"][data-k="ageb"][data-v="45"]'); await A.click('[data-act="ob-pick"][data-k="sex"][data-v="male"]');
+  check(!!A.$('input[type="range"]#ob-height') && A.text().includes("172 cm"), "height uses a slider with a sensible starting value");
+  await A.click('[data-act="ob-step"][data-k="height"][data-d="1"]'); check(A.text().includes("173 cm"), "+ button nudges the value"); await A.click('[data-act="ob-next"]');
+  { const el = A.$("#ob-weight"); el.value = 86; el.dispatchEvent(new A.w.Event("input", {bubbles: true})); } await A.click('[data-act="ob-next"]');
+  check(A.text().includes("take health conditions and injuries into account"), "storing health data is asked as its own question");
+  await A.click('[data-act="ob-health"][data-v="yes"]', "yes, store health data");
+  check(A.w.eval("healthOK()") && A.text().includes("Do any of these apply"), "agreeing turns on health data and the health check follows");
+  await A.click('[data-act="ob-next"]'); await A.click('[data-act="ob-pain"][data-v="back"]', "flag lower back"); await A.click('[data-act="ob-next"]');
+  check(A.text().includes("Know your recent best lifts?") && !!A.$('[data-act="ob-skipq"]'), "strength numbers are optional (experienced lifters only)");
   await A.type("#ob-squat-kg", "100"); await A.type("#ob-squat-reps", "5"); await A.type("#ob-bench-kg", "80"); await A.type("#ob-bench-reps", "5");
   await A.click('[data-act="ob-next"]', "build plan");
-  check(A.text().includes("here's your plan"), "plan screen shown");
+  check(A.text().includes("here's your plan") && A.text().includes("In the next 4 weeks") && A.text().includes("Your first workout"), "plan screen leads with the outcome and the first workout");
+  check(!/RIR \d/.test(A.$("main").textContent.replace(A.$("details") ? A.$("details").textContent : "", "")), "no gym jargon (RIR) on the plan screen");
+  await A.click('[data-act="ob-all"]', "see all workouts");
   check(A.text().includes("Goblet squat") && !A.text().includes("Back squat ["), "back answer swaps to a back-friendly squat");
   check(/@ \d+(\.\d)? kg/.test(A.text()), "target weights calculated from strength numbers");
-  check(A.text().includes("Work with a trainer"), "plan recommends a trainer");
-  await A.click('[data-act="ob-start"]', "start plan");
+  check(A.text().includes("A trainer can build your full program"), "plan recommends a trainer");
+  check(!!A.$('[data-act="ob-start"][data-v="today"]'), "the plan can start today");
+  await A.click('[data-act="ob-start"][data-v="today"]', "start plan today");
   step = "offline";
-  check(A.text().includes(", Manas"), "home greets the user by name");
+  check(A.w.eval("weekOf(today())") === 1, "starting today makes this week week 1");
+  check(A.text().includes("Getting started") && !A.text().includes("This week's quest") && A.text().includes("1 of 3 done"), "first days show a Getting started list (weight already entered), not quests and points");
   check(A.text().includes("starter block"), "home mentions the starter block");
   for (const v of ["workouts", "cardio", "body", "progress", "today"]){ await A.click(`[data-act="tab"][data-v="${v}"]`, `tab ${v}`); }
   await A.click('[data-act="openday"]', "open next workout");
@@ -222,7 +273,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   step = "start-over";
   await A.click('[data-act="ask-reset"]', "start over button");
   await A.click('[data-act="confirm-yes"]', "confirm start over"); await sleep(300);
-  check(A.text().includes("I'm your Primal Strength coach"), "after start over the coach questionnaire runs again");
+  check(A.text().includes("What's your main goal?"), "after start over the coach questionnaire runs again");
   await A.click('[data-act="ob-skip"]', "skip questionnaire");
   await A.click('[data-act="tab"][data-v="today"]');
   check(A.text().includes("Let's set up your training") && !A.$('[data-act="openday"]'), "no default program: Today shows the get-started choices");
@@ -361,18 +412,11 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "sport-onboarding";
   let SW = await load(null);
-  await agree(SW);
-  await SW.type("#ob-name", "Meera"); await SW.click('[data-act="ob-next"]');
-  await SW.click('[data-act="ob-sport"][data-v="swimming"]', "pick swimming");
-  check(!!SW.$("#ob-sport2"), "second sport offered once a main sport is picked");
-  await SW.click('[data-act="ob-next"]');
-  await SW.click('[data-act="ob-pick"][data-k="goal"][data-v="fitness"]'); await SW.click('[data-act="ob-next"]');
-  await SW.click('[data-act="ob-pick"][data-k="experience"][data-v="some"]'); await SW.click('[data-act="ob-next"]');
-  await SW.click('[data-act="ob-pick"][data-k="days"][data-v="4"]'); await SW.click('[data-act="ob-next"]');
-  await SW.click('[data-act="ob-pick"][data-k="equipment"][data-v="gym"]'); await SW.click('[data-act="ob-next"]');
-  await SW.click('[data-act="ob-next"]'); await SW.click('[data-act="ob-next"]'); await SW.click('[data-act="ob-next"]', "build swimmer's plan");
+  await agree(SW, {health: false});
+  check(await quiz(SW, {goal: "fitness", sport: "swimming", experience: "some", days: 4}) === "plan", "questionnaire reaches the plan");
+  await SW.click('[data-act="ob-all"]');
   check(SW.text().includes("Swimming — 8 weeks") && SW.text().includes("Swim intervals") && SW.text().includes("Dryland strength"), "swimmer gets a swimming starter program");
-  await SW.click('[data-act="ob-start"]');
+  await SW.click('[data-act="ob-start"][data-v="today"]');
   check(SW.w.eval("S.profile.settings.intake.sport") === "swimming", "sport saved to the profile");
   await SW.click('[data-act="tab"][data-v="today"]');
   check(SW.text().includes("Swimming this week") && SW.text().includes("/ 8,000 m"), "swimmer's weekly target is metres swum");
@@ -382,11 +426,11 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   step = "trainer-signup";
   const fb = makeFirebase();
   let T = await load(fb);
-  check(T.text().includes("Train with a plan"), "signed-out app opens on the sign-up page");
+  check(T.text().includes("Your coach's plan, in your pocket") && !!T.$(".heromock") && !T.$("#a-email"), "welcome screen shows the app and the outcome, not a sign-in form");
   check(!T.$('[data-act="tab"]'), "app content is hidden until signed in");
-  await T.click('[data-act="auth-role"][data-v="trainer"]', "pick trainer role");
-  await T.type("#a-name", "Coach Ravi"); await T.type("#a-email", "coach@test.in"); await T.type("#a-pass", "secret1");
-  await T.click('[data-act="auth-go"]', "create trainer account"); await sleep(600);
+  await T.click('[data-act="w-start"]'); check(T.text().includes("Who are you?") && T.$$('[data-act="w-role"]').length === 4, "first question: who are you");
+  await T.click('[data-act="w-back"]');
+  await signUpStaff(T, "trainer", {name: "Coach Ravi", email: "coach@test.in", pass: "secret1"});
   check(!T.text().includes("Confirm your email"), "no email confirmation step");
   await agree(T, {staff: true});
   check(!!fb._docs.get("users/u_coach").consent && fb._docs.get("users/u_coach").consent.v === 1, "trainer's consent saved");
@@ -398,15 +442,10 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "client-signup";
   let C = await load(makeFirebase());      // client's phone: same backend, its own sign-in
-  await C.type("#a-name", "Asha"); await C.type("#a-email", "asha@test.in"); await C.type("#a-pass", "secret2");
-  await C.click('[data-act="auth-go"]', "create client account"); await sleep(600);
-  await agree(C);
-  check(fb._docs.get("users/u_asha").consent.health === true && fb._docs.get("users/u_asha").settings.intake.dob === "1985-04-12", "client's consent and date of birth saved");
-  check(C.text().includes("Hi Asha"), "new client greeted by name in the questionnaire");
-  await C.click('[data-act="ob-havetrainer"]', "client says they have a trainer's code"); await sleep(200);
-  await C.type("#t-code", inviteCode);
-  await C.click('[data-act="connect-trainer"]', "connect to trainer"); await sleep(400);
-  check(fb._docs.get("users/u_asha").trainerId === "u_coach", "client linked to trainer");
+  await signUpAthlete(C, {email: "asha@test.in", pass: "secret2", code: inviteCode, name: "Asha", health: true});
+  await sleep(600);
+  check(fb._docs.get("users/u_asha").consent.health === true && fb._docs.get("users/u_asha").name === "Asha", "client's consent saved, and the name given for the trainer");
+  check(fb._docs.get("users/u_asha").trainerId === "u_coach", "the trainer's code given before the account existed connects automatically");
 
   step = "trainer-builds-program";
   await sleep(300);
@@ -486,11 +525,8 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   const ashaCode = fb._docs.get("users/u_asha").buddyCode;
   check(!!ashaCode, "buddy code created");
   let B = await load(makeFirebase());
-  await B.type("#a-name", "Ben Thomas"); await B.type("#a-email", "ben@test.in"); await B.type("#a-pass", "secret3");
-  await B.click('[data-act="auth-go"]', "create buddy account"); await sleep(600);
-  await agree(B, {health: false, dob: ""});
-  check(!!fb._docs.get("users/u_ben").consent, "date of birth is optional");
-  await B.click('[data-act="ob-skip"]', "buddy skips questionnaire"); await sleep(200);
+  await signUpAthlete(B, {email: "ben@test.in", pass: "secret3", name: "Ben Thomas", health: false});
+  check(!!fb._docs.get("users/u_ben").consent && fb._docs.get("users/u_ben").consent.health == null, "consent saved; health data not stored unless chosen");
   check(B.text().includes("Let's set up your training") && !!B.$("#e-tcode"), "new account without a program sees questionnaire and trainer-code options");
   await B.click('[data-act="tab"][data-v="squad"]'); await sleep(300);
   await B.type("#buddy-code", ashaCode); await B.click('[data-act="buddy-add"]', "add buddy by code"); await sleep(500);
@@ -508,7 +544,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(!fb._docs.get("users/u_ben") && !fb._docs.get("public/u_ben") && !fb.accounts["ben@test.in"], "account, profile, summary and login deleted");
   check(![...fb._docs.keys()].some(k => k.startsWith("users/u_ben/")), "all of the deleted user's records gone");
   check(!(fb._docs.get("public/u_asha").buddies || []).includes("u_ben"), "deleted user removed from their buddy's list");
-  check(B.text().includes("Train with a plan"), "after deletion the app returns to the sign-up page");
+  check(B.text().includes("Your coach's plan"), "after deletion the app returns to the welcome page");
   await C.click('[data-act="tab"][data-v="today"]'); await sleep(200);
   check(C.text().includes("high-fived"), "client sees the high-five");
   B.w.close();
@@ -560,9 +596,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "gym-owner";
   let O = await load(makeFirebase());
-  await O.click('[data-act="auth-role"][data-v="owner"]', "pick gym owner role");
-  await O.type("#a-name", "Gita Owner"); await O.type("#a-email", "gita@test.in"); await O.type("#a-pass", "secret4"); await O.type("#a-gym", "Primal Gym HSR");
-  await O.click('[data-act="auth-go"]', "create owner account"); await sleep(800);
+  await signUpStaff(O, "owner", {name: "Gita Owner", email: "gita@test.in", pass: "secret4", gym: "Primal Gym HSR"});
   await agree(O, {staff: true}); await sleep(300);
   const gcode = (fb._docs.get("users/u_gita") || {}).gymCode;
   check(fb._docs.get("gyms/u_gita") && fb._docs.get("gyms/u_gita").name === "Primal Gym HSR" && !!gcode, "gym and gym code created");
@@ -670,7 +704,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "owner-attendance";
   let O2 = await load(makeFirebase());
-  await O2.click('[data-act="auth-mode"][data-v="in"]'); await O2.type("#a-email", "gita@test.in"); await O2.type("#a-pass", "secret4");
+  await O2.click('[data-act="w-signin"]'); await O2.type("#a-email", "gita@test.in"); await O2.type("#a-pass", "secret4");
   await O2.click('[data-act="auth-go"]', "owner signs in"); await sleep(800);
   await O2.click('[data-act="otrainer"]', "open trainer"); await sleep(300);
   check(O2.text().includes("Attendance") && O2.text().includes("Asha") && O2.text().includes("All members"), "gym owner sees the trainer's attendance for billing");
@@ -772,7 +806,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "retention-owner";
   let O3 = await load(makeFirebase());
-  await O3.click('[data-act="auth-mode"][data-v="in"]'); await O3.type("#a-email", "gita@test.in"); await O3.type("#a-pass", "secret4");
+  await O3.click('[data-act="w-signin"]'); await O3.type("#a-email", "gita@test.in"); await O3.type("#a-pass", "secret4");
   await O3.click('[data-act="auth-go"]', "owner signs in"); await sleep(800);
   check(O3.text().includes("At risk or inactive") && O3.text().includes("New (first 60 days)"), "owner dashboard shows at-risk and new-member counts");
   await O3.click('[data-act="otrainer"]'); await sleep(200);
@@ -788,7 +822,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   step = "gym-setup";
   const G = "gyms/u_gita";
   let O4 = await load(makeFirebase());
-  await O4.click('[data-act="auth-mode"][data-v="in"]'); await O4.type("#a-email", "gita@test.in"); await O4.type("#a-pass", "secret4");
+  await O4.click('[data-act="w-signin"]'); await O4.type("#a-email", "gita@test.in"); await O4.type("#a-pass", "secret4");
   await O4.click('[data-act="auth-go"]', "owner signs in to the gym web app"); await sleep(900);
   check(!!O4.$(".gymapp") && ["gmembers", "gcheck", "gpay", "gsettings", "oretention"].every(v => O4.$(`[data-act="otab"][data-v="${v}"]`)), "owner gets the gym web app with Members, Check-in, Payments, Retention and Settings");
   check(O4.text().includes("Revenue at risk") && O4.text().includes("To do") && O4.text().includes("Need a new program") && O4.text().includes("Overdue"), "dashboard shows revenue at risk and the to-do lists");
@@ -889,7 +923,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "gym-front-desk";
   let DK = await load(makeFirebase());
-  await DK.click('[data-act="auth-role"][data-v="desk"]', "pick front-desk role");
+  await DK.click('[data-act="w-start"]'); await DK.click('[data-act="w-role"][data-v="desk"]', "pick front-desk role");
   await DK.type("#a-name", "Deepa Desk"); await DK.type("#a-email", "deepa@test.in"); await DK.type("#a-pass", "secret7");
   await DK.click('[data-act="auth-go"]', "create front-desk account"); await sleep(700);
   await agree(DK, {staff: true}); await sleep(300);
@@ -1064,7 +1098,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   await fb.firestore().collection("users").doc("u_asha").collection("sessions").doc("old300").set({id: "old300", date: dayStr(300), title: "Year-ago workout", week: 1, day: "A", exercises: []});
   await fb.firestore().collection("users").doc("u_asha").collection("sessions").doc("mid100").set({id: "mid100", date: dayStr(100), title: "Spring workout", week: 1, day: "A", exercises: []});
   let C2 = await load(makeFirebase());
-  await C2.click('[data-act="auth-mode"][data-v="in"]'); await C2.type("#a-email", "asha@test.in"); await C2.type("#a-pass", "secret2");
+  await C2.click('[data-act="w-signin"]'); await C2.type("#a-email", "asha@test.in"); await C2.type("#a-pass", "secret2");
   await C2.click('[data-act="auth-go"]', "client signs in on a new phone"); await sleep(900);
   const ids = () => C2.w.eval("S.data.sessions.map(s => s.id)");
   check(ids().includes("mid100") && !ids().includes("old300"), "a new phone loads the last 6 months, not older history");
@@ -1080,14 +1114,13 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   step = "b5-switch-setup";
   const todayStr = dayStr(0);
   let TM = await load(makeFirebase());
-  await TM.click('[data-act="auth-role"][data-v="trainer"]'); await TM.type("#a-name", "Meera Swim"); await TM.type("#a-email", "meera@test.in"); await TM.type("#a-pass", "secret9");
-  await TM.click('[data-act="auth-go"]', "second trainer signs up"); await sleep(600);
+  await signUpStaff(TM, "trainer", {name: "Meera Swim", email: "meera@test.in", pass: "secret9"});
   await agree(TM, {staff: true}); await sleep(200);
   await TM.click('[data-act="ttab"][data-v="account"]'); await TM.type("#gym-code", gcode); await TM.click('[data-act="gym-join"]', "second trainer joins the gym"); await sleep(600);
   const meeraCode = (fb._docs.get("users/u_meera") || {}).inviteCode;
   check(fb._docs.get("users/u_meera").gymId === "u_gita" && fb._docs.get("codes/" + meeraCode).gymId === "u_gita", "a trainer's invite code records their gym");
   let O5 = await load(makeFirebase());
-  await O5.click('[data-act="auth-mode"][data-v="in"]'); await O5.type("#a-email", "gita@test.in"); await O5.type("#a-pass", "secret4");
+  await O5.click('[data-act="w-signin"]'); await O5.type("#a-email", "gita@test.in"); await O5.type("#a-pass", "secret4");
   await O5.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
   const gp = fb._docs.get("gympub/u_gita") || {};
   check((gp.coachIds || []).includes("u_meera") && (gp.coachIds || []).includes("u_coach") && (gp.coaches || []).every(c => c.code), "the gym publishes its trainer list (names and invite codes) for its clients");
@@ -1105,7 +1138,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(fb._docs.get("users/u_asha").trainerId === "u_coach", "the old trainer stays until the client accepts");
   check(O5.text().includes("Waiting") && O5.text().includes("Meera"), "owner sees the request waiting");
   let C5 = await load(makeFirebase());
-  await C5.click('[data-act="auth-mode"][data-v="in"]'); await C5.type("#a-email", "asha@test.in"); await C5.type("#a-pass", "secret2");
+  await C5.click('[data-act="w-signin"]'); await C5.type("#a-email", "asha@test.in"); await C5.type("#a-pass", "secret2");
   await C5.click('[data-act="auth-go"]', "client signs in"); await sleep(900);
   await C5.click('[data-act="tab"][data-v="today"]');
   check(C5.text().includes("is moving you to Meera") && C5.text().includes("Fresh start"), "client sees the move request on Today");
@@ -1144,7 +1177,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   /* ===== Build 5: races, race groups, city board, buddies by email ===== */
   step = "b5-race-calendar";
   let C6 = await load(makeFirebase());
-  await C6.click('[data-act="auth-mode"][data-v="in"]'); await C6.type("#a-email", "asha@test.in"); await C6.type("#a-pass", "secret2");
+  await C6.click('[data-act="w-signin"]'); await C6.type("#a-email", "asha@test.in"); await C6.type("#a-pass", "secret2");
   await C6.click('[data-act="auth-go"]', "client signs in"); await sleep(900);
   C6.w.eval('S.profile.settings.loc = {country: "IN", city: "Bengaluru"}; persistProfile();'); await sleep(100);
   await C6.click('[data-act="tab"][data-v="squad"]');
@@ -1204,10 +1237,8 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   const hk = [...fb._docs.keys()].find(k => k.startsWith("emaillookup/"));
   check(hk && hk.split("/")[1] === require("crypto").createHash("sha256").update("asha@test.in").digest("hex") && fb._docs.get(hk).uid === "u_asha" && !JSON.stringify(fb._docs.get(hk)).includes("@"), "email stored only as a fingerprint");
   let C7 = await load(makeFirebase());
-  await C7.type("#a-name", "Neha"); await C7.type("#a-email", "neha@test.in"); await C7.type("#a-pass", "secret8");
-  await C7.click('[data-act="auth-go"]', "a friend signs up"); await sleep(600);
-  await agree(C7); await sleep(200);
-  if (C7.$('[data-act="ob-skip"]')) await C7.click('[data-act="ob-skip"]');
+  await signUpAthlete(C7, {email: "neha@test.in", pass: "secret8", health: true});
+  check(fb._docs.get("users/u_neha").name === "Neha", "no name asked: it's taken from the email");
   await C7.click('[data-act="tab"][data-v="squad"]'); await sleep(300);
   await C7.type("#buddy-email", "nobody@test.in"); await C7.click('[data-act="buddy-email"]'); await sleep(300);
   check(!(fb._docs.get("public/u_asha").buddies || []).includes("u_neha"), "an unknown email finds no one");
@@ -1220,7 +1251,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   /* ===== Build 6: gym points, rewards, bring-a-friend, seasons, Hall of Fame ===== */
   step = "b6-rewards-setup";
   let O6 = await load(makeFirebase());
-  await O6.click('[data-act="auth-mode"][data-v="in"]'); await O6.type("#a-email", "gita@test.in"); await O6.type("#a-pass", "secret4");
+  await O6.click('[data-act="w-signin"]'); await O6.type("#a-email", "gita@test.in"); await O6.type("#a-pass", "secret4");
   await O6.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
   await O6.click('[data-act="otab"][data-v="grewards"]', "open Rewards");
   check(O6.text().includes("Redeem or look up points") && O6.text().includes("Seasons"), "owner sees the Rewards page");
@@ -1242,7 +1273,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   const ci = fb._docs.get(`${G}/points/ci_${ashaMid}_${todayStr}`) || {};
   check(ci.pts === 10 && ci.uid === "u_asha" && ci.kind === "checkin", "desk check-in earns 10 points");
   let TC = await load(makeFirebase());
-  await TC.click('[data-act="auth-mode"][data-v="in"]'); await TC.type("#a-email", "coach@test.in"); await TC.type("#a-pass", "secret1");
+  await TC.click('[data-act="w-signin"]'); await TC.type("#a-email", "coach@test.in"); await TC.type("#a-pass", "secret1");
   await TC.click('[data-act="auth-go"]', "trainer signs in"); await sleep(900);
   await fb.firestore().collection("users").doc("u_asha").collection("sessions").doc("sq1").set({id: "sq1", date: todayStr, title: "Heavy squat", week: 1, day: "A", exercises: [{base: "Back squat", performedAs: "Back squat", type: "load", sets: [{label: "1", reps: "3", kg: "100", done: true}]}]});
   await sleep(200);
@@ -1252,7 +1283,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "b6-member-rewards";
   let C8 = await load(makeFirebase());
-  await C8.click('[data-act="auth-mode"][data-v="in"]'); await C8.type("#a-email", "asha@test.in"); await C8.type("#a-pass", "secret2");
+  await C8.click('[data-act="w-signin"]'); await C8.type("#a-email", "asha@test.in"); await C8.type("#a-pass", "secret2");
   await C8.click('[data-act="auth-go"]', "member signs in"); await sleep(2200);
   await C8.click('[data-act="tab"][data-v="squad"]'); await sleep(300);
   const ledger = () => [...fb._docs.entries()].filter(([k]) => k.startsWith(G + "/points/")).map(([, v]) => v);
@@ -1322,7 +1353,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   step = "b7-setup";
   const QRLIB = fs.readFileSync(path.join(__dirname, "..", "node_modules", "qrcode-generator", "dist", "qrcode.js"), "utf8");
   let O7 = await load(makeFirebase()); O7.w.eval(QRLIB);
-  await O7.click('[data-act="auth-mode"][data-v="in"]'); await O7.type("#a-email", "gita@test.in"); await O7.type("#a-pass", "secret4");
+  await O7.click('[data-act="w-signin"]'); await O7.type("#a-email", "gita@test.in"); await O7.type("#a-pass", "secret4");
   await O7.click('[data-act="auth-go"]', "owner signs in"); await sleep(900);
   await O7.click('[data-act="otab"][data-v="gsettings"]'); await sleep(800); await O7.type("#gs-upi", "bad upi"); await O7.click('[data-act="g-gsave"]'); await sleep(200);
   check(!fb._docs.get(G).upi, "a wrong UPI ID is refused");
@@ -1397,7 +1428,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "b7-member-qr";
   let C9 = await load(makeFirebase()); C9.w.eval(QRLIB);
-  await C9.click('[data-act="auth-mode"][data-v="in"]'); await C9.type("#a-email", "asha@test.in"); await C9.type("#a-pass", "secret2");
+  await C9.click('[data-act="w-signin"]'); await C9.type("#a-email", "asha@test.in"); await C9.type("#a-pass", "secret2");
   await C9.click('[data-act="auth-go"]', "member signs in"); await sleep(2200);
   await C9.click('[data-act="tab"][data-v="squad"]'); await sleep(200);
   await C9.click('[data-act="my-qr"]', "member opens their check-in QR code"); await sleep(150);
@@ -1409,7 +1440,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   const db8 = fb.firestore();
   await db8.collection("users").doc("u_neha").update({trainerId: "u_coach", trainerName: "Coach Ravi"});
   await db8.collection("classes").doc("kcap").set({trainerId: "u_coach", title: "Small group", days: [0, 1, 2, 3, 4, 5, 6], time: "23:59", mins: 60, start: dayStr(2), cap: 1, members: null, who: "all"});
-  const signIn = async (email, pass) => { const X = await load(makeFirebase()); await X.click('[data-act="auth-mode"][data-v="in"]'); await X.type("#a-email", email); await X.type("#a-pass", pass); await X.click('[data-act="auth-go"]'); await sleep(1800); return X; };
+  const signIn = async (email, pass) => { const X = await load(makeFirebase()); await X.click('[data-act="w-signin"]'); await X.type("#a-email", email); await X.type("#a-pass", pass); await X.click('[data-act="auth-go"]'); await sleep(1800); return X; };
   let TB = await signIn("coach@test.in", "secret1");
   let CA = await signIn("asha@test.in", "secret2");
   let CN = await signIn("neha@test.in", "secret8");
@@ -1590,10 +1621,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
 
   step = "trainer-code-feedback";
   let CI = await load(makeFirebase());
-  await CI.type("#a-name", "Ira Code"); await CI.type("#a-email", "ira@test.in"); await CI.type("#a-pass", "secret9");
-  await CI.click('[data-act="auth-go"]', "new athlete signs up"); await sleep(600);
-  await agree(CI, {health: false, dob: ""});
-  await CI.click('[data-act="ob-skip"]', "skips the questionnaire"); await sleep(200);
+  await signUpAthlete(CI, {email: "ira@test.in", pass: "secret9", health: false});
   await CI.click('[data-act="tab"][data-v="today"]'); await sleep(200);
   CI.$("#e-tcode").focus(); await CI.type("#e-tcode", "WRONG123");
   await CI.click('[data-act="connect-trainer-e"]', "taps Connect with a wrong code"); await sleep(400);
@@ -1603,6 +1631,52 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(fb._docs.get("users/u_ira").trainerId === "u_coach", "pressing Go on the keyboard connects (code in small letters with a space is fine)");
   check(CI.text().includes("Connected to") && !CI.$("#e-tcode"), "the card then says who they're connected to instead of showing an empty code box");
   CI.w.close();
+
+  /* ===== Build 9: invites, setup lists, member import, not-syncing warning ===== */
+  step = "b9-invites";
+  let IT = await signIn("coach@test.in", "secret1"); await sleep(500);
+  await IT.click('[data-act="ttab"][data-v="clients"]');
+  const waI = IT.$('a[data-act="inv-share"]'), icode = fb._docs.get("users/u_coach").inviteCode;
+  check(waI && decodeURIComponent(waI.href).includes("?code=" + icode) && waI.href.startsWith("https://wa.me/?text="), "trainer shares a WhatsApp invite link with the code in it");
+  await IT.click('[data-act="inv-qr"]', "show the invite QR code"); check(IT.text().includes("Join me on Primal Strength") && IT.text().includes(icode), "QR invite sheet");
+  await IT.click('[data-act="sheet-close"]');
+  IT.w.close();
+  step = "b9-invite-link";
+  let IL = await load(makeFirebase()); IL.w.eval(`lsSet("ps-invite", "${icode}"); S.forceRender = true; render();`); await sleep(100);
+  check(IL.text().includes("invited by a trainer") && IL.text().includes(icode), "opening an invite link says the code is ready");
+  await IL.click('[data-act="w-start"]'); await IL.click('[data-act="w-role"][data-v="client"]'); await agree(IL, {health: false});
+  check(IL.$("#ob-code") && IL.$("#ob-code").value === icode, "the code question is already filled in from the link");
+  await IL.click('[data-act="ob-code-go"]'); await IL.type("#ob-tname", "Linky"); await IL.click('[data-act="ob-next"]');
+  await IL.click('[data-act="ob-skip"]'); await IL.type("#a-email", "linky@test.in"); await IL.type("#a-pass", "secret5"); await IL.click('[data-act="auth-go"]'); await sleep(1200);
+  check(fb._docs.get("users/u_linky").trainerId === "u_coach" && fb._docs.get("users/u_linky").name === "Linky", "athlete from an invite link is connected to the trainer, with the name they gave");
+  check(IL.text().includes("Getting started") && IL.text().includes("Connected to"), "new athlete lands on Today with the Getting started list");
+  await IL.click('[data-act="gs-hide"]', "hide the list"); check(!IL.text().includes("Getting started"), "the list can be hidden");
+  IL.w.close();
+  step = "b9-new-trainer-setup";
+  let NT = await load(makeFirebase()); await signUpStaff(NT, "trainer", {name: "New Coach", email: "newcoach@test.in", pass: "secret6"}); await agree(NT, {staff: true}); await sleep(300);
+  check(NT.text().includes("Get set up") && NT.text().includes("0 of 5 done"), "a new trainer sees a setup list");
+  NT.w.close();
+  step = "b9-gym-setup-import";
+  let GI = await signIn("gita@test.in", "secret4"); await sleep(600);
+  await GI.click('[data-act="otab"][data-v="owner"]');
+  GI.w.eval(`localStorage.removeItem("ps-gsetup:u_gita:hide"); S.forceRender = true; render();`);
+  check(GI.text().includes("Set up your gym") || GI.w.eval("!gymSetupCard()"), "gym owner sees the setup list until everything is done");
+  await GI.click('[data-act="otab"][data-v="gmembers"]'); await GI.click('[data-act="g-import"]', "import members");
+  const gBefore = GI.w.eval("Hub.members.length");
+  GI.$("#gi-text").value = "Name\tPhone\tPlan\tEnd date\tBalance\nImport One\t98450 77001\tMonthly\t31/01/2027\t500\nImport Two\t9845077002\t\t2027-03-15\t0\nDuplicate\t98450 77001\t\t\t";
+  await GI.click('[data-act="gi-check"]', "check the pasted list");
+  check(GI.text().includes("ready to add") && GI.text().includes("Import One") && GI.text().includes("Skipped rows (1)"), "preview shows who will be added and what's skipped");
+  await GI.click('[data-act="gi-go"]', "add them"); await sleep(600);
+  const im = [...fb._docs.entries()].filter(([k, v]) => k.startsWith("gyms/u_gita/members/") && /^Import /.test(v.name)).map(([, v]) => v);
+  check(im.length === 2 && im.find(v => v.name === "Import One").end === "2027-01-31" && im.find(v => v.name === "Import One").due === 500 && GI.w.eval("Hub.members.length") === gBefore + 2, "members imported with end dates and balances");
+  await GI.click('[data-act="g-import"]'); GI.$("#gi-text").value = "Name\tPhone\nImport One\t9845077001"; await GI.click('[data-act="gi-check"]');
+  check(GI.text().includes("Nothing to add") || GI.text().includes("0") && GI.text().includes("already a member"), "importing the same list again adds nobody twice");
+  await GI.click('[data-act="sheet-close"]');
+  step = "b9-not-syncing";
+  GI.w.eval(`listenErr("gym")({code: "unavailable"})`); await sleep(50);
+  check(/Not getting updates for the gym's records/.test(GI.$("#sbar").textContent) && !!GI.$('#sbar [data-act="net-reload"]'), "a stopped connection shows a 'not getting updates' bar with Reload");
+  GI.w.eval(`Net.err = null; sbarRender()`);
+  GI.w.close();
 
   /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each
      kind of user, and checks something visible happened (screen change, message, sheet, saved record, link or
@@ -1654,7 +1728,7 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   let KO = await signIn("gita@test.in", "secret4"); await sleep(800);
   await crawl(KO, "owner", [["dashboard", view(KO, "owner")], ["members", view(KO, "gmembers")], ["check-in", view(KO, "gcheck")], ["follow-ups", view(KO, "gfollow")], ["payments", view(KO, "gpay")],
     ["rewards", view(KO, "grewards")], ["retention", view(KO, "oretention")], ["settings", view(KO, "gsettings")],
-    ["member sheet", open(KO, "gmembers", '[data-act="g-mopen"]')], ["payment sheet", open(KO, "gpay", '[data-act="g-payopen"]')]]);
+    ["member sheet", open(KO, "gmembers", '[data-act="g-mopen"]')], ["payment sheet", open(KO, "gpay", '[data-act="g-payopen"]')], ["import sheet", open(KO, "gmembers", '[data-act="g-import"]')]]);
   KO.w.close();
   let KG = await load(null); await sleep(400);
   KG.w.eval(`if (typeof agreeOffline === "function") agreeOffline();`);

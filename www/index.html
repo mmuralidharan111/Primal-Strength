@@ -127,6 +127,18 @@ nav.tabs button svg{width:22px;height:22px}
 nav.tabs button.on{color:var(--accent)}
 /* workout list + overview */
 .wcard{display:flex;gap:14px;align-items:center;text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.wcard.on{border-color:var(--accent);background:var(--accent-soft)}
+.obq{font-size:28px;line-height:1.15;margin:4px 0 0}
+.obopts{display:flex;flex-direction:column;gap:10px}
+.obgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.obgrid .wcard{flex-direction:column;justify-content:center;gap:2px;text-align:center;min-height:84px}
+.obnum{display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 0}
+.obnum b{font-size:40px;font-family:var(--f-display);min-width:150px;text-align:center}
+.obnum .btn{width:56px;height:56px;font-size:28px;padding:0}
+input[type=range]{width:100%;accent-color:var(--accent);height:36px}
+.heromock{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:22px;background:var(--sunk);border:1px solid var(--line)}
+.heromock .hm{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.heromock .hmbtn{background:var(--cta,#F5C518);color:var(--cta-ink,#1A1600);border-radius:999px;text-align:center;font-weight:700;padding:8px}
 .dayblock{width:54px;height:54px;border-radius:12px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-family:var(--f-display);font-size:28px;flex:none}
 .dayblock.sm{width:44px;height:44px;font-size:16px;border-radius:10px;background:var(--sunk);color:var(--ink)}
 .exlist{display:flex;flex-direction:column}
@@ -1742,11 +1754,14 @@ function render(){
   if (S.view !== "log" && ae && ae.matches && ae.matches("main input, main textarea, main select") && !S.forceRender){ pendingRender = true; return; }
   S.forceRender = false; pendingRender = false;
   let html = "";
-  if (needsOnboarding() && !needsConsent() && !S.ob && S.view !== "log" && !S.obOffered){
-    S.obOffered = true; const prev = set_().intake || {};
-    S.ob = {step: 0, a: {pain: [], health: {}, lifts: {}, days: 3, mins: 60, ...clean(prev)}}; S.view = "onboard";
-  }
+  if (needsOnboarding() && !needsConsent() && !S.ob && S.view !== "log" && !S.obOffered){ S.obOffered = true; obInit(); }
   if (cloudOK() && (!Cloud.authKnown || (Cloud.user && !Cloud.me))) html = viewSplash();
+  else if (cloudOK() && !Cloud.user && S.guest){
+    // A new athlete answering the questions before creating an account (see Onboarding)
+    if (needsConsent()) html = viewConsent();
+    else if (!set_().intakeDone){ if (!S.ob) obInit(); html = viewOnboard(); }
+    else html = viewSaveAccount();
+  }
   else if (cloudOK() && !Cloud.user) html = viewWelcome();
   else if (needsConsent()) html = viewConsent();
   else if (S.view === "onboard" && S.ob && !isTrainer()) html = viewOnboard();
@@ -1774,11 +1789,28 @@ function render(){
   setHTML(app, html);
   applyBusy();
 }
+/* ============ "Not syncing" warning (architecture review F10) ============
+   The main live connections (your account, your training log, the gym's members/payments/check-ins/plans,
+   a trainer's athletes) report errors here instead of failing silently. Firestore stops a connection after an
+   error, so the bar offers Reload. Offline is shown too (changes are kept on the phone), and a phone that
+   can't keep data offline at all is told once. */
+const Net = {err: null, noOffline: null};
+const NET_WHAT = {account: "your account", you: "your training log", gym: "the gym's records", athletes: "your athletes"};
+function listenErr(what){ return e => { console.warn("listener", what, e); Net.err = {what, code: (e && e.code) || "error"}; sbarRender(); }; }
+function netOk(){ if (Net.err && Net.err.what === "account"){ Net.err = null; sbarRender(); } }
+function netParts(){
+  const out = []; if (!Cloud.user) return out;
+  if (Net.err){ const w = NET_WHAT[Net.err.what] || "some information";
+    out.push(`<div class="sb warn"><span><b>Not getting updates for ${esc(w)}.</b> ${Net.err.code === "permission-denied" ? "Access was refused; try signing out and in again." : "Your changes are still saved on this phone."}</span><button class="btn" data-act="net-reload">Reload</button></div>`); }
+  else if (navigator.onLine === false) out.push(`<div class="sb"><span>You're offline. Changes are saved on this phone and sync when you're back online.</span></div>`);
+  if (Net.noOffline && lsGet("ps-nooffline-seen") !== "1") out.push(`<div class="sb info"><span>This browser can't keep your data offline${Net.noOffline === "failed-precondition" ? " (the app is open in another tab)" : ""}. Stay connected while you use it.</span><button class="btn ghost" data-act="net-ok">OK</button></div>`);
+  return out;
+}
 /* ============ Status bar: save status and "please update" (outside #app, so screen redraws don't touch it) ============ */
 let sbarEl = null;
 function sbarRender(){
   if (!sbarEl){ sbarEl = document.createElement("div"); sbarEl.id = "sbar"; sbarEl.setAttribute("role", "status"); sbarEl.setAttribute("aria-live", "polite"); document.body.appendChild(sbarEl); }
-  const parts = [], up = Upd.state, f = Cloud.user ? sqFailed() : [];
+  const parts = netParts(), up = Upd.state, f = Cloud.user ? sqFailed() : [];
   if (up === "required") parts.push(`<div class="sb warn"><span><b>Please update the app.</b> This version is too old to keep your records in step.</span><a class="btn" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Update</a></div>`);
   else if (up === "available" && lsGet("ps-upd-seen") !== String(Upd.latest)) parts.push(`<div class="sb info"><span>A new version of the app is ready.</span><a class="btn" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Update</a><button class="btn ghost" data-act="upd-later">Later</button></div>`);
   if (f.length) parts.push(`<div class="sb warn"><span><b>${f.length} ${f.length === 1 ? "change" : "changes"} couldn't be saved to the cloud.</b> ${f[0].why === "permission-denied" ? "The database refused it." : "Check your connection."}</span><button class="btn" data-act="save-retry">Retry</button></div>`);
@@ -1840,6 +1872,9 @@ function viewToday(){
   const recentFives = (Social.fives || []).filter(f => tsDate(f.ts) >= addDays(t, -3));
   const fives = recentFives.length ? `<section class="card"><b>🦍 ${esc(recentFives[0].fromName)}${recentFives.length > 1 ? ` and ${recentFives.length - 1} more` : ""} high-fived your workout</b><button class="btn ghost" data-act="tab" data-v="squad">See Troop</button></section>` : "";
 
+  if (!hasProgram() && gsShow() && !S.data.sessions.length){
+    out += countdownCard() + fives + trainerWorkoutsCard() + clientClassesCard() + getStartedCard() + gettingStartedCard(); return out + todayStatsBlock();
+  }
   if (!hasProgram()){
     out += `<div class="row" style="gap:8px">${streakChip(G)}${rankBadge(G)}</div>` + countdownCard() + fives + banners.join("");
     out += trainerWorkoutsCard() + questCard() + clientClassesCard() + sportWeekCard() + seasonTodayCard() + racesNearCard() + getStartedCard(); return out + todayStatsBlock();
@@ -1869,6 +1904,11 @@ function viewToday(){
   const cardioLine = cp[0] ? `<b>Cardio today:</b> ${esc(cp[0])}${cp[1] ? ` · ${cp[1]} min` : ""}` : st.plan ? `<b>Cardio this week:</b> ${st.cardio} of ${st.plan} min` : `<b>Cardio:</b> ${st.cardio} min this week`;
   out += `<div class="row between small"><span>${I.walk.replace("<svg", '<svg width="18" height="18" style="vertical-align:-4px"')} ${cardioLine}</span><button class="btn ghost" data-act="tab" data-v="cardio">Log</button></div></section>`;
 
+  if (gsShow()){
+    // First days: one short list of what to do, instead of quests, rings, points and rank (they come after the first workout)
+    out += gettingStartedCard() + clientClassesCard();
+    if (!S.data.sessions.length){ out += sportWeekCard() + countdownCard() + fives; out += todayStatsBlock(); return out; }
+  }
   out += questCard() + clientClassesCard() + sportWeekCard() + seasonTodayCard() + racesNearCard();
   // 2. Rings and rewards
   const mon = mondayOf(t);
@@ -1884,6 +1924,24 @@ function viewToday(){
   if (prog().notes && prog().notes.length) out += `<section class="card"><span class="eyebrow">Program notes</span>${prog().notes.map(n => `<p class="small" style="margin:0">${esc(n)}</p>`).join("")}</section>`;
   return out;
 }
+/* ---- Getting started (first days): a short checklist ---- */
+function gsItems(){
+  const cloud = isCloudClient(), nw = hasProgram() ? nextWorkout() : null, w = Math.max(1, weekOf(today()));
+  return [
+    ["first", "Do your first workout", S.data.sessions.length > 0, hasProgram() ? `<button class="btn ghost" data-act="openday" data-d="${esc((nw && nw.next) || prog().days[0].id)}" data-w="${w}">Open</button>` : `<button class="btn ghost" data-act="startday" data-d="+">Start</button>`],
+    ["weight", "Add your weight", S.data.body.some(b => b.weight), `<button class="btn ghost" data-act="gs-weight">Add</button>`],
+    cloud ? ["trainer", "Connect your trainer", !!Cloud.me.trainerId, `<button class="btn ghost" data-act="gs-trainer">Add code</button>`] : ["backup", "Save a backup of your log", !!set_().lastBackup, `<button class="btn ghost" data-act="backup">Save</button>`],
+    cloud ? ["buddy", "Add a training buddy", !!(Social.me && (Social.me.buddies || []).length), `<button class="btn ghost" data-act="tab" data-v="squad">Add</button>`] : null
+  ].filter(Boolean);
+}
+const gsShow = () => !set_().gsHidden && !isTrainer() && (S.data.sessions.length === 0 || (memberDays() < 14 && gsItems().some(x => !x[2])));
+function gettingStartedCard(){
+  const L = gsItems(), done = L.filter(x => x[2]).length;
+  return `<section class="card" style="border-color:var(--accent)"><div class="row between"><h3>Getting started</h3><span class="pill ${done === L.length ? "good" : ""}">${done} of ${L.length} done</span></div>
+    ${L.map(([k, l, ok, btn]) => `<div class="row between" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px"><span class="row" style="flex-wrap:nowrap;gap:10px"><b style="width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;flex:none;${ok ? "background:var(--good);color:#fff" : "border:2px solid var(--line)"}">${ok ? "✓" : ""}</b><span style="${ok ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(l)}</span></span>${ok ? "" : btn}</div>`).join("")}
+    ${S.data.sessions.length ? "" : `<span class="small muted">Your points, streaks and weekly quests appear after your first workout.</span>`}
+    <button class="btn ghost" data-act="gs-hide" style="align-self:flex-end">Hide this list</button></section>`;
+}
 function todayStatsBlock(){
   let out = "";
   const lw = latestBody("weight"), lwa = latestBody("waist");
@@ -1891,7 +1949,7 @@ function todayStatsBlock(){
   out += `<section class="grid3"><div class="stat"><b class="num">${lw ? fmt(wOut(lw.weight)) : "–"}</b><span>Weight ${wUnit()}</span></div>
   <div class="stat"><b class="num">${lwa ? fmt(lenOut(lwa.waist)) : "–"}</b><span>Waist ${lenUnit()}${firstWaist && lwa && firstWaist.id !== lwa.id ? ` (${(lwa.waist-firstWaist.waist>0?"+":"")}${fmt(lenOut(lwa.waist-firstWaist.waist))})` : ""}</span></div>
   ${(() => { const t = myWorkoutTotal(); return `<div class="stat"><b class="num">${t.total}</b><span>${totalLabel(t)}</span></div>`; })()}</section>`;
-  if (hasProgram() && isCloudClient() && !Cloud.me.trainerId) out += `<section class="card"><div class="row between" style="flex-wrap:nowrap"><div><b>Working with a trainer?</b><div class="small muted">Enter their invite code to get your program from them.</div></div><button class="btn blue" data-act="settings">Add code</button></div></section>`;
+  if (hasProgram() && isCloudClient() && !Cloud.me.trainerId) out += `<section class="card"><div class="row between" style="flex-wrap:nowrap"><div><b>Working with a trainer?</b><div class="small muted">Enter their invite code to get your program from them.</div></div><button class="btn blue" data-act="settings">Add code</button></div>${S.ui.tcMsg ? `<div class="small" role="alert" style="color:var(--bad)">${esc(S.ui.tcMsg)}</div>` : ""}</section>`;
   return out;
 }
 function getStartedCard(){
@@ -2172,7 +2230,7 @@ function runPlaces(){
 }
 
 /* ============ Privacy: consent, age check, email verification, account deletion ============ */
-const CONSENT_V = 1, POLICY_V = "1.8";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
+const CONSENT_V = 1, POLICY_V = "1.9";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
 const SITE = "https://mmuralidharan111.github.io/Primal-Strength/";
 const PRIVACY_URL = SITE + "privacy.html", DELETE_URL = SITE + "delete-account.html";
 const VERIFY_FROM = "2026-11-07";      // accounts created from this date must confirm their email first
@@ -2200,12 +2258,9 @@ function viewConsent(){
   ${staff ? "" : `<p class="small" style="margin:0">A trainer you connect to sees your training. A gym owner sees summaries only. Buddies and boards see highlights, only if you join them.</p>`}
   <p class="small" style="margin:0">No ads, no tracking, and your data is never sold.</p>
   <a class="small" href="${PRIVACY_URL}" target="_blank" rel="noopener">Read the full privacy policy</a></section>
-  ${staff ? "" : `<label class="f">Date of birth (optional)<input type="date" id="cg-dob" value="${esc(dob)}" max="${today()}"></label><span class="small muted">Helps set safe training targets. You can add it later in your profile.</span>
-  <div class="grid2"><label class="f">Country<select id="cg-country">${countryOptions(L.country)}</select></label><label class="f">City (optional)<input id="cg-city" value="${esc(L.city || "")}" autocomplete="address-level2"></label></div>
-  <button class="btn ghost" data-act="locate" style="align-self:flex-start">Use my location to fill in my city</button>
-  <span class="small muted">Sets your units (kg or lb, km or miles) and local milestones. Only your city and country are saved.</span>`}
+  ${staff ? "" : C.country ? `<label class="f">Country<select id="cg-country">${countryOptions(L.country)}</select></label>`
+    : `<div class="row small" style="gap:8px">Country: <b>${esc(countryName(L.country))}</b> <span class="muted">(${unitsFor(L.country).w}, ${unitsFor(L.country).d === "mi" ? "miles" : "km"})</span><button class="btn ghost" data-act="cg-country" style="padding:2px 8px;min-height:0">Change</button></div>`}
   ${checkRow("cg-agree", `I've read the privacy policy and agree to Primal Strength using my personal data to run my account${staff ? "" : " and my training"}.`, false)}
-  ${staff ? "" : checkRow("cg-health", `<b>Optional:</b> also store my health information — DEXA scans, health reports, health-screening answers and pain or injury details — so my training can take them into account. I can change this any time in Settings.`, c0.health)}
   <div class="banner info"><div><b>Not medical advice.</b> ${esc(MED_NOTE)}</div></div>
   <button class="btn primary block" data-act="cg-go">Agree and continue</button>
   ${cloudOK() && Cloud.user ? `<button class="btn ghost" data-act="signout">Sign out</button>` : ""}`);
@@ -2213,11 +2268,12 @@ function viewConsent(){
 async function consentGo(){
   const staff = isStaff();
   let dob = null;
-  if (!staff){ dob = val("cg-dob") || null; if (dob && ageFromDob(dob) == null) return toast("Check your date of birth, or leave it blank."); }
   if (!cbx("cg-agree")) return toast("Tick the box to agree to the privacy policy.");
-  const rec = clean({v: CONSENT_V, policy: POLICY_V, at: new Date().toISOString(), health: staff ? null : cbx("cg-health")});
+  // Health data is a separate choice, asked in the questionnaire (or kept from before when the policy changes)
+  const c0 = consentRec() || {};
+  const rec = clean({v: CONSENT_V, policy: POLICY_V, at: new Date().toISOString(), health: staff ? null : (c0.health != null ? c0.health : null)});
   if (!staff){
-    setLoc(val("cg-country"), val("cg-city"));
+    const L0 = set_().loc || guessLoc(); setLoc(val("cg-country") || L0.country, L0.city || "");
     const it = {...(set_().intake || {})}; if (dob){ it.dob = dob; it.age = ageFromDob(dob); }
     S.profile.settings.intake = clean(it);
     S.profile.settings.consent = rec;
@@ -2458,7 +2514,7 @@ async function saveProfileSheet(){
   S.sheet = null;
   if ((changed.length || painChanged) && !trainerManaged() && hasProgram() && prog().starter){
     S.sheet = {kind:"confirm", title:"Update your starter plan?", text:"You changed answers your starter plan is built on. Build a new plan from your updated profile? Your logged workouts stay.", yes:"Show me the new plan", run: () => {
-      const a = {pain: [], health: {}, lifts: {}, ...clean(set_().intake)}; S.ob = {step: OB_STEPS.indexOf("plan"), a, result: coachPlan(a)}; S.view = "onboard"; S.obOffered = true; }};
+      const a = {pain: [], health: {}, lifts: {}, ...clean(set_().intake)}; S.ob = {at: "plan", a, result: coachPlan(a)}; S.view = "onboard"; S.obOffered = true; }};
   }
   S.forceRender = true; render(); toast("Profile saved");
 }
@@ -2686,6 +2742,10 @@ function sheetHTML(){
   else if (k === "gfreeze"){ body = freezeSheet(); }
   else if (k === "gxfer"){ body = transferSheet(); }
   else if (k === "glead"){ body = leadSheet(); }
+  else if (k === "invqr"){ const c = Cloud.me.inviteCode || "", lk = inviteLink(c);
+    body = `<h2>Join me on Primal Strength</h2><div style="background:#fff;padding:12px;border-radius:12px;max-width:300px;margin:0 auto">${qrSVG(lk, 6)}</div>
+    <span class="small muted" style="text-align:center">Athletes point their phone camera at this code and tap the link: your invite code <b class="num">${esc(c)}</b> is filled in for them.</span>
+    <a class="btn blue block" data-act="inv-share" href="${esc(waShare(inviteText(c, Cloud.me.name || "")))}" target="_blank" rel="noopener">Send on WhatsApp instead</a><button class="btn block" data-act="sheet-close">Close</button>`; }
   else if (k === "myqr"){ body = `<h2>My check-in code</h2><div style="background:#fff;padding:12px;border-radius:12px;max-width:300px;margin:0 auto">${qrSVG(QR_PREFIX + GP.mid, 7)}</div><span class="small muted" style="text-align:center">Show this at the front desk of ${esc((GP.pub && GP.pub.name) || "your gym")} to check in. Keep it to yourself, like a membership card.</span><button class="btn block" data-act="sheet-close">Close</button>`; }
   else if (k === "greward"){ body = rewardSheet(); }
   else if (k === "gseason"){ body = seasonSheet(); }
@@ -2697,6 +2757,7 @@ function sheetHTML(){
   else if (k === "video"){ body = videoSheet(); }
   else if (k === "videdit"){ body = videoEditSheet(); }
   else if (k === "gmember"){ body = memberSheet(); }
+  else if (k === "gimport"){ body = importSheet(); }
   else if (k === "gexit"){ body = exitSheet(); }
   else if (k === "gplan"){ body = planSheet(); }
   else if (k === "gpay"){ body = paySheet(); }
@@ -3015,7 +3076,7 @@ async function onAppClick(ev, t){
   if (a === "test-new") return openSheet({kind:"tests"});
   if (a === "test-save") return saveTests();
   if (a === "swap-all"){ S.sheet.allEx = !S.sheet.allEx; S.forceRender = true; return render(); }
-  if (a === "ob-sport"){ S.ob.a.sport = t.dataset.v; if (S.ob.a.sport2 === t.dataset.v) S.ob.a.sport2 = null; return rerenderLogKeepScroll(); }
+  if (a === "ob-sport"){ S.ob.a.sport = t.dataset.v; if (S.ob.a.sport2 === t.dataset.v) S.ob.a.sport2 = null; return obGo(1); }
   if (a === "rep-new") return openSheet({kind:"report", id:null, type:"blood"});
   if (a === "rep-edit"){ const r = (S.data.reports || []).find(x => x.id === t.dataset.id); return openSheet({kind:"report", id:t.dataset.id, type: r ? r.type : "blood"}); }
   if (a === "rep-addrow"){ reportSheetCollect(); S.sheet.custom.push({name:"", unit:"", value:""}); S.forceRender = true; return render(); }
@@ -3060,17 +3121,39 @@ async function onAppClick(ev, t){
     S.forceRender = true; return render();
   }
   if (a === "ob-retake"){ S.sheet = null; S.obOffered = true; return startOnboarding(); }
-  if (a === "ob-pick"){ const k = t.dataset.k, v = t.dataset.v; S.ob.a[k] = (k === "days" || k === "mins") ? +v : v; if (k === "goal" && v !== "event") delete S.ob.a.event; S.forceRender = true; return rerenderLogKeepScroll(); }
-  if (a === "ob-pain"){ const p = S.ob.a.pain, v = t.dataset.v; obCollect(); S.ob.a.pain = p.includes(v) ? p.filter(x => x !== v) : [...p, v]; return rerenderLogKeepScroll(); }
-  if (a === "ob-next"){
-    obCollect();
-    if (OB_STEPS[S.ob.step] === "strength"){ S.ob.result = coachPlan(S.ob.a); }
-    S.ob.step = Math.min(OB_STEPS.length - 1, S.ob.step + 1); S.forceRender = true; render(); window.scrollTo(0,0); return;
-  }
-  if (a === "ob-back"){ obCollect(); S.ob.step = Math.max(0, S.ob.step - 1); S.forceRender = true; render(); window.scrollTo(0,0); return; }
+  // One-choice questions move on by themselves once an answer is tapped
+  if (a === "ob-pick"){ const k = t.dataset.k, v = t.dataset.v, A = S.ob.a;
+    A[k] = (k === "days" || k === "mins") ? +v : v;
+    if (k === "goal" && v !== "event"){ delete A.event; A.eventDate = null; }
+    if (k === "ageb"){ const b = AGE_BANDS.find(x => x[0] === v); A.age = b ? b[2] : null; }
+    return obGo(1); }
+  if (a === "ob-pain"){ const p = S.ob.a.pain, v = t.dataset.v; S.ob.a.pain = p.includes(v) ? p.filter(x => x !== v) : [...p, v]; S.forceRender = true; return render(); }
+  if (a === "ob-next") return obGo(1);
+  if (a === "ob-back") return obGo(-1);
+  if (a === "ob-skipq"){ const st = S.ob.at, A = S.ob.a; S.ob.skip = st;
+    const L = obSteps(A); S.ob.at = L[Math.min(L.length - 1, L.indexOf(st) + 1)];
+    if (st === "height") A.height = null; if (st === "weight") A.weight = null; if (st === "evdate") A.eventDate = null; if (st === "lifts") A.lifts = {};
+    if (S.ob.at === "plan") S.ob.result = coachPlan(A); S.forceRender = true; render(); window.scrollTo(0, 0); return; }
+  if (a === "ob-step"){ const k = t.dataset.k, el = document.getElementById("ob-" + k); if (el){ el.value = +el.value + (+t.dataset.d) * (k === "weight" ? (isLb() ? 0.4536 : 0.5) : (isLb() ? 2.54 : 1)); el.dispatchEvent(new Event("input", {bubbles: true})); } return; }
+  if (a === "ob-more"){ S.ob.more = true; S.forceRender = true; return render(); }
+  if (a === "ob-all"){ S.ob.all = true; S.forceRender = true; return render(); }
+  if (a === "ob-code-yes"){ S.ob.a.hasCode = true; S.forceRender = true; render(); const el = document.getElementById("ob-code"); if (el) el.focus(); return; }
+  if (a === "ob-code-no"){ S.ob.a.hasCode = false; S.ob.a.code = null; clearInvite(); return obGo(1); }
+  if (a === "ob-code-go"){ const c = val("ob-code").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (c.length !== 6 && c.length !== 8){ S.ob.err = c ? "Invite codes are 8 letters and numbers (older ones have 6)." : "Type the code from your trainer, or tap \"I don't have a code\"."; S.forceRender = true; render(); return toast(S.ob.err); }
+    S.ob.a.code = c; return obGo(1); }
+  if (a === "ob-health"){ const pos = obSteps(S.ob.a).indexOf("healthq"); await setHealthChoice(t.dataset.v === "yes"); return obGo(1, pos); }
   if (a === "ob-skip") return obSkip();
-  if (a === "ob-start") return obStart();
+  if (a === "ob-start") return obStart(t.dataset.v);
   if (a === "ob-havetrainer"){ await obSkip(); return openSheet({kind:"settings", back: trackPain()}); }
+  if (a === "w-start"){ S.authPage = {...(S.authPage || {}), kind: "auth", stage: "role", mode: "up"}; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
+  if (a === "w-signin"){ S.guest = false; lsSet("ps-guest", ""); S.ob = null; S.authPage = {kind: "auth", stage: "form", mode: "in", role: "client", fixed: true}; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
+  if (a === "w-back"){ if (S.guest){ S.guest = false; lsSet("ps-guest", ""); S.ob = null; S.authPage = {kind: "auth", stage: "role", mode: "up"}; }
+    else { const st = S.authPage || {}; st.stage = st.stage === "form" && st.mode === "up" ? "role" : "welcome"; }
+    S.forceRender = true; render(); window.scrollTo(0, 0); return; }
+  if (a === "w-role"){ const r = t.dataset.v;
+    if (r === "client"){ S.guest = true; lsSet("ps-guest", "1"); S.view = "onboard"; S.ob = null; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
+    S.authPage = {kind: "auth", stage: "form", mode: "up", role: r, fixed: true}; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
   if (a === "xp-pick") return pickExercise(t.dataset.v);
   if (a === "xp-custom") return pickExercise(val("xp-name"), val("xp-type") || "load");
   if (a === "xp-cat" || a === "xp-eq" || a === "xp-all"){ const P = S.sheet.pk || (S.sheet.pk = {}); const q = document.getElementById("xp-q"); if (q) P.q = q.value;
@@ -3104,6 +3187,11 @@ async function onAppClick(ev, t){
   if (a === "desk-leave"){ S.sheet = {kind:"confirm", title:"Leave this gym?", text:"You'll lose access to its members and payments until the owner gives you a new code.", yes:"Leave gym", danger:true, run: async () => { await gref("staff").doc(Cloud.user.uid).delete().catch(() => {}); await uref().update({gymId: null, gymCode: null, gymName: null}).catch(() => {}); hubStop(); }}; S.forceRender = true; return render(); }
   if (a === "g-madd"){ const c = t.dataset.uid ? appMembers().find(x => x.id === t.dataset.uid) : null; const q = (S.ui.gq || "").trim(); return openSheet({kind:"gmember", id:null, pre: c ? {name: c.name, uid: c.id, trainerId: c._tid} : (q && !digits(q) ? {name: q} : digits(q).length >= 10 ? {phone: q} : {})}); }
   if (a === "g-mopen") return openSheet({kind:"gmember", id: t.dataset.id});
+  if (a === "g-import") return openSheet({kind: "gimport", text: ""});
+  if (a === "gi-file"){ const f = document.getElementById("gi-file"); if (f) f.click(); return; }
+  if (a === "gi-check"){ S.sheet.text = (document.getElementById("gi-text") || {}).value || S.sheet.text || ""; return importCheck(); }
+  if (a === "gi-back"){ S.sheet.res = null; S.forceRender = true; return render(); }
+  if (a === "gi-go") return importGo();
   if (a === "g-msave") return saveMember();
   if (a === "g-mdel"){ const m = Hub.members.find(x => x.id === t.dataset.id) || {}; S.sheet = {kind:"confirm", title:`Delete ${m.name || "this member"}?`, text:"This removes the member from your list. Their payments and check-ins stay in your records. This can't be undone.", yes:"Delete member", danger:true, run: () => gref("members").doc(t.dataset.id).delete().catch(e => toast("Couldn't delete: " + (e.code || "error")))}; S.forceRender = true; return render(); }
   if (a === "g-mf"){ S.ui.gmf = t.dataset.v; S.forceRender = true; return render(); }
@@ -3273,6 +3361,17 @@ async function onAppClick(ev, t){
   if (a === "settings") return openSheet({kind:"settings", back: trackPain()});
   if (a === "profile-edit") return openSheet({kind:"profile"});
   if (a === "cg-go") return consentGo();
+  if (a === "inv-share"){ lsSet(tSetupKey() + ":shared", "1"); return; }
+  if (a === "inv-copy"){ const c = Cloud.me.inviteCode; if (!c) return; lsSet(tSetupKey() + ":shared", "1"); try { await navigator.clipboard.writeText(inviteText(c, Cloud.me.name || "")); toast("Invite copied: paste it in any chat"); } catch(e){ openSheet({kind: "invqr"}); } return; }
+  if (a === "inv-qr"){ lsSet(tSetupKey() + ":shared", "1"); return openSheet({kind: "invqr"}); }
+  if (a === "tsetup-hide"){ lsSet(tSetupKey() + ":hide", "1"); S.forceRender = true; render(); return toast("Hidden"); }
+  if (a === "gsetup-hide"){ lsSet("ps-gsetup:" + Cloud.user.uid + ":hide", "1"); S.forceRender = true; render(); return toast("Hidden"); }
+  if (a === "gym-share") return;
+  if (a === "gs-gymcode"){ S.view = "owner"; S.forceRender = true; render(); const el = document.getElementById("gym-code-card"); if (el){ el.scrollIntoView({block: "center"}); el.classList.add("flash"); } return; }
+  if (a === "gs-weight"){ S.view = "body"; S.sub = null; S.forceRender = true; render(); window.scrollTo(0, 0); const el = document.getElementById("b-weight"); if (el){ el.scrollIntoView({block: "center"}); el.focus(); } return; }
+  if (a === "gs-hide"){ S.profile.settings.gsHidden = true; await persistProfile(); S.forceRender = true; render(); return toast("Hidden. Your points and quests are back on Today."); }
+  if (a === "gs-trainer"){ const el = document.getElementById("e-tcode"); if (el){ el.scrollIntoView({block: "center"}); el.focus(); return; } return openSheet({kind:"settings", back: trackPain()}); }
+  if (a === "cg-country"){ (S.cg || (S.cg = {})).country = true; S.forceRender = true; return render(); }
   if (a === "locate") return locateMe();
   if (a === "units"){ const [k, v] = t.dataset.v.split(":"); S.profile.settings.units = {...U(), [k]: v}; S.profile.settings.unitsManual = true; await persistProfile(); S.forceRender = true; render(); return toast("Units updated"); }
   if (a === "verify-check") return verifyCheck();
@@ -3439,6 +3538,9 @@ function applyAutofill(){
 }
 app.addEventListener("input", ev => {
   const el = ev.target;
+  // onboarding height/weight sliders: show the value as it moves
+  if (el.dataset && el.dataset.obr && S.ob){ const k = el.dataset.obr, v = +el.value; S.ob.a[k] = v; const o = document.getElementById("obv-" + k);
+    if (o) o.textContent = k === "height" ? (isLb() ? `${Math.floor(v / 2.54 / 12)}′ ${Math.round(v / 2.54 % 12)}″` : `${Math.round(v)} cm`) : (isLb() ? `${Math.round(v * 2.20462)} lb` : `${fmt(v, 1)} kg`); return; }
   if (el.id === "xp-q" && S.sheet && S.sheet.pk){ S.sheet.pk.q = el.value; const r = document.getElementById("xp-res"); if (r) setHTML(r, pickResults(S.sheet.pk)); const nm = document.getElementById("xp-name"); if (nm) nm.value = el.value; return; }
   if (el.id === "vq"){ S.ui.vq = el.value; const r = document.getElementById("vq-res"); if (r){ const q = el.value.toLowerCase(); setHTML(r, videoRows(LIB.filter(e => !q || pickText(e).includes(q)), Social.videos || {})); } return; }
   if (el.id === "gr-q"){ S.ui.grq = el.value; const r = document.getElementById("gr-res"); if (r) setHTML(r, rewardResults(el.value.toLowerCase())); return; }
@@ -3491,6 +3593,10 @@ document.addEventListener("keydown", ev => {
   if (ev.target && ev.target.id === "g-scan" && ev.key === "Enter"){ ev.preventDefault(); const v = ev.target.value; ev.target.value = ""; scanCheckin(v).then(() => { const el = document.getElementById("g-scan"); if (el) el.focus(); }); }
 });
 app.addEventListener("change", ev => {
+  if (ev.target.id === "gi-file" && S.sheet && S.sheet.kind === "gimport"){ const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) return toast("That file is over 2 MB. Save only the member columns as CSV and try again.");
+    if (/\.xlsx?$/i.test(f.name)) return toast("That's an Excel file. In Excel choose File → Save As → CSV, or copy the rows and paste them here.");
+    f.text().then(t => { S.sheet.text = t; S.sheet.file = f.name; importCheck(); }).catch(() => toast("Couldn't read that file.")); return; }
   if (ev.target.id === "gp-up" && S.sheet && S.sheet.kind === "gpay"){ payCollect(); S.sheet.paid = null; S.forceRender = true; render(); return; }
   if (["gp-mem","gp-plan","gp-from"].includes(ev.target.id) && S.sheet && S.sheet.kind === "gpay"){ payCollect(); if (ev.target.id !== "gp-from"){ S.sheet.paid = null; if (ev.target.id === "gp-mem"){ S.sheet.plan = null; S.sheet.from = null; } } else S.sheet.paid = null; S.forceRender = true; render(); return; }
   if (ev.target.dataset && ev.target.dataset.mwc && S.sheet && S.sheet.kind === "msend"){ const id = ev.target.dataset.mwc; S.sheet.sel = ev.target.checked ? [...new Set([...S.sheet.sel, id])] : S.sheet.sel.filter(x => x !== id); const b = document.querySelector('[data-act="mw-preview"]'); if (b) b.disabled = !S.sheet.sel.length; return; }
@@ -3564,7 +3670,7 @@ async function cloudInit(){
     firebase.initializeApp(FB_CONFIG);
     if (APP_CHECK_SITE_KEY && firebase.appCheck){ try { firebase.appCheck().activate(new firebase.appCheck.ReCaptchaV3Provider(APP_CHECK_SITE_KEY), true); } catch(e){ console.warn("App Check not started", e); } }
     Cloud.db = firebase.firestore();
-    try { await Cloud.db.enablePersistence({synchronizeTabs:true}); } catch(e){}
+    try { await Cloud.db.enablePersistence({synchronizeTabs:true}); } catch(e){ Net.noOffline = (e && e.code) || "error"; }
     firebase.auth().onAuthStateChanged(u => { Cloud.authKnown = true; S.obOffered = false; S.ob = null; if (!u) S.forceRender = true; onAuth(u).then(() => { if (!u){ S.forceRender = true; render(); } }).catch(err => { console.error(err); toast("Couldn't load your account — check your connection."); }); });
   } catch(e){ console.error(e); Cloud.db = null; }
 }
@@ -3573,7 +3679,8 @@ function softRender(){ render(); }
 async function onAuth(u){
   const had = !!Cloud.user;
   stopListeners(); Cloud.user = u; Cloud.me = null;
-  SaveQ.failed = null; SaveQ.pending = 0; SaveQ.shownWaiting = false; sqResume(); sbarRender();
+  if (u && S.guest){ S.guest = false; lsSet("ps-guest", ""); S.view = "today"; S.ob = null; }
+  Net.err = null; SaveQ.failed = null; SaveQ.pending = 0; SaveQ.shownWaiting = false; sqResume(); sbarRender();
   if (!u){
     if (!had) return;
     const {data, profile} = await Store.loadAll(); S.data = data; if (profile) S.profile = profile;
@@ -3581,7 +3688,7 @@ async function onAuth(u){
   }
   let snap = null; try { snap = await uref().get(); } catch(e){}
   if (!snap || !snap.exists){
-    const p = Cloud.pending || {role:"client", name:(u.email||"").split("@")[0]};
+    const p = Cloud.pending || {role:"client", name: set_().name || nameFromEmail(u.email)};
     await createUserDoc(u, p.role, p.name);
     if (p.role === "owner") await setupGym(p.gymName).catch(() => toast("Couldn't set up your gym. Try again from Account."));
   }
@@ -3599,11 +3706,15 @@ async function onAuth(u){
       syncCodeGym();
     } else {
       S.profile = {program: d.program || emptyProgram(), settings: {...defaultsFor(false).settings, ...(d.settings || {})}, created: "", pauses: d.pauses || [], memberEnd: d.memberEnd || null, since: tsDate(d.createdAt)};
-      if (Cloud.attached !== "client"){ Cloud.attached = "client"; attachClient(); if (!["today","workouts","cardio","body","progress","squad","log","onboard"].includes(S.view)) S.view = "today"; }
+      if (Cloud.attached !== "client"){ Cloud.attached = "client"; attachClient(); if (!["today","workouts","cardio","body","progress","squad","log","onboard"].includes(S.view)) S.view = "today";
+        // a trainer's code given before the account existed (questionnaire or invite link): connect now
+        const pc = S.profile.settings.pendingCode || (!d.trainerId && inviteCode()) || null;
+        if (pc && !d.trainerId){ S.profile.settings.pendingCode = null; clearInvite(); setTimeout(() => connectTrainer(pc).then(() => persistProfile()), 300); }
+        else if (S.profile.settings.pendingCode){ S.profile.settings.pendingCode = null; persistProfile(); } }
       else { socialTrainerSync(); scheduleSync(); }
     }
-    S.forceRender = S.view !== "log"; render();
-  }, () => toast("Lost connection to your account.")));
+    S.forceRender = S.view !== "log"; render(); netOk();
+  }, listenErr("account")));
 }
 async function createUserDoc(u, role, name){
   const doc = {role, name: name || "", email: u.email || "", trainerId: null, createdAt: ts()};
@@ -3648,7 +3759,7 @@ function attachTrainer(){
   Cloud.unsub.push(Cloud.db.collection("users").where("trainerId", "==", Cloud.user.uid).onSnapshot(q => {
     S.clients = okDocs(q).map(d => cleanClientDoc({id: d.id, ...d.data()})).sort((a,b) => (a.name||"").localeCompare(b.name||""));
     render();
-  }, e => toast("Couldn't load your athletes.")));
+  }, listenErr("athletes")));
   Cloud.unsub.push(Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("alerts").orderBy("ts", "desc").limit(80).onSnapshot(q => {
     S.alerts = okDocs(q).map(d => ({id: d.id, ...d.data(), clientId: safeId(d.data().clientId), sessionId: safeId(d.data().sessionId)})); render(); cleanupDeletedClients();
     if (!Cloud.tpSweepT) Cloud.tpSweepT = setTimeout(() => tpSweep().catch(() => {}), 6000);
@@ -3879,8 +3990,10 @@ function viewClients(){
   const code = Cloud.me.inviteCode;
   const nm = firstName();
   let out = `<div><span class="eyebrow">Coach</span><h1>${greeting()}${nm ? ", " + esc(nm) : ""}</h1><span class="muted small">${(S.clients||[]).length ? `${(S.clients||[]).length} athlete${(S.clients||[]).length===1?"":"s"}` : "Your athletes will appear here"}</span></div>
-  <section class="card"><div class="row between"><div><span class="eyebrow">Your invite code</span><div style="font-family:var(--f-display);font-size:32px;letter-spacing:.12em" class="num">${esc(code || "······")}</div></div>${code ? `<button class="btn" data-act="copy-code" data-v="${esc(code)}">Copy</button>` : `<button class="btn" data-act="new-code">Create code</button>`}</div>
-  <span class="small muted">Athletes install Primal Strength, create an account, then enter this code under Settings → Trainer.</span></section>
+  ${trainerSetupCard()}
+  <section class="card"><div class="row between"><div><span class="eyebrow">Your invite code</span><div style="font-family:var(--f-display);font-size:32px;letter-spacing:.12em" class="num">${esc(code || "······")}</div></div>${code ? "" : `<button class="btn" data-act="new-code">Create code</button>`}</div>
+  ${code ? `<div class="grid3"><a class="btn blue" data-act="inv-share" href="${esc(waShare(inviteText(code, Cloud.me.name || "")))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" data-act="inv-qr">QR code</button><button class="btn" data-act="inv-copy">Copy link</button></div>` : ""}
+  <span class="small muted">Send your invite on WhatsApp: athletes tap the link and the code is filled in for them. At the gym, show the QR code. They can also type the code when they sign up.</span></section>
   ${(S.clients || []).length ? `<button class="btn blue block" data-act="gympick">🖥️ Gym screen — show athletes side by side</button><button class="btn block" data-act="mw-new">Send one workout to several athletes</button>` : ""}`;
   const cl = S.clients || [];
   if (!cl.length) return out + `<div class="empty">No athletes yet. Share your invite code to connect your first athlete.</div>`;
@@ -4086,19 +4199,58 @@ async function saveBuilder(){
 /* ---- Auth sheet ---- */
 function authSheet(){ return authForm(S.sheet, false); }
 function authForm(st, inPage){
-  const up = st.mode === "up";
-  return `${inPage ? "" : `<h2>${up ? "Create your account" : "Sign in"}</h2>`}
-  <div class="chips"><button class="chip ${up?"":"on"}" data-act="auth-mode" data-v="in">Sign in</button><button class="chip ${up?"on":""}" data-act="auth-mode" data-v="up">Create account</button></div>
-  ${up ? `<label class="f">Your name<input id="a-name" autocomplete="name"></label>` : ""}
+  const up = st.mode === "up", fixed = !!st.fixed, RL = {client: "athlete", trainer: "trainer", owner: "gym owner", desk: "front-desk"};
+  return `${inPage ? (fixed ? `<h2>${up ? `Create your ${RL[st.role] || ""} account` : "Sign in"}</h2>` : "") : `<h2>${up ? "Create your account" : "Sign in"}</h2>`}
+  ${fixed ? "" : `<div class="chips"><button class="chip ${up?"":"on"}" data-act="auth-mode" data-v="in">Sign in</button><button class="chip ${up?"on":""}" data-act="auth-mode" data-v="up">Create account</button></div>`}
+  ${up && !(fixed && st.role === "client") ? `<label class="f">Your name<input id="a-name" autocomplete="name"></label>` : ""}
   <label class="f">Email<input id="a-email" type="email" autocomplete="email" inputmode="email"></label>
   <label class="f">Password${up ? " (6+ characters)" : ""}<input id="a-pass" type="password" autocomplete="${up ? "new-password" : "current-password"}"></label>
-  ${up ? `<div><div class="small muted" style="font-weight:600;margin-bottom:6px">I am a</div><div class="grid2"><button type="button" class="btn ${!["trainer","owner","desk"].includes(st.role)?"blue":""}" data-act="auth-role" data-v="client">Athlete</button><button type="button" class="btn ${st.role==="trainer"?"blue":""}" data-act="auth-role" data-v="trainer">Trainer</button><button type="button" class="btn ${st.role==="owner"?"blue":""}" data-act="auth-role" data-v="owner">Gym owner</button><button type="button" class="btn ${st.role==="desk"?"blue":""}" data-act="auth-role" data-v="desk">Front desk</button></div>
-  <span class="small muted">${st.role === "trainer" ? "Trainers build programs for athletes and see their progress." : st.role === "desk" ? "Front-desk staff add members, record payments and check people in. You'll need the front-desk code from your gym owner." : st.role === "owner" ? "Gym owners see how their trainers and members are doing — summaries only." : "You'll answer a few questions and get a starter plan. Any workouts already on this phone move into your account."}</span></div>
-  ${st.role === "owner" ? `<label class="f">Gym name<input id="a-gym" placeholder="e.g. Primal Gym Indiranagar"></label>` : ""}` : ""}
+  ${up && !fixed ? `<div><div class="small muted" style="font-weight:600;margin-bottom:6px">I am a</div><div class="grid2"><button type="button" class="btn ${!["trainer","owner","desk"].includes(st.role)?"blue":""}" data-act="auth-role" data-v="client">Athlete</button><button type="button" class="btn ${st.role==="trainer"?"blue":""}" data-act="auth-role" data-v="trainer">Trainer</button><button type="button" class="btn ${st.role==="owner"?"blue":""}" data-act="auth-role" data-v="owner">Gym owner</button><button type="button" class="btn ${st.role==="desk"?"blue":""}" data-act="auth-role" data-v="desk">Front desk</button></div>
+  <span class="small muted">${st.role === "trainer" ? "Trainers build programs for athletes and see their progress." : st.role === "desk" ? "Front-desk staff add members, record payments and check people in. You'll need the front-desk code from your gym owner." : st.role === "owner" ? "Gym owners see how their trainers and members are doing — summaries only." : "You'll answer a few questions and get a starter plan. Any workouts already on this phone move into your account."}</span></div>` : ""}
+  ${up && st.role === "owner" ? `<label class="f">Gym name<input id="a-gym" placeholder="e.g. Primal Gym Indiranagar"></label>` : ""}
   <button class="btn primary block" data-act="auth-go">${up ? "Create account" : "Sign in"}</button>
   ${up ? "" : `<button class="btn ghost" data-act="auth-reset">Forgot password?</button>`}
   ${inPage ? "" : `<button class="btn block" data-act="sheet-close">Cancel</button>`}`;
 }
+/* New gym owner: setup list with progress (until done or hidden) */
+function gymSetupCard(){
+  if (!isOwner() || lsGet("ps-gsetup:" + Cloud.user.uid + ":hide") === "1") return "";
+  const g = Hub.gym || {};
+  const L = [
+    ["Gym details (address, GSTIN)", !!(g.address || g.gstin), `<button class="btn ghost" data-act="otab" data-v="gsettings">Add</button>`],
+    ["Membership plans and prices", (Hub.plans || []).some(p => !p.archived), `<button class="btn ghost" data-act="g-planopen">Add</button>`],
+    ["UPI ID, so members can pay by QR", !!g.upi, `<button class="btn ghost" data-act="otab" data-v="gsettings">Add</button>`],
+    ["Your trainers join", (Owner.trainers || []).length > 0, `<button class="btn ghost" data-act="gs-gymcode">Share code</button>`],
+    ["Front-desk code for your staff", !!g.deskCode, `<button class="btn ghost" data-act="otab" data-v="gsettings">Create</button>`],
+    ["Add your members", (Hub.members || []).length > 0, `<button class="btn ghost" data-act="g-import">Import</button>`]
+  ];
+  const done = L.filter(x => x[1]).length; if (done === L.length) return "";
+  return `<section class="card" style="border-color:var(--accent)"><div class="row between"><h3>Set up your gym</h3><span class="pill">${done} of ${L.length} done</span></div>
+    <div class="meter"><i style="width:${Math.round(done / L.length * 100)}%"></i></div>
+    ${L.map(([l, ok, btn]) => `<div class="row between" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px"><span class="row" style="flex-wrap:nowrap;gap:10px"><b style="width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;flex:none;${ok ? "background:var(--good);color:#fff" : "border:2px solid var(--line)"}">${ok ? "✓" : ""}</b><span style="${ok ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(l)}</span></span>${ok ? "" : btn}</div>`).join("")}
+    <button class="btn ghost" data-act="gsetup-hide" style="align-self:flex-end">Hide this list</button></section>`;
+}
+// WhatsApp share without a number (the person picks who to send it to)
+const waShare = text => `https://wa.me/?text=${encodeURIComponent(text)}`;
+const tSetupKey = () => "ps-tsetup:" + (Cloud.user ? Cloud.user.uid : "");
+/* New trainer: a short setup list, until everything is done or they hide it */
+function trainerSetupCard(){
+  if (lsGet(tSetupKey() + ":hide") === "1") return "";
+  const cl = S.clients || [], mine = (Social.classes || []).filter(c => c.trainerId === (Cloud.user && Cloud.user.uid));
+  const L = [
+    ["Send your invite to your athletes", cl.length > 0 || lsGet(tSetupKey() + ":shared") === "1", `<button class="btn ghost" data-act="inv-qr">Share</button>`],
+    ["Your first athlete joins", cl.length > 0, ""],
+    ["Build a program for an athlete", cl.some(c => c.program && c.program.byTrainer && (c.program.days || []).length), cl.length ? `<button class="btn ghost" data-act="open-client" data-id="${esc(cl[0].id)}">Open</button>` : ""],
+    ["Set up a class", mine.length > 0, `<button class="btn ghost" data-act="ttab" data-v="tclasses">Add</button>`],
+    ["Join your gym (if you work at one)", !!Cloud.me.gymId || lsGet(tSetupKey() + ":nogym") === "1", `<button class="btn ghost" data-act="ttab" data-v="account">Join</button>`]
+  ];
+  const done = L.filter(x => x[1]).length; if (done === L.length) return "";
+  return `<section class="card" style="border-color:var(--accent)"><div class="row between"><h3>Get set up</h3><span class="pill">${done} of ${L.length} done</span></div>
+    ${L.map(([l, ok, btn]) => `<div class="row between" style="flex-wrap:nowrap;border-top:1px solid var(--line);padding-top:8px"><span class="row" style="flex-wrap:nowrap;gap:10px"><b style="width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;flex:none;${ok ? "background:var(--good);color:#fff" : "border:2px solid var(--line)"}">${ok ? "✓" : ""}</b><span style="${ok ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(l)}</span></span>${ok ? "" : btn}</div>`).join("")}
+    <button class="btn ghost" data-act="tsetup-hide" style="align-self:flex-end">Hide this list</button></section>`;
+}
+// "ravi.kumar88@gmail.com" → "Ravi"
+const nameFromEmail = e => { const w = String(e || "").split("@")[0].split(/[._\-+\d]+/).filter(Boolean)[0] || ""; return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""; };
 async function authGo(){
   const email = val("a-email"), pass = (document.getElementById("a-pass") || {}).value || "";
   if (!email || !pass) return toast("Enter your email and password.");
@@ -4106,8 +4258,12 @@ async function authGo(){
   try {
     const st = (S.sheet && S.sheet.kind === "auth") ? S.sheet : S.authPage;
     if (st.mode === "up"){
-      const name = val("a-name"); if (!name){ if (btn){ btn.disabled = false; btn.textContent = "Create account"; } return toast("Enter your name."); }
-      Cloud.pending = {role: ["trainer","owner","desk"].includes(st.role) ? st.role : "client", name, gymName: val("a-gym")};
+      const role = ["trainer","owner","desk"].includes(st.role) ? st.role : "client";
+      // Athletes aren't asked for a name (it's asked when it matters, or taken from the email); staff need one
+      const name = val("a-name") || (role === "client" ? (set_().name || nameFromEmail(email)) : "");
+      if (!name){ if (btn){ btn.disabled = false; btn.textContent = "Create account"; } return toast("Enter your name."); }
+      if (role === "owner" && !val("a-gym")){ if (btn){ btn.disabled = false; btn.textContent = "Create account"; } return toast("Enter your gym's name."); }
+      Cloud.pending = {role, name, gymName: val("a-gym")};
       await firebase.auth().createUserWithEmailAndPassword(email, pass);
     } else await firebase.auth().signInWithEmailAndPassword(email, pass);
     if (S.sheet && S.sheet.kind === "auth") S.sheet = null; S.forceRender = true; render();
@@ -4129,7 +4285,6 @@ function accountSection(){
 }
 
 /* ============ First-run coach: questionnaire + starter plan ============ */
-const OB_STEPS = ["hello","sport","goal","experience","schedule","equipment","about","health","strength","plan"];
 const GOALS = [["strength","Get stronger","Lift heavier on the big lifts"],["muscle","Build muscle","Look and feel more muscular"],["fatloss","Lose fat","Lower body fat and waist size"],["fitness","Get fitter","Better stamina and endurance"],["health","Feel healthier","Move well, more energy, long-term health"],["event","Train for an event","Hyrox, marathon, half marathon or 10K"]];
 const EVENTS = [["hyrox","Hyrox"],["marathon","Marathon"],["half","Half marathon"],["10k","10K run"]];
 const EXPERIENCE = [["new","New to training","Less than 6 months of regular workouts"],["some","Some experience","6 months to 2 years"],["experienced","Experienced","2+ years of consistent training"]];
@@ -4145,7 +4300,6 @@ function needsOnboarding(){
   if (window.firebase) return cloudOK() && isCloudClient() && !Cloud.me.trainerId;
   return true;
 }
-function startOnboarding(){ const prev = (S.profile && set_().intake) || {}; S.ob = {step: 0, a: {pain: [], health: {}, lifts: {}, days: 3, mins: 60, ...clean(prev)}}; S.view = "onboard"; S.forceRender = true; render(); window.scrollTo(0,0); }
 
 /* ---- plan generator ---- */
 function e1rmOf(l){ const kg = +l.kg, r = +l.reps; if (!(kg > 0) || !(r >= 1) || r > 12) return null; return kg * (1 + r / 30); }
@@ -4303,111 +4457,241 @@ function finishPlan(p, a, why, warn, tips, flagged){
 }
 
 /* ---- onboarding view ---- */
+/* ============ Onboarding (build 9) ============
+   One question per screen, answered with a tap where possible (the screen moves on by itself). The athlete's
+   questions run BEFORE they create an account ("guest" mode, S.guest): they see their plan first, then
+   "Save your plan" asks only for email and password. Everything answered is kept on the phone and moves into
+   the new account (createUserDoc copies settings and program, uploadLocal the records). No name question:
+   the name is asked only when it matters ("What should your trainer call you?" after a trainer's code), and
+   otherwise taken from the email. Health questions are asked only after the person agrees to store health data. */
+const OB_TOP = ["general", "strength", "bodybuilding", "running", "hyrox", "team"];
+const AGE_BANDS = [["u25", "Under 25", 22], ["25", "25–34", 30], ["35", "35–44", 40], ["45", "45–54", 50], ["55", "55–64", 60], ["65", "65 or over", 68]];
+const obCanCode = () => cloudOK() && (!!S.guest || (isCloudClient() && !Cloud.me.trainerId));
+const healthAsked = () => { const c = consentRec(); return !!c && c.health != null; };
+function obSteps(a){
+  const s = [];
+  if (obCanCode()) s.push("code");
+  if (a.code && !firstName()) s.push("tname");
+  s.push("goal"); if (a.goal === "event") s.push("event", "evdate");
+  s.push("sport", "experience", "days", "mins", "equipment", "age", "sex", "height", "weight");
+  if (!healthAsked()) s.push("healthq");
+  if (healthOK()) s.push("health", "pain");
+  if (a.experience === "experienced" && a.equipment === "gym" && a.goal !== "event") s.push("lifts");
+  s.push("plan");
+  return s;
+}
+function obInit(){
+  const prev = (S.profile && set_().intake) || {}, inv = inviteCode();
+  const a = {pain: [], health: {}, lifts: {}, days: 3, mins: 60, ...clean(prev)};
+  delete a.completed; delete a.skipped;
+  if (inv && obCanCode()){ a.code = inv; a.hasCode = true; }
+  S.ob = {at: null, a}; S.ob.at = obSteps(a)[0]; S.view = "onboard";
+}
+function startOnboarding(){ obInit(); S.forceRender = true; render(); window.scrollTo(0, 0); }
+// Answers can add or remove later questions (an event, health checks, the name), so the next question is
+// worked out after the answer is saved. If the current question itself drops out (answered "store health
+// data?", gave a name), the question now in its place comes next. pos = its place before the answer.
+function obGo(dir, pos){
+  const i0 = pos != null ? pos : Math.max(0, obSteps(S.ob.a).indexOf(S.ob.at));
+  obCollect();
+  const L = obSteps(S.ob.a), i = L.indexOf(S.ob.at), clamp = j => L[Math.max(0, Math.min(L.length - 1, j))];
+  S.ob.at = i >= 0 ? clamp(i + dir) : clamp(dir > 0 ? i0 : i0 - 1); S.ob.err = "";
+  if (S.ob.at === "plan") S.ob.result = coachPlan(S.ob.a);
+  S.forceRender = true; render(); window.scrollTo(0, 0);
+}
+const hDefault = a => a.sex === "male" ? 172 : a.sex === "female" ? 158 : 165;
+const wDefault = a => a.sex === "male" ? 75 : a.sex === "female" ? 60 : 68;
 function viewOnboard(){
-  const O = S.ob, step = OB_STEPS[O.step], a = O.a, n = firstName();
-  const pct = Math.round(O.step / (OB_STEPS.length - 1) * 100);
-  const choice = (key, items) => `<div style="display:flex;flex-direction:column;gap:8px">${items.map(([v, l, d]) => `<button class="wcard" data-act="ob-pick" data-k="${key}" data-v="${v}" style="${a[key]===v ? "border-color:var(--accent);background:var(--accent-soft)" : ""}"><div style="flex:1"><b style="display:block">${esc(l)}</b>${d ? `<span class="small muted">${esc(d)}</span>` : ""}</div>${a[key]===v ? `<span class="pill blue">Selected</span>` : ""}</button>`).join("")}</div>`;
-  const nav = (nextLabel = "Next", canNext = true) => `<div class="grid2">${O.step > 0 ? `<button class="btn" data-act="ob-back">Back</button>` : "<span></span>"}<button class="btn primary" data-act="ob-next" ${canNext ? "" : "disabled"}>${nextLabel}</button></div>`;
+  const O = S.ob, a = O.a, L = obSteps(a);
+  if (!L.includes(O.at)) O.at = L[0];
+  const i = L.indexOf(O.at), step = O.at, n = firstName();
+  const pct = Math.round(i / Math.max(1, L.length - 1) * 100);
+  const sel = (k, v) => String(a[k] == null ? "" : a[k]) === String(v) && a[k] !== undefined;
+  const pick = (key, items) => `<div class="obopts">${items.map(([v, l, d]) => `<button class="wcard${sel(key, v) ? " on" : ""}" aria-pressed="${sel(key, v)}" data-act="ob-pick" data-k="${key}" data-v="${esc(v)}"><div style="flex:1"><b style="display:block">${esc(l)}</b>${d ? `<span class="small muted">${esc(d)}</span>` : ""}</div></button>`).join("")}</div>`;
+  const q = (title, sub) => `<h1 class="obq">${title}</h1>${sub ? `<p class="muted" style="margin:0">${sub}</p>` : ""}`;
+  const next = (label = "Next", on = true) => `<button class="btn primary block" data-act="ob-next" ${on ? "" : "disabled"}>${label}</button>`;
+  const skipQ = (label = "Skip this question") => `<button class="btn ghost" data-act="ob-skipq">${label}</button>`;
+  const slider = (k, lo, hi, stp, v, show) => `<div class="obnum"><button class="btn" data-act="ob-step" data-k="${k}" data-d="-1" aria-label="Less">−</button><b class="num" id="obv-${k}">${show(v)}</b><button class="btn" data-act="ob-step" data-k="${k}" data-d="1" aria-label="More">+</button></div>
+    <input type="range" id="ob-${k}" data-obr="${k}" min="${lo}" max="${hi}" step="${stp}" value="${v}" aria-label="${k}">`;
   let body = "";
-  if (step === "hello"){
-    body = `<img src="${MARK_NAVY}" alt="" style="height:72px;width:auto;align-self:flex-start" class="mark lt"><img src="${MARK_WHITE}" alt="" style="height:72px;width:auto;align-self:flex-start" class="mark dk">
-    <h1>${n ? `Hi ${esc(n)}, ` : "Hi, "}I'm your Primal Strength coach.</h1>
-    <p style="margin:0">Answer a few quick questions and I'll build you a 4-week starter block: the right exercises, sets and reps, and starting weights for your goal, your schedule and any injuries.</p>
-    <p class="small muted" style="margin:0">It takes about 2 minutes. A starter block is a safe first step; a trainer can then build your full program.</p>
-    ${cloudOK() ? "" : `<label class="f">Your first name<input id="ob-name" value="${esc(set_().name || "")}" autocomplete="given-name"></label>`}
-    <button class="btn primary block" data-act="ob-next">Let's start</button>
-    <button class="btn block" data-act="ob-skip">Skip for now</button>
-    ${isCloudClient() ? `<button class="btn ghost" data-act="ob-havetrainer">I have a trainer's invite code</button>` : ""}`;
-  } else if (step === "sport"){
-    const groups = [...new Set(SPORTS.map(x => x.g))];
-    body = `<h2>What's your sport?</h2><span class="muted small">The app shapes your exercises, logging, weekly targets and progress around it. You can change it later in Edit profile.</span>
-    ${groups.map(g => `<div><div class="small muted" style="font-weight:600;margin:4px 0 6px">${esc(g)}</div><div style="display:flex;flex-direction:column;gap:8px">${SPORTS.filter(x => x.g === g).map(x => `<button class="wcard" data-act="ob-sport" data-v="${x.k}" style="${a.sport === x.k ? "border-color:var(--accent);background:var(--accent-soft)" : ""}"><div style="flex:1"><b style="display:block">${esc(x.l)}</b><span class="small muted">${esc(x.d)}</span></div>${a.sport === x.k ? `<span class="pill blue">Selected</span>` : ""}</button>`).join("")}</div></div>`).join("")}
-    ${a.sport ? `<label class="f">Second sport (optional)<select id="ob-sport2"><option value="">None</option>${SPORTS.filter(x => x.k !== a.sport && x.k !== "general").map(x => `<option value="${x.k}" ${a.sport2 === x.k ? "selected" : ""}>${esc(x.l)}</option>`).join("")}</select></label>` : ""}
-    ${nav("Next", !!a.sport)}`;
+  if (step === "code"){
+    body = q("Did your trainer or gym give you an invite code?", "With a code, your trainer sees your workouts and builds your program.");
+    if (!a.hasCode) body += `<div class="obopts"><button class="wcard" data-act="ob-code-yes"><b>Yes, I have a code</b></button><button class="wcard" data-act="ob-code-no"><b>No, I'll train on my own for now</b></button></div>`;
+    else body += `<label class="f">Invite code<input id="ob-code" value="${esc(a.code || "")}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" data-enter="ob-code-go" placeholder="8 letters and numbers" style="font-size:22px;letter-spacing:.12em;text-transform:uppercase"></label>
+      ${O.err ? `<div class="small" role="alert" style="color:var(--bad)">${esc(O.err)}</div>` : ""}
+      <button class="btn primary block" data-act="ob-code-go">Continue</button><button class="btn ghost" data-act="ob-code-no">I don't have a code</button>`;
+  } else if (step === "tname"){
+    body = q("What should your trainer call you?") + `<label class="f">First name<input id="ob-tname" value="${esc(set_().name || "")}" autocomplete="given-name" enterkeyhint="next" data-enter="ob-next"></label>${next()}`;
   } else if (step === "goal"){
-    body = `<h2>What's your main goal?</h2>${choice("goal", GOALS)}${a.goal === "event" ? `<h3>Which event?</h3>${choice("event", EVENTS)}<label class="f">Event date (optional)<input type="date" id="ob-evdate" value="${esc(a.eventDate || "")}" min="${today()}"></label><span class="small muted">With a date, the plan is timed so you peak on race day.</span>` : ""}${nav("Next", a.goal && (a.goal !== "event" || a.event))}`;
+    body = q("What's your main goal?") + pick("goal", GOALS);
+  } else if (step === "event"){
+    body = q("Which event?") + pick("event", EVENTS);
+  } else if (step === "evdate"){
+    body = q("When is your event?", "Optional. With a date, your plan is timed so you peak on race day.") + `<label class="f">Event date<input type="date" id="ob-evdate" value="${esc(a.eventDate || "")}" min="${today()}"></label>${next()}${skipQ("I don't know yet")}`;
+  } else if (step === "sport"){
+    const list = O.more ? SPORTS : SPORTS.filter(x => OB_TOP.includes(x.k) || x.k === a.sport);
+    body = q("What's your sport?", "Your exercises, logging and weekly targets are shaped around it.")
+      + `<div class="obopts">${list.map(x => `<button class="wcard${a.sport === x.k ? " on" : ""}" aria-pressed="${a.sport === x.k}" data-act="ob-sport" data-v="${x.k}"><div style="flex:1"><b style="display:block">${esc(x.l)}</b><span class="small muted">${esc(x.d)}</span></div></button>`).join("")}</div>
+      ${O.more ? "" : `<button class="btn" data-act="ob-more">More sports (${SPORTS.length - list.length} more)</button>`}`;
   } else if (step === "experience"){
-    body = `<h2>How much have you trained?</h2>${choice("experience", EXPERIENCE)}${nav("Next", !!a.experience)}`;
-  } else if (step === "schedule"){
-    body = `<h2>Your week</h2><div><div class="small muted" style="font-weight:600;margin-bottom:6px">Days a week you can train</div><div class="seg">${[2,3,4,5,6].map(d => `<button data-act="ob-pick" data-k="days" data-v="${d}" class="${+a.days===d?"on":""}">${d}</button>`).join("")}</div></div>
-    <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Minutes per session</div><div class="seg">${[30,45,60,75].map(d => `<button data-act="ob-pick" data-k="mins" data-v="${d}" class="${+a.mins===d?"on":""}" style="min-width:56px">${d}</button>`).join("")}</div></div>${nav()}`;
+    body = q("How much have you trained?") + pick("experience", EXPERIENCE);
+  } else if (step === "days"){
+    body = q("How many days a week can you train?") + `<div class="obgrid">${[2, 3, 4, 5, 6].map(d => `<button class="wcard${+a.days === d ? " on" : ""}" aria-pressed="${+a.days === d}" data-act="ob-pick" data-k="days" data-v="${d}"><b style="font-size:26px">${d}</b><span class="small muted">days</span></button>`).join("")}</div>`;
+  } else if (step === "mins"){
+    body = q("How long can each workout be?") + `<div class="obgrid">${[30, 45, 60, 75].map(d => `<button class="wcard${+a.mins === d ? " on" : ""}" aria-pressed="${+a.mins === d}" data-act="ob-pick" data-k="mins" data-v="${d}"><b style="font-size:26px">${d}</b><span class="small muted">minutes</span></button>`).join("")}</div>`;
   } else if (step === "equipment"){
-    body = `<h2>Where will you train?</h2>${choice("equipment", EQUIPMENT)}${nav("Next", !!a.equipment)}`;
-  } else if (step === "about"){
-    body = `<h2>About you</h2><span class="muted small">Optional, but it helps set safe targets.</span>
-    <div class="grid2"><label class="f">Age<input id="ob-age" inputmode="numeric" value="${esc(a.age || "")}"></label>
-    <label class="f">Sex<select id="ob-sex"><option value="">Prefer not to say</option>${[["female","Female"],["male","Male"]].map(([v,l]) => `<option value="${v}" ${a.sex===v?"selected":""}>${l}</option>`).join("")}</select></label>
-    <label class="f">Height ${lenUnit()}<input id="ob-height" inputmode="decimal" value="${a.height ? esc(rnd(lenOut(a.height), 1)) : ""}"></label>
-    <label class="f">Weight ${wUnit()}<input id="ob-weight" inputmode="decimal" value="${a.weight ? esc(showW(a.weight)) : ""}"></label></div>${nav()}`;
-  } else if (step === "health" && !healthOK()){
-    body = `<h2>Health check</h2><div class="banner info"><div>You chose not to store health information, so the app skips the health screening and injury questions and builds a gentle, general plan.</div></div>
-    <p class="small" style="margin:0">If you have a heart condition, chest pain, dizziness, a joint problem or take blood-pressure medication, talk to a doctor before you start. You can switch on health data any time in Settings → Privacy.</p>
-    <p class="small muted" style="margin:0">${esc(MED_NOTE)}</p>${nav()}`;
+    body = q("Where will you train?") + pick("equipment", EQUIPMENT);
+  } else if (step === "age"){
+    body = q("How old are you?", "It helps set safe targets.") + pick("ageb", [...AGE_BANDS.map(([v, l]) => [v, l]), ["none", "Prefer not to say"]]);
+  } else if (step === "sex"){
+    body = q("Are you…", "Used for strength standards and starting weights.") + pick("sex", [["female", "Female"], ["male", "Male"], ["", "Prefer not to say"]]);
+  } else if (step === "height"){
+    const v = a.height || hDefault(a), lb = isLb();
+    body = q("How tall are you?") + slider("height", 120, 215, 1, Math.round(v), x => lb ? `${Math.floor(x / 2.54 / 12)}′ ${Math.round(x / 2.54 % 12)}″` : `${x} cm`) + next() + skipQ();
+  } else if (step === "weight"){
+    const v = a.weight || wDefault(a), lb = isLb();
+    body = q("What do you weigh?", "You can update it any time with a check-in.") + slider("weight", 35, 180, 0.5, v, x => lb ? `${Math.round(x * 2.20462)} lb` : `${fmt(x, 1)} kg`) + next() + skipQ();
+  } else if (step === "healthq"){
+    body = q("Should your plan take health conditions and injuries into account?", "If yes, you'll answer a short health check. It's stored only with your permission, and you can switch it off any time in Settings.")
+      + `<div class="obopts"><button class="wcard" data-act="ob-health" data-v="yes"><div style="flex:1"><b style="display:block">Yes, take them into account</b><span class="small muted">Stores my health answers, pain and injury details</span></div></button><button class="wcard" data-act="ob-health" data-v="no"><div style="flex:1"><b style="display:block">No thanks</b><span class="small muted">You'll get a gentle, general plan</span></div></button></div>
+      <p class="small muted" style="margin:0">${esc(MED_NOTE)}</p>`;
   } else if (step === "health"){
-    body = `<h2>Health check</h2><span class="muted small">Tick anything that applies to you. This is the standard pre-exercise screening coaches use.</span>
-    ${HEALTH_Q.map(([k, l]) => `<label class="row small" style="flex-wrap:nowrap;align-items:flex-start;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px"><input type="checkbox" data-obh="${k}" ${a.health[k]?"checked":""} style="width:22px;height:22px;flex:none;margin:0"><span>${esc(l)}</span></label>`).join("")}
-    <h3>Any pain or past injuries?</h3><div class="chips" style="flex-wrap:wrap">${PAIN.map(([k, l]) => `<button class="chip ${a.pain.includes(k)?"on":""}" data-act="ob-pain" data-v="${k}">${l}</button>`).join("")}</div>
-    <label class="f">Anything else your coach should know?<input id="ob-other" value="${esc(a.other || "")}" placeholder="Optional"></label>
-    <p class="small muted" style="margin:0">${esc(MED_NOTE)}</p>${nav()}`;
-  } else if (step === "strength"){
-    const skip = a.experience === "new" || a.equipment === "bodyweight" || Object.values(a.health).some(Boolean);
-    body = `<h2>Your strength now</h2>${skip ? `<p style="margin:0">${a.equipment === "bodyweight" ? "You're training with bodyweight, so no lifting numbers are needed." : Object.values(a.health).some(Boolean) ? "Because of your health answers, we'll skip strength testing and start light." : "As you're new to training, we'll skip this — you'll find your starting weights in week 1."}</p>` :
-    `<span class="muted small">Enter your best recent set for each lift — the weight and how many clean reps you did. Leave it blank if you don't do that lift or aren't sure.</span>
-    ${LIFTS.map(([k, l]) => `<div><b class="small">${l}</b><div class="grid2"><label class="f">${isLb() ? "Lb" : "Kg"}<input id="ob-${k}-kg" inputmode="decimal" value="${esc(showW((a.lifts[k]||{}).kg || ""))}"></label><label class="f">Reps (1–12)<input id="ob-${k}-reps" inputmode="numeric" value="${esc((a.lifts[k]||{}).reps || "")}"></label></div></div>`).join("")}`}
-    ${nav("Build my plan")}`;
+    body = q("Do any of these apply to you?", "The standard pre-exercise check coaches use. Tick any that apply.")
+      + HEALTH_Q.map(([k, l]) => `<label class="row small" style="flex-wrap:nowrap;align-items:flex-start;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px"><input type="checkbox" data-obh="${k}" ${a.health[k] ? "checked" : ""} style="width:22px;height:22px;flex:none;margin:0"><span>${esc(l)}</span></label>`).join("")
+      + next(Object.values(a.health).some(Boolean) ? "Next" : "None of these apply");
+  } else if (step === "pain"){
+    body = q("Any pain or past injuries?", "Tap any that apply. Your exercises are chosen around them.")
+      + `<div class="obgrid">${PAIN.map(([k, l]) => `<button class="wcard${a.pain.includes(k) ? " on" : ""}" aria-pressed="${a.pain.includes(k)}" data-act="ob-pain" data-v="${k}"><b>${l}</b></button>`).join("")}</div>${next(a.pain.length ? "Next" : "No pain or injuries")}`;
+  } else if (step === "lifts"){
+    body = q("Know your recent best lifts?", "Optional. Your best recent set gives you starting weights. Otherwise you'll find them in week 1.")
+      + LIFTS.map(([k, l]) => `<div><b class="small">${l}</b><div class="grid2"><label class="f">${isLb() ? "Lb" : "Kg"}<input id="ob-${k}-kg" inputmode="decimal" value="${esc(showW((a.lifts[k] || {}).kg || ""))}"></label><label class="f">Reps (1–12)<input id="ob-${k}-reps" inputmode="numeric" value="${esc((a.lifts[k] || {}).reps || "")}"></label></div></div>`).join("")
+      + next("Use these") + skipQ("Skip: I'll find them in week 1");
   } else if (step === "plan"){
-    const r = O.result;
-    body = `<span class="eyebrow">Your starter block</span><h1>${n ? esc(n) + ", here" : "Here"}'s your plan</h1>
-    ${r.warn.map(w => `<div class="banner bad"><div>${esc(w)}</div></div>`).join("")}
-    <section class="card"><h3>Why this plan</h3>${r.why.map(w => `<p class="small" style="margin:0">${esc(w)}</p>`).join("")}</section>
-    ${r.program.days.map((d, di) => `<section class="card" style="padding-block:10px"><div class="row" style="flex-wrap:nowrap"><div class="dayblock sm">${d.id}</div><div><b>${esc(d.title)}</b><div class="muted small">${DOW[d.dow]} · ${d.ex.length} exercise${d.ex.length===1?"":"s"}</div></div></div>
-      ${d.ex.map((e, i) => `<div class="small" style="border-top:1px solid var(--line);padding-top:6px"><b>${esc(e.n)}</b> <span class="muted">${esc(withProgram(r.program, () => targetText(e, i, 1)))}${e.rest ? ` · ${fmtRest(e.rest)} rest` : ""}${e.rir != null ? ` · RIR ${e.rir}` : ""}</span></div>`).join("")}</section>`).join("")}
-    <section class="card"><h3>Coach's tips</h3>${r.tips.map(w => `<p class="small" style="margin:0">${esc(w)}</p>`).join("")}<p class="small muted" style="margin:0">${esc(MED_NOTE)}</p></section>
-    <section class="card" style="border-color:var(--accent)"><h3>Work with a trainer</h3><p class="small" style="margin:0">This starter block is a safe first step, not a full program. A trainer can assess you in person, check your technique and build a program around your goals, history and progress.</p>
-    <p class="small" style="margin:0">${isCloudClient() ? "Already have a trainer? Ask for their invite code and enter it any time under <b>Settings → Trainer</b>." : "Create an account in the Android app to connect with a trainer."}</p></section>
-    <button class="btn primary block" data-act="ob-start">Start my plan · begins ${shortDate(r.program.startDate)}</button>
-    <button class="btn block" data-act="ob-back">Change my answers</button>
-    <button class="btn ghost" data-act="ob-skip">Skip — keep my current program</button>`;
+    const r = O.result || (O.result = coachPlan(a)), p = r.program, nd = p.days.length, g = (GOALS.find(x => x[0] === a.goal) || [])[1];
+    const outcome = [`${nd * 4} workouts in your first 4 weeks`, `A ${nd}-day-a-week routine that fits ${a.mins || 60} minutes`,
+      g ? `Built for your goal: ${g.toLowerCase()}` : null, (a.pain || []).length ? "Exercises chosen around your " + a.pain.map(k => (PAIN.find(x => x[0] === k) || [])[1].toLowerCase()).join(", ") : null,
+      a.code ? "Your trainer sees your progress and builds your full program" : "A trainer can build your full program any time"].filter(Boolean);
+    const dayCard = d => `<section class="card" style="padding-block:10px"><div class="row" style="flex-wrap:nowrap"><div class="dayblock sm">${esc(d.id)}</div><div><b>${esc(d.title)}</b><div class="muted small">${DOW[d.dow]} · ${d.ex.length} exercise${d.ex.length === 1 ? "" : "s"}</div></div></div>
+      ${d.ex.map((e, j) => `<div class="small" style="border-top:1px solid var(--line);padding-top:6px"><b>${esc(e.n)}</b> <span class="muted">${esc(withProgram(p, () => targetText(e, j, 1)))}</span></div>`).join("")}</section>`;
+    const mon = mondayOf(addDays(today(), 7)), isMon = mondayOf(today()) === today();
+    body = `<span class="eyebrow">Your plan</span><h1 class="obq">${n ? esc(n) + ", here" : "Here"}'s your plan</h1>
+      ${r.warn.map(w => `<div class="banner bad"><div>${esc(w)}</div></div>`).join("")}
+      <section class="card" style="border-color:var(--accent)"><h3>In the next 4 weeks</h3>${outcome.map(x => `<div class="row" style="flex-wrap:nowrap;gap:10px;align-items:flex-start"><b style="color:var(--good)">✓</b><span>${esc(x)}</span></div>`).join("")}</section>
+      <span class="eyebrow">${O.all ? "All your workouts" : "Your first workout"}</span>
+      ${(O.all ? p.days : p.days.slice(0, 1)).map(dayCard).join("")}
+      ${nd > 1 && !O.all ? `<button class="btn ghost" data-act="ob-all">See all ${nd} workouts</button>` : ""}
+      <details class="card"><summary><b>Why this plan</b></summary>${r.why.map(w => `<p class="small" style="margin:6px 0 0">${esc(w.replace(/\s*\(RIR \d\)/g, ""))}</p>`).join("")}${r.tips.map(w => `<p class="small" style="margin:6px 0 0">${esc(w)}</p>`).join("")}<p class="small muted" style="margin:6px 0 0">${esc(MED_NOTE)}</p></details>
+      <button class="btn primary block" data-act="ob-start" data-v="today">Start today</button>
+      ${isMon ? "" : `<button class="btn block" data-act="ob-start" data-v="monday">Start on Monday, ${shortDate(mon)}</button>`}
+      <button class="btn ghost" data-act="ob-back">Change my answers</button>`;
   }
-  return `<main style="padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))"><div class="wrap">${O.step > 0 ? `<div class="meter" aria-label="Progress"><i style="width:${pct}%"></i></div>` : ""}${body}</div></main>`;
+  const top = step === "plan" ? "" : `<div class="row between" style="flex-wrap:nowrap"><button class="btn ghost" data-act="${i > 0 ? "ob-back" : S.guest ? "w-back" : "ob-skip"}" style="padding-left:0">${i > 0 ? "← Back" : S.guest ? "← Back" : "Skip for now"}</button>${i > 0 ? `<button class="btn ghost" data-act="ob-skip">Skip the questions</button>` : ""}</div>
+    <div class="meter" aria-label="Progress"><i style="width:${pct}%"></i></div>`;
+  return `<main style="padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))"><div class="wrap" style="max-width:520px">${top}${body}</div></main>`;
 }
 function withProgram(p, fn){ const old = S.profile.program; S.profile.program = p; try { return fn(); } finally { S.profile.program = old; } }
 function obCollect(){
-  const O = S.ob, a = O.a, step = OB_STEPS[O.step];
-  if (step === "hello" && document.getElementById("ob-name")) S.profile.settings.name = val("ob-name");
-  if (step === "goal" && document.getElementById("ob-evdate")) a.eventDate = val("ob-evdate");
-  if (step === "sport" && document.getElementById("ob-sport2")) a.sport2 = val("ob-sport2") || null;
-  if (step === "about"){ a.age = numOrNull(val("ob-age")); a.sex = val("ob-sex"); a.height = lenIn(val("ob-height")); a.weight = num(val("ob-weight")) ? +wIn(val("ob-weight")) : null; }
-  if (step === "health"){ a.health = {}; document.querySelectorAll("[data-obh]").forEach(c => { if (c.checked) a.health[c.dataset.obh] = true; }); a.other = val("ob-other"); }
-  if (step === "strength") LIFTS.forEach(([k]) => { const kg = num(val(`ob-${k}-kg`)) ? +wIn(val(`ob-${k}-kg`)) : null, reps = numOrNull(val(`ob-${k}-reps`)); if (document.getElementById(`ob-${k}-kg`)) a.lifts[k] = kg && reps ? {kg, reps} : {}; });
+  const O = S.ob; if (!O) return; const a = O.a, step = O.at;
+  if (step === "tname"){ const nm = val("ob-tname"); if (nm) S.profile.settings.name = nm.slice(0, 60); }
+  if (step === "evdate" && document.getElementById("ob-evdate")) a.eventDate = val("ob-evdate") || null;
+  if (step === "height"){ const el = document.getElementById("ob-height"); if (el) a.height = +el.value; }
+  if (step === "weight"){ const el = document.getElementById("ob-weight"); if (el) a.weight = +el.value; }
+  if (step === "health"){ a.health = {}; document.querySelectorAll("[data-obh]").forEach(c => { if (c.checked) a.health[c.dataset.obh] = true; }); }
+  if (step === "lifts") LIFTS.forEach(([k]) => { const kg = num(val(`ob-${k}-kg`)) ? +wIn(val(`ob-${k}-kg`)) : null, reps = numOrNull(val(`ob-${k}-reps`)); if (document.getElementById(`ob-${k}-kg`)) a.lifts[k] = kg && reps ? {kg, reps} : {}; });
 }
-async function obStart(){
-  const r = S.ob.result, a = S.ob.a;
-  S.profile.program = r.program;
-  S.profile.settings.intake = clean({...a, completed: today()});
+// The answer to "store health data?" updates the consent record (on the phone, and on the account when signed in)
+async function setHealthChoice(on){
+  const rec = clean({...(consentRec() || {v: CONSENT_V, policy: POLICY_V, at: new Date().toISOString()}), health: !!on, healthAt: new Date().toISOString()});
+  S.profile.settings.consent = rec;
+  if (!on) S.profile.settings.trackBack = false;
+  if (cloudOK() && Cloud.user && Cloud.me){ Cloud.me.consent = rec; await uref().update({consent: rec}).catch(() => {}); }
+  await persistProfile();
+}
+async function obFinish(intake){
+  const a = S.ob ? S.ob.a : {};
+  S.profile.settings.intake = clean(intake);
   S.profile.settings.intakeDone = true;
+  const code = a.code || null;
+  if (S.guest){
+    if (code) S.profile.settings.pendingCode = code;
+    await persistProfile();
+    S.ob = null; S.view = "saveacct"; S.forceRender = true; render(); window.scrollTo(0, 0); return;
+  }
+  await persistProfile();
+  if (isCloudClient() && set_().name && !Cloud.me.trainerId && code) await uref().update({name: set_().name}).catch(() => {});
+  S.ob = null; S.view = "today"; S.forceRender = true; render(); window.scrollTo(0, 0);
+  if (code && isCloudClient()){ clearInvite(); await connectTrainer(code); }
+}
+async function obStart(when){
+  const r = S.ob.result || coachPlan(S.ob.a), a = S.ob.a;
+  r.program.startDate = when === "today" ? mondayOf(today()) : mondayOf(addDays(today(), 7));
+  S.profile.program = r.program;
   S.profile.settings.trackBack = (a.pain || []).includes("back") || S.profile.settings.trackBack;
   S.profile.settings.startDate = r.program.startDate;
-  await persistProfile();
-  if (a.weight) await saveRec("body", {id: uid("b"), date: today(), weight: a.weight, source: "check-in"}).catch(()=>{});
-  S.ob = null; S.view = "today"; S.forceRender = true; render(); window.scrollTo(0,0);
-  toast("Your starter block is ready");
+  if (a.weight) await saveRec("body", {id: uid("b"), date: today(), weight: a.weight, source: "check-in"}).catch(() => {});
+  const {hasCode, ...rest} = a;
+  await obFinish({...rest, completed: today()});
+  if (!S.guest) toast(when === "today" ? "Your plan starts today" : "Your plan starts on Monday");
 }
 async function obSkip(){
-  S.profile.settings.intakeDone = true;
-  if (S.ob && S.ob.a) S.profile.settings.intake = clean({...S.ob.a, skipped: today()});
-  await persistProfile(); S.ob = null; S.view = "today"; S.forceRender = true; render();
+  const {hasCode, ...rest} = (S.ob && S.ob.a) || {};
+  await obFinish({...rest, skipped: today()});
 }
+
+/* ---- invite codes from links (…/?code=ABCD1234): kept on the phone until used ---- */
+const inviteCode = () => { const c = (lsGet("ps-invite") || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return c.length === 6 || c.length === 8 ? c : ""; };
+const clearInvite = () => lsSet("ps-invite", "");
+function readInviteFromLink(){
+  try {
+    const q = new URLSearchParams(location.search), c = (q.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (c.length === 6 || c.length === 8){ lsSet("ps-invite", c); q.delete("code"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
+  } catch(e){}
+}
+const APP_URL = "https://mmuralidharan111.github.io/Primal-Strength/";
+const inviteLink = code => `${APP_URL}?code=${encodeURIComponent(code)}`;
+const inviteText = (code, name) => `Train with me on Primal Strength${name ? `, ${name}` : ""}! Tap to join: ${inviteLink(code)}\nOr enter my invite code ${code} in the app.`;
 
 /* ---- welcome / sign-in gate ---- */
 function viewWelcome(){
-  S.authPage = S.authPage || {kind:"auth", mode:"up", role:"client"};
-  return `<main style="padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))"><div class="wrap" style="max-width:440px">
-  <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:24px;text-align:center">
-  <img src="${MARK_NAVY}" alt="" class="mark lt" style="height:110px"><img src="${MARK_WHITE}" alt="" class="mark dk" style="height:110px">
-  <h1 style="font-size:36px">Primal Strength</h1><p class="muted" style="margin:0">Train with a plan. Track every rep. Work with your coach.</p></div>
-  <section class="card">${authForm(S.authPage, true)}</section>
-  <p class="small muted" style="margin:0;text-align:center">Your account keeps your training log safe and lets you connect with a trainer.</p></div></main>`;
+  const st = S.authPage = S.authPage || {kind: "auth", stage: "welcome", mode: "up", role: "client"};
+  const shell = inner => `<main style="padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))"><div class="wrap" style="max-width:460px">${inner}</div></main>`;
+  const inv = inviteCode();
+  if (st.stage === "role"){
+    const R = [["client", "I train", "With a trainer, at a gym or on my own"], ["trainer", "I'm a trainer", "I coach athletes"], ["owner", "I own a gym", "Members, payments and my trainers"], ["desk", "I work at a gym's front desk", "Check-ins, members and payments"]];
+    return shell(`<button class="btn ghost" data-act="w-back" style="align-self:flex-start;padding-left:0">← Back</button><h1 class="obq">Who are you?</h1>
+      <div class="obopts">${R.map(([v, l, d]) => `<button class="wcard" data-act="w-role" data-v="${v}"><div style="flex:1"><b style="display:block">${l}</b><span class="small muted">${d}</span></div></button>`).join("")}</div>`);
+  }
+  if (st.stage === "form") return shell(`<button class="btn ghost" data-act="w-back" style="align-self:flex-start;padding-left:0">← Back</button><section class="card">${authForm(st, true)}</section>`);
+  return shell(`<div style="display:flex;flex-direction:column;gap:10px;padding-top:8px">
+    <div class="row" style="flex-wrap:nowrap;gap:10px"><img src="${MARK_NAVY}" alt="" class="mark lt" style="height:40px"><img src="${MARK_WHITE}" alt="" class="mark dk" style="height:40px"><b style="font-family:var(--f-display);font-size:22px">Primal Strength</b></div>
+    <h1 style="font-size:34px;line-height:1.1">Your coach's plan, in your pocket.</h1>
+    <p class="muted" style="margin:0">Know exactly what to do every workout, watch yourself get stronger, and stay on track with your trainer and gym.</p></div>
+    ${heroMock()}
+    ${inv ? `<div class="banner info"><div><b>You've been invited by a trainer.</b> Your invite code ${esc(inv)} is ready.</div></div>` : ""}
+    <button class="btn primary block" data-act="w-start" style="font-size:18px;padding:14px">Get started</button>
+    <button class="btn ghost" data-act="w-signin">I already have an account</button>`);
+}
+// A small picture of the app (drawn, not a screenshot, so it always matches the current look)
+function heroMock(){
+  const ring = (r, c, f) => `<circle r="${r}" cx="40" cy="40" fill="none" stroke="var(--sunk)" stroke-width="8"/><circle r="${r}" cx="40" cy="40" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * r * f).toFixed(1)} 999" transform="rotate(-90 40 40)"/>`;
+  return `<div class="heromock" aria-hidden="true">
+    <div class="hm"><span class="eyebrow">Week 2 of 4 · Next up</span><div class="row" style="flex-wrap:nowrap"><div class="dayblock">A</div><div><b>Full body A</b><div class="small muted">est. 50 min · 6 exercises</div></div></div><div class="hmbtn">View workout</div></div>
+    <div class="hm row" style="flex-wrap:nowrap;gap:14px"><svg width="64" height="64" viewBox="0 0 80 80">${ring(34, "var(--accent)", .66)}${ring(22, "var(--warn)", .8)}${ring(10, "var(--good)", 1)}</svg><div class="small"><b>This week</b><div class="muted">Workouts 2 / 3 · Cardio 70 / 90 min</div><div style="color:var(--good)">Squat up 7.5 kg this month</div></div></div>
+    <div class="hm small"><b>Coach Ravi</b> <span class="muted">added Romanian deadlifts to Thursday's workout</span></div></div>`;
+}
+// Last step for a new athlete: the plan is ready, now keep it safe
+function viewSaveAccount(){
+  const st = S.authPage = S.authPage || {kind: "auth", stage: "welcome", mode: "up", role: "client"};
+  st.mode = "up"; st.role = "client";
+  const hasPlan = set_().intake && set_().intake.completed;
+  return `<main style="padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))"><div class="wrap" style="max-width:460px">
+    <span class="eyebrow">Last step</span><h1 class="obq">${hasPlan ? "Save your plan" : "Create your account"}</h1>
+    <p class="muted" style="margin:0">${hasPlan ? "Your plan is ready. Create your account so it's kept safe" : "Create your account to keep your training safe"}${set_().pendingCode ? " and your trainer can see your workouts" : ""}.</p>
+    <section class="card"><label class="f">Email<input id="a-email" type="email" autocomplete="email" inputmode="email" enterkeyhint="next"></label>
+    <label class="f">Password (6+ characters)<input id="a-pass" type="password" autocomplete="new-password" enterkeyhint="go" data-enter="auth-go"></label>
+    <button class="btn primary block" data-act="auth-go">${hasPlan ? "Save my plan" : "Create account"}</button></section>
+    <button class="btn ghost" data-act="w-signin">I already have an account</button>
+    <span class="small muted" style="text-align:center">By creating an account you agree to the <a href="${PRIVACY_URL}" target="_blank" rel="noopener">privacy policy</a> you accepted earlier.</span></div></main>`;
 }
 function viewSplash(){
   return `<main><div class="wrap" style="align-items:center;padding-top:30vh"><img src="${MARK_NAVY}" alt="" class="mark lt" style="height:90px"><img src="${MARK_WHITE}" alt="" class="mark dk" style="height:90px"><p class="muted">Opening Primal Strength…</p></div></main>`;
@@ -6691,7 +6975,7 @@ function attachData(uid, target, key, onChange, from){
       live[c] = okDocs(sn).map(d => ({...d.data(), id: d.id})); merge(c);
       if (c === "sessions" && !(sn.metadata && sn.metadata.fromCache)) lsSet("ps-seen:" + key, today());
       onChange();
-    }, () => {}));
+    }, uid ? () => {} : listenErr("you")));
   });
   const H = {all: lsGet("ps-hist-all:" + key) === "1", loading: false,
     // keep an edited or deleted record that is older than the live window in step with the screen
@@ -7211,7 +7495,8 @@ function ownerNav(){
 function viewOwner(){
   const nm = firstName(), T = Owner.trainers;
   let out = `<div><span class="eyebrow">${esc(Cloud.me.gymName || "Your gym")}</span><h1>${greeting()}${nm ? ", " + esc(nm) : ""}</h1></div>`;
-  out += `<section class="card"><div class="row between"><div><span class="eyebrow">Gym code for trainers</span><div style="font-family:var(--f-display);font-size:32px;letter-spacing:.12em" class="num">${esc(Cloud.me.gymCode || "······")}</div></div>${Cloud.me.gymCode ? `<button class="btn" data-act="copy-code" data-v="${esc(Cloud.me.gymCode)}">Copy</button>` : ""}</div>
+  out += gymSetupCard();
+  out += `<section class="card" id="gym-code-card"><div class="row between"><div><span class="eyebrow">Gym code for trainers</span><div style="font-family:var(--f-display);font-size:32px;letter-spacing:.12em" class="num">${esc(Cloud.me.gymCode || "······")}</div></div>${Cloud.me.gymCode ? `<div class="row" style="gap:6px"><a class="btn blue" data-act="gym-share" href="${esc(waShare(`Join ${Cloud.me.gymName || "our gym"} on Primal Strength: open the app, go to Account → Gym and enter the gym code ${Cloud.me.gymCode}.`))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" data-act="copy-code" data-v="${esc(Cloud.me.gymCode)}">Copy</button></div>` : ""}</div>
   <span class="small muted">Trainers enter this under Account → Gym to join. You see summaries only: no body weight, pain, notes or health reports.</span></section>`;
   out += ownerGymCards();
   if (!T.length) return out + `<div class="empty">No trainers yet. Share your gym code with your trainers.</div>`;
@@ -7319,15 +7604,15 @@ function attachHub(){
   const gid = hubGid(); if (Hub.gid === gid && Hub.unsub.length) return;
   hubStop(); Hub.gid = gid; if (!gid) return render();
   const on = () => {
-    Hub.unsub.push(gref().onSnapshot(sn => { Hub.gym = sn.exists ? sn.data() : {}; syncGymTrainers(); ensurePtsListener(); publishBoard(); syncGymPub(); render(); }, () => {}));
+    Hub.unsub.push(gref().onSnapshot(sn => { Hub.gym = sn.exists ? sn.data() : {}; syncGymTrainers(); ensurePtsListener(); publishBoard(); syncGymPub(); render(); }, listenErr("gym")));
     Hub.unsub.push(gref("leads").where("created", ">=", addDays(today(), -180)).onSnapshot(q => { Hub.leads = okDocs(q).map(d => ({...d.data(), id: d.id, name: str(d.data().name, 120) || "Enquiry", phone: str(d.data().phone, 20) || "", note: str(d.data().note, 200) || "", status: LEAD_ST[d.data().status] ? d.data().status : "new", next: RX_DATE.test(d.data().next) ? d.data().next : null, trial: RX_DATE.test(d.data().trial) ? d.data().trial : null, wonMid: safeId(d.data().wonMid) || null, tid: safeId(d.data().tid) || null})); render(); }, () => {}));
     Hub.unsub.push(gref("remind").doc(today()).onSnapshot(sn => { Hub.remind = sn.exists ? {sent: (sn.data() || {}).sent || {}} : {sent: {}}; render(); }, () => {}));
     Hub.unsub.push(gref("rewards").onSnapshot(q => { Hub.rewards = okDocs(q).map(d => ({id: d.id, ...d.data(), name: str(d.data().name, 80) || "Reward"})).sort((a, b) => (+a.pts || 0) - (+b.pts || 0)); syncGymPub(); render(); }, () => {}));
     Hub.unsub.push(famRef(gid).onSnapshot(sn => { Hub.fame = sn.exists ? cleanFame(sn.data()) : {}; render(); }, () => {}));
-    Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, () => {}));
-    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); syncMemberLinks(); render(); }, () => {}));
-    Hub.unsub.push(gref("payments").where("date", ">=", monthStart(prevMonth())).onSnapshot(q => { Hub.pays = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))); render(); }, () => {}));
-    Hub.unsub.push(gref("checkins").where("date", ">=", addDays(today(), -30)).onSnapshot(q => { Hub.checks = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+    Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, listenErr("gym")));
+    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); syncMemberLinks(); render(); }, listenErr("gym")));
+    Hub.unsub.push(gref("payments").where("date", ">=", monthStart(prevMonth())).onSnapshot(q => { Hub.pays = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))); render(); }, listenErr("gym")));
+    Hub.unsub.push(gref("checkins").where("date", ">=", addDays(today(), -30)).onSnapshot(q => { Hub.checks = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, listenErr("gym")));
     if (isOwner()) Hub.unsub.push(gref("staff").onSnapshot(q => { Hub.staff = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   };
   if (isOwner()){ Hub.joined = true; on(); return; }
@@ -7492,7 +7777,7 @@ function memberRows(){
 }
 function viewMembers(){
   const f = S.ui.gmf || "current";
-  let out = `<div class="row between"><div><span class="eyebrow">${esc(gymName())}</span><h1>Members</h1></div><button class="btn blue" data-act="g-madd">Add member</button></div>
+  let out = `<div class="row between"><div><span class="eyebrow">${esc(gymName())}</span><h1>Members</h1></div><div class="row" style="gap:6px"><button class="btn" data-act="g-import">Import from Excel</button><button class="btn blue" data-act="g-madd">Add member</button></div></div>
   <div class="chips">${MEM_FILTERS.map(([k, l]) => `<button class="chip ${k === f ? "on" : ""}" data-act="g-mf" data-v="${k}">${l} · ${Hub.members.filter(m => memFilter(k, m)).length}</button>`).join("")}</div>
   <input id="gm-q" value="${esc(S.ui.gmq || "")}" placeholder="Search by name or phone" autocomplete="off" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)">
   <section class="card"><div class="tbl"><table><thead><tr><th>Name</th><th>Phone</th><th>Plan</th><th>Membership</th><th>Due</th><th>Trainer</th><th>Last visit</th><th>Training</th></tr></thead><tbody id="gm-body">${memberRows()}</tbody></table></div>
@@ -7556,6 +7841,44 @@ async function saveMember(){
       if (S.sheet.leadId){ const ld = (Hub.leads || []).find(x => x.id === S.sheet.leadId) || {}; await gref("leads").doc(S.sheet.leadId).update({status: "won", wonMid: r.id, next: null, log: [...(ld.log || []), {d: today(), t: "Joined"}].slice(-30)}).catch(() => {}); await leadBonus({...ld, id: S.sheet.leadId}); } S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
   } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   S.sheet = null; S.forceRender = true; render(); toast("Saved");
+}
+/* ---- Import members (paste from Excel / Google Sheets, or a CSV file) ---- */
+function importSheet(){
+  const I = S.sheet, R = I.res;
+  if (!R) return `<h2>Import members</h2>
+    <p class="small" style="margin:0">In Excel or Google Sheets, select your member list <b>including the header row</b>, copy it, and paste it below. Or choose a CSV file.</p>
+    <p class="small muted" style="margin:0">Columns we look for: name, phone, plan, start date, end date, balance due, email, notes. Dates like 31/01/2027 work. Members already on your list (same phone number) are skipped.</p>
+    <textarea id="gi-text" rows="8" placeholder="Name&#9;Phone&#9;Plan&#9;End date&#9;Balance&#10;Ravi Kumar&#9;98450 00001&#9;Monthly&#9;31/01/2027&#9;500" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;background:var(--surface);color:var(--ink);font-family:ui-monospace,monospace">${esc(I.text || "")}</textarea>
+    <input type="file" id="gi-file" accept=".csv,.txt,text/csv,text/plain" hidden>
+    <div class="grid2"><button class="btn" data-act="gi-file">Choose a CSV file</button><button class="btn primary" data-act="gi-check">Check the list</button></div>
+    <button class="btn block" data-act="sheet-close">Cancel</button>`;
+  const n = R.ok.length;
+  return `<h2>Import members</h2>${I.file ? `<span class="small muted">From ${esc(I.file)}</span>` : ""}
+    <div class="grid2"><div class="stat"><b class="num">${n}</b><span>ready to add</span></div><div class="stat"><b class="num">${R.skipped.length}</b><span>skipped</span></div></div>
+    ${n ? `<div class="tbl"><table><tr><th>Name</th><th>Phone</th><th>Plan</th><th>Ends</th><th>Due</th></tr>${R.ok.slice(0, 8).map(x => `<tr><td>${esc(x.data.name)}</td><td>${esc(x.data.phone || "–")}</td><td>${esc(x.data.planName || "–")}</td><td>${x.data.end ? shortDate(x.data.end) + " " + x.data.end.slice(0, 4) : "–"}</td><td class="num">${x.data.due ? rupee(x.data.due) : "–"}</td></tr>`).join("")}</table></div>${n > 8 ? `<span class="small muted">…and ${n - 8} more.</span>` : ""}` : `<div class="empty">Nothing to add. ${R.header ? "" : "We couldn't find a header row, so we read the columns as name, phone, plan, end date, balance due."}</div>`}
+    ${R.skipped.length ? `<details><summary class="small"><b>Skipped rows (${R.skipped.length})</b></summary>${R.skipped.slice(0, 50).map(x => `<div class="small">Row ${x.line}${x.name ? ` · ${esc(x.name)}` : ""}: ${esc(x.why)}</div>`).join("")}</details>` : ""}
+    ${R.header ? "" : `<span class="small muted">No header row found, so the columns were read as: name, phone, plan, end date, balance due.</span>`}
+    ${n ? `<button class="btn primary block" data-act="gi-go">Add ${n} member${n === 1 ? "" : "s"}</button>` : ""}
+    <button class="btn block" data-act="gi-back">Back</button>`;
+}
+function importCheck(){
+  const rows = Core.parseTable(S.sheet.text || "");
+  if (!rows.length){ S.forceRender = true; render(); return toast("Paste your member list first (or choose a CSV file)."); }
+  S.sheet.res = Core.importMembers(rows, {existingPhones: Hub.members.map(m => m.phone), plans: Hub.plans || [], today: today()});
+  S.forceRender = true; render();
+}
+async function importGo(){
+  const R = S.sheet.res; if (!R || !R.ok.length) return;
+  const all = R.ok.map(x => clean({...x.data, uid: null, created: today(), by: Cloud.user.uid}));
+  let done = 0;
+  try {
+    for (let i = 0; i < all.length; i += 400){
+      const b = Cloud.db.batch();
+      all.slice(i, i + 400).forEach(d => b.set(gref("members").doc(), d));
+      await b.commit(); done += Math.min(400, all.length - i);
+    }
+  } catch(e){ S.sheet.res = null; S.forceRender = true; render(); return toast(`Added ${done} of ${all.length}, then it stopped (${e.code || "error"}). Check your internet and import the rest: members already added are skipped.`); }
+  S.sheet = null; S.view = "gmembers"; S.forceRender = true; render(); toast(`Added ${done} member${done === 1 ? "" : "s"}`);
 }
 function exitSheet(){
   const m = Hub.members.find(x => x.id === S.sheet.id) || {};
@@ -8167,6 +8490,9 @@ async function resetAccount(){
 
 /* ============ Boot ============ */
 async function boot(){
+  readInviteFromLink();
+  // a new athlete who left halfway through the questions picks up where they were
+  if (window.firebase && lsGet("ps-guest") === "1") S.guest = true;
   render();
   await Store.open();
   const {data, profile} = await Store.loadAll();
@@ -8189,6 +8515,8 @@ async function boot(){
 document.addEventListener("click", ev => {
   const t = ev.target.closest && ev.target.closest("#sbar [data-act]"); if (!t) return;
   if (t.dataset.act === "save-retry") retryFailed();
+  if (t.dataset.act === "net-reload") location.reload();
+  if (t.dataset.act === "net-ok"){ lsSet("ps-nooffline-seen", "1"); sbarRender(); }
   if (t.dataset.act === "upd-later"){ lsSet("ps-upd-seen", String(Upd.latest)); sbarRender(); }
 });
 window.addEventListener("online", () => sbarRender()); window.addEventListener("offline", () => sbarRender());

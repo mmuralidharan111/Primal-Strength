@@ -93,6 +93,70 @@
     return "ok";
   };
 
+  /* ---------- importing members (pasted from Excel / Google Sheets, or a CSV file) ---------- */
+  // Rows of cells. Pasted spreadsheet cells are tab-separated; CSV files use commas (or semicolons); quotes allowed.
+  Core.parseTable = text => {
+    const t = String(text || "").replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "").trim(); if (!t) return [];
+    const first = t.split("\n")[0], sep = first.includes("\t") ? "\t" : (first.split(";").length > first.split(",").length ? ";" : ",");
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < t.length; i++){
+      const ch = t[i];
+      if (q){ if (ch === '"'){ if (t[i + 1] === '"'){ cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"' && cell === "") q = true;
+      else if (ch === sep){ row.push(cell.trim()); cell = ""; }
+      else if (ch === "\n"){ row.push(cell.trim()); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+    row.push(cell.trim()); rows.push(row);
+    return rows.filter(r => r.some(c => c !== ""));
+  };
+  const COLS = {name: /^(name|member|member name|full name|customer|client)$/, phone: /(phone|mobile|contact|whatsapp|\bcell)|^(number|no\.?)$/, email: /e-?mail/,
+    plan: /(plan|package|scheme)|^membership( type)?$/, end: /\b(end|expir|valid|till|until|renew)|due date/, start: /\b(start|join|from|admission|since)/,
+    due: /(due|balance|pending|outstanding|unpaid)/, fee: /(fee|amount|price|paid)/, notes: /(note|remark|comment)/};
+  // Which column holds what, from the header row. Without a recognisable header: name, phone, plan, end date, balance due.
+  Core.mapColumns = header => {
+    const h = (header || []).map(x => String(x).toLowerCase().trim()), m = {};
+    for (const k of Object.keys(COLS)) for (let i = 0; i < h.length; i++) if (m[k] == null && !Object.values(m).includes(i) && COLS[k].test(h[i])) m[k] = i;
+    if (m.name == null){ const i = h.findIndex(x => /name/.test(x)); if (i >= 0 && !Object.values(m).includes(i)) m.name = i; }
+    return m.name != null ? {map: m, header: true} : {map: {name: 0, phone: 1, plan: 2, end: 3, due: 4}, header: false};
+  };
+  const MON = {jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12};
+  // Dates as Indian spreadsheets write them: 31/01/2027, 31-01-27, 31 Jan 2027, 2027-01-31, or an Excel day number
+  Core.parseDate = v => {
+    const s = String(v == null ? "" : v).trim(); if (!s) return null;
+    const ok = (y, m, d) => { if (y < 100) y += 2000; if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1990 && y <= 2100)) return null; const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`; return Core.addDays(iso, 0) === iso ? iso : null; };
+    let x;
+    if ((x = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return ok(+x[1], +x[2], +x[3]);
+    if ((x = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/))) return ok(+x[3], +x[2], +x[1]);
+    if ((x = s.match(/^(\d{1,2})[\s-]+([a-z]{3})[a-z]*[\s,-]+(\d{2,4})$/i)) && MON[x[2].toLowerCase()]) return ok(+x[3], MON[x[2].toLowerCase()], +x[1]);
+    if (/^\d{5}$/.test(s) && +s > 30000 && +s < 80000) return Core.addDays("1899-12-30", +s);
+    return null;
+  };
+  const money = v => { const n = parseFloat(String(v == null ? "" : v).replace(/[₹,\s]|rs\.?|inr/gi, "")); return isFinite(n) && n >= 0 ? Core.round2(n) : 0; };
+  /* Rows → member records ready to save, and the rows skipped with the reason. Duplicates are found by the last 10
+     digits of the phone number, against the gym's existing members and earlier rows in the same file. */
+  Core.importMembers = (rows, {existingPhones = [], plans = [], today} = {}) => {
+    if (!rows.length) return {ok: [], skipped: [], header: false};
+    const {map, header} = Core.mapColumns(rows[0]), body = header ? rows.slice(1) : rows;
+    const seen = new Set(existingPhones.map(p => String(p || "").replace(/\D/g, "").slice(-10)).filter(p => p.length === 10));
+    const ok = [], skipped = [], get = (r, k) => map[k] != null ? String(r[map[k]] == null ? "" : r[map[k]]).trim() : "";
+    body.forEach((r, i) => {
+      const line = i + (header ? 2 : 1), name = get(r, "name").replace(/\s+/g, " ").slice(0, 120);
+      if (!name) return skipped.push({line, why: "no name"});
+      const d = get(r, "phone").replace(/\D/g, ""), ph = d.length >= 10 ? d.slice(-10) : "";
+      if (d && !ph) return skipped.push({line, name, why: "phone number too short"});
+      if (ph && seen.has(ph)) return skipped.push({line, name, why: "this phone number is already a member"});
+      if (ph) seen.add(ph);
+      const planName = get(r, "plan").slice(0, 60), pl = plans.find(p => p.name && p.name.toLowerCase() === planName.toLowerCase());
+      const end = Core.parseDate(get(r, "end")), start = Core.parseDate(get(r, "start"));
+      if (get(r, "end") && !end) return skipped.push({line, name, why: `couldn't read the end date "${get(r, "end").slice(0, 20)}"`});
+      ok.push({line, data: {name, phone: ph || null, email: get(r, "email").slice(0, 120) || null, planName: planName || (pl && pl.name) || null, planId: pl ? pl.id : null,
+        months: pl ? +pl.months || null : null, fee: money(get(r, "fee")) || (pl ? +pl.price || 0 : 0), from: start || null, start: start || today || null, end: end || null,
+        due: money(get(r, "due")), notes: get(r, "notes").slice(0, 300) || null, status: "active"}});
+    });
+    return {ok, skipped, header};
+  };
+
   root.Core = Core;
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
 })(typeof window !== "undefined" ? window : globalThis);

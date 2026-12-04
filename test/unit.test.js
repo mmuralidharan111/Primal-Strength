@@ -64,5 +64,19 @@ eq("newer available", Core.updateState(63, {latest: 66, min: 62}), "available");
 eq("up to date", Core.updateState(66, {latest: 66, min: 62}), "ok");
 eq("web version (no build number) never nags", Core.updateState(0, {latest: 66, min: 62}), "ok");
 
+console.log("Importing members (pasted from Excel or a CSV file)");
+{
+  const rows = Core.parseTable("Member Name\tMobile\tPackage\tExpiry Date\tBalance\nRavi Kumar\t+91 98450 00001\tMonthly\t31/01/2027\t₹1,000\nSita\t9845000002\tQuarterly\t15 Mar 2027\t0\nRavi again\t98450 00001\t\t\t\nNo phone\t\t\t2027-02-01\t\n\tx\t\t\t\nShort\t12345\t\t\t\nBad date\t9845000009\t\tsoon\t");
+  eq("pasted cells are split on tabs", rows[1], ["Ravi Kumar", "+91 98450 00001", "Monthly", "31/01/2027", "₹1,000"]);
+  eq("CSV with a quoted comma", Core.parseTable('name,phone\n"Kumar, Ravi",9845000001')[1], ["Kumar, Ravi", "9845000001"]);
+  eq("columns found from the header", Core.mapColumns(["Name", "Gender", "Membership number", "Mobile", "Membership", "Due date", "Amount due", "Joined on"]).map, {name: 0, phone: 3, plan: 4, end: 5, start: 7, due: 6});
+  const R = Core.importMembers(rows, {existingPhones: ["98450 00002"], plans: [{id: "p1", name: "Monthly", months: 1, price: 1500}], today: "2026-12-04"});
+  eq("members ready to add", R.ok.map(x => x.data.name), ["Ravi Kumar", "No phone"]);
+  eq("phone, plan, end date and balance read", (({phone, planId, end, due, fee}) => ({phone, planId, end, due, fee}))(R.ok[0].data), {phone: "9845000001", planId: "p1", end: "2027-01-31", due: 1000, fee: 1500});
+  eq("skipped rows say why", R.skipped.map(x => x.why), ["this phone number is already a member", "this phone number is already a member", "no name", "phone number too short", 'couldn\'t read the end date "soon"']);
+  eq("Indian date formats", [Core.parseDate("31-01-27"), Core.parseDate("5 Feb 2027"), Core.parseDate("2027-02-05"), Core.parseDate("31/02/2027"), Core.parseDate("45678")], ["2027-01-31", "2027-02-05", "2027-02-05", null, "2025-01-21"]);
+  eq("no header row: name, phone, plan, end, balance", Core.importMembers([["Asha", "9845000011", "Monthly", "01/03/2027", "200"]], {}).ok[0].data.due, 200);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

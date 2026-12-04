@@ -4,7 +4,7 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11")
+## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11") — BUILT in the onboarding build (see Built)
 
 Goal: a new person gets something useful fast, and the common case (a gym member with a trainer's code) is the main path. Not yet agreed for a build.
 
@@ -42,7 +42,7 @@ Item 3 is replaced by 14 and 15. Flow: Welcome → Who are you? → (athletes) t
 The outside architecture review (PDF, findings F01–F10). F01 payments, F03 trainer change/report sharing and F04 health-data removal are fixed in the classes build. The rest, for build 9 and later:
 
 **Next build (agreed 2 Dec 2026)**
-- "Not syncing" warning (F10): about 30 database listeners ignore errors; show a visible bar on staff and athlete screens when updates stop (lost connection, permissions), and when offline storage couldn't start. (The new `#sbar` status bar is the place for it.)
+- BUILT (onboarding build): "Not syncing" warning (F10): about 30 database listeners ignore errors; show a visible bar on staff and athlete screens when updates stop (lost connection, permissions), and when offline storage couldn't start. (The new `#sbar` status bar is the place for it.)
 - Write down what each business number means (F05): gym visit = desk check-in or trainer-approved workout, not a home workout; active member = paid and not frozen; show the definition next to dashboard numbers.
 - Plus the "Later" items below when Manas picks them.
 
@@ -319,6 +319,18 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (December 2026, onboarding build) — waiting to release
+- Welcome screen with a picture of the app and the outcome ("Your coach's plan, in your pocket"), Get started / I already have an account; "Who are you?" first (athlete, trainer, gym owner, front desk).
+- Athletes answer the questions before creating an account; "Save your plan" at the end asks only email and password. No name question (taken from the email unless they give one for their trainer).
+- Trainer code is the first question; invite links (`?code=`) fill it in; codes given before the account exists connect automatically.
+- One question per screen, moving on when an answer is tapped: 6 common sports + More, days and minutes separate, age bands instead of date of birth, sex as buttons, height and weight sliders with − / +, health data as its own question, strength numbers optional for experienced lifters only.
+- Plan screen leads with the outcome (in the next 4 weeks), shows the first workout (all on request), no jargon; Start today or Start Monday.
+- Privacy screen: one tick, country guessed with Change.
+- Today, first days: Getting started list (first workout, weight, trainer, buddy) instead of quests, rings and points until the first workout.
+- Trainers: WhatsApp invite, QR code, copy link; Get set up list. Gym owners: Set up your gym list with progress; WhatsApp share of the gym code; Import members from Excel/Google Sheets (paste) or CSV with preview, skipped rows explained, duplicates by phone.
+- "Not getting updates" bar with Reload when a main live connection stops; offline note.
+- Privacy policy 1.9. Database rules unchanged.
 
 ## Built (December 2026, classes and trainer points build)
 - Class booking: trainers set the number of spaces on a class; athletes book from Today (spaces left), join a waitlist when it's full, cancel, and take a freed space from the waitlist. Trainers see bookings and the waitlist for each class this week; the roll call starts from who booked, and anyone booked but not ticked is recorded as a no-show.

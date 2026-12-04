@@ -1895,7 +1895,8 @@ function getStartedCard(){
   </div>
   <div style="display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--sunk)">
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><div class="dayblock sm" style="background:var(--accent);color:#fff">2</div><div><b>Start with a trainer</b><div class="small muted">${canTrainer ? "Enter your trainer's invite code. They'll build your program and follow your progress." : "Create an account in the Primal Strength app, then enter your trainer's invite code."}</div></div></div>
-    ${canTrainer ? `<div class="row" style="flex-wrap:nowrap"><input id="e-tcode" placeholder="Invite code" autocapitalize="characters" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)"><button class="btn blue" data-act="connect-trainer-e">Connect</button></div>` : ""}
+    ${canTrainer && Cloud.me && Cloud.me.trainerId ? `<div class="banner info" role="status"><div><b>✓ Connected to ${esc(Cloud.me.trainerName || "your trainer")}.</b> They'll build your program and it will appear here. Meanwhile you can log a workout or answer the questionnaire.</div></div>`
+      : canTrainer ? `<div class="row" style="flex-wrap:nowrap"><input id="e-tcode" placeholder="Invite code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" data-enter="connect-trainer-e" value="${esc(S.ui.tcCode || "")}" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)"><button class="btn blue" data-act="connect-trainer-e" ${S.ui.tcBusy ? "disabled" : ""}>${S.ui.tcBusy ? "Checking…" : "Connect"}</button></div>${S.ui.tcMsg ? `<div class="small" role="alert" style="color:var(--bad)">${esc(S.ui.tcMsg)}</div>` : ""}` : ""}
   </div>
   ${personal ? `<button class="btn ghost" data-act="selftpl" style="align-self:center">Or browse ready-made programs</button>` : ""}
   </section>`;
@@ -2944,6 +2945,8 @@ async function restore(file){
 app.addEventListener("click", async ev => {
   const t = ev.target.closest("[data-act]"); if (!t) return;
   const a = t.dataset.act;
+  // On iPhone, tapping a button leaves the keyboard open (and toasts hidden behind it): close it first.
+  if (t.tagName === "BUTTON"){ const ae = document.activeElement; if (ae && ae !== t && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && t.dataset.keep == null) ae.blur(); }
   if (a === "scrim"){ if (ev.target === t) closeSheet(); return; }
   if (a === "connect-trainer-e") return connectTrainer(val("e-tcode"));
   if (a === "selftpl") return openSheet({kind:"selftpl"});
@@ -3442,6 +3445,8 @@ app.addEventListener("submit", async ev => {
   }
 });
 document.addEventListener("keydown", ev => {
+  // "Go"/Enter on a code box presses its button (data-enter names the button's action)
+  if (ev.key === "Enter" && ev.target && ev.target.dataset && ev.target.dataset.enter){ ev.preventDefault(); const b = document.querySelector(`[data-act="${ev.target.dataset.enter}"]`); if (b && !b.disabled) b.click(); return; }
   if (ev.target && ev.target.id === "g-scan" && ev.key === "Enter"){ ev.preventDefault(); const v = ev.target.value; ev.target.value = ""; scanCheckin(v).then(() => { const el = document.getElementById("g-scan"); if (el) el.focus(); }); }
 });
 app.addEventListener("change", ev => {
@@ -3666,17 +3671,26 @@ function sendWorkoutAlert(session){
     weight: session.pre ? session.pre.weight : null, notes: String(session.notes || "").slice(0, 2000), text: changesText(session.changes).slice(0, 500) || null, read: false
   }), ...{ts: ts()}}).catch(() => {});
 }
+/* Connecting to a trainer. The answer is shown in the card itself as well as in a toast: on iPhone the keyboard can
+   hide toasts at the bottom of the screen, which made a working Connect button look dead. */
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no({code: "timeout"}), ms))]);
 async function connectTrainer(code){
-  code = (code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (code.length !== 6 && code.length !== 8) return toast("Invite codes are 8 letters and numbers (older ones have 6).");
+  const raw = code || "";
+  code = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const say = msg => { S.ui.tcBusy = false; S.ui.tcMsg = msg; S.ui.tcCode = raw; S.forceRender = true; render(); toast(msg); };
+  if (code.length !== 6 && code.length !== 8) return say(code ? "Invite codes are 8 letters and numbers (older ones have 6)." : "Type your trainer's invite code first.");
+  if (S.ui.tcBusy) return;
+  S.ui.tcBusy = true; S.ui.tcMsg = ""; S.ui.tcCode = raw; S.forceRender = true; render();
   try {
-    const d = await Cloud.db.collection("codes").doc(code).get();
-    if (!d.exists) return toast("No trainer has that code. Check it and try again.");
+    const d = await withTimeout(Cloud.db.collection("codes").doc(code).get(), 15000);
+    if (!d.exists) return say("No trainer has that code. Check it with your trainer and try again.");
     const t = d.data();
-    if (Cloud.me.trainerId && Cloud.me.trainerId !== t.trainerId) return tsPrepare({id: t.trainerId, name: t.name || "", code});
-    await uref().update({trainerId: t.trainerId, trainerCode: code, trainerName: t.name || "your trainer", trainerFrom: null});
+    if (Cloud.me.trainerId && Cloud.me.trainerId !== t.trainerId){ S.ui.tcBusy = false; return tsPrepare({id: t.trainerId, name: t.name || "", code}); }
+    await withTimeout(uref().update({trainerId: t.trainerId, trainerCode: code, trainerName: t.name || "your trainer", trainerFrom: null}), 15000);
+    Object.assign(Cloud.me, {trainerId: t.trainerId, trainerCode: code, trainerName: t.name || "your trainer", trainerFrom: null});
+    S.ui.tcBusy = false; S.ui.tcMsg = ""; S.ui.tcCode = "";
     toast(`Connected to ${t.name || "your trainer"}`); S.sheet = null; S.forceRender = true; render();
-  } catch(e){ toast("Couldn't connect: " + (e.code || "error")); }
+  } catch(e){ say(e && e.code === "timeout" ? "No answer from the server. Check your internet connection and try again." : "Couldn't connect (" + ((e && e.code) || "error") + "). Try again in a moment."); }
 }
 async function disconnectTrainer(){
   const p = clean(S.profile.program); p.byTrainer = false;
@@ -3758,7 +3772,7 @@ function tswitchSheet(){
   if (sh.loading) h += `<div class="empty">Looking up your gym's trainers…</div>`;
   else if (sh.coaches.length) h += sh.coaches.map((c, i) => `<button class="wcard" data-act="ts-pick" data-i="${i}"><div class="dayblock sm">${esc(initials(c.name))}</div><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><div class="small muted">${esc(sh.gymName || "Your gym")}</div></div></button>`).join("");
   else h += `<div class="empty">No other trainers found at your gym. Your trainer's gym may not use the gym app yet.</div>`;
-  h += `<label class="f">Or a trainer's invite code<input id="t-code" autocapitalize="characters" placeholder="8 letters and numbers"></label><button class="btn block" data-act="connect-trainer">Use this code</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+  h += `<label class="f">Or a trainer's invite code<input id="t-code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" data-enter="connect-trainer" placeholder="8 letters and numbers"></label><button class="btn block" data-act="connect-trainer">Use this code</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
   return h;
 }
 // The trainer's invite code records their gym, so their clients can see the gym's other trainers
@@ -4069,7 +4083,7 @@ function accountSection(){
   if (!Cloud.user) return `<span class="muted small">Create an account to keep your log safe online, use it on more than one device, and connect with a trainer.</span><div class="grid2"><button class="btn blue" data-act="auth" data-v="up">Create account</button><button class="btn" data-act="auth" data-v="in">Sign in</button></div>`;
   const me = Cloud.me || {};
   return `<span class="muted small">Signed in as ${esc(Cloud.user.email)}. Your log syncs to your account.</span>
-  <h3>Trainer</h3>${me.trainerId ? `<span class="small">Connected to <b>${esc(me.trainerName || "your trainer")}</b>. They can see your workouts and set your program.${me.trainerFrom ? ` They see what you've logged since ${shortDate(me.trainerFrom)} ${parse(me.trainerFrom).getFullYear()} (fresh start). <button class="btn ghost" data-act="ts-share">Share my full history</button>` : ""}</span><button class="btn block" data-act="ts-open">Switch to another trainer</button><button class="btn danger block" data-act="ask-disconnect">Disconnect from trainer</button>` : `<label class="f">Trainer's invite code<input id="t-code" autocapitalize="characters" placeholder="8 letters and numbers"></label><button class="btn blue block" data-act="connect-trainer">Connect</button>`}
+  <h3>Trainer</h3>${me.trainerId ? `<span class="small">Connected to <b>${esc(me.trainerName || "your trainer")}</b>. They can see your workouts and set your program.${me.trainerFrom ? ` They see what you've logged since ${shortDate(me.trainerFrom)} ${parse(me.trainerFrom).getFullYear()} (fresh start). <button class="btn ghost" data-act="ts-share">Share my full history</button>` : ""}</span><button class="btn block" data-act="ts-open">Switch to another trainer</button><button class="btn danger block" data-act="ask-disconnect">Disconnect from trainer</button>` : `<label class="f">Trainer's invite code<input id="t-code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" data-enter="connect-trainer" placeholder="8 letters and numbers"></label><button class="btn blue block" data-act="connect-trainer">Connect</button>`}
   <button class="btn block" data-act="signout">Sign out</button>`;
 }
 

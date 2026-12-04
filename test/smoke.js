@@ -1588,6 +1588,22 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(CS.w.eval("myWorkoutTotal().complete") && CS.text().includes("Workouts logged"), "with all history loaded it's the full total");
   CS.w.close();
 
+  step = "trainer-code-feedback";
+  let CI = await load(makeFirebase());
+  await CI.type("#a-name", "Ira Code"); await CI.type("#a-email", "ira@test.in"); await CI.type("#a-pass", "secret9");
+  await CI.click('[data-act="auth-go"]', "new athlete signs up"); await sleep(600);
+  await agree(CI, {health: false, dob: ""});
+  await CI.click('[data-act="ob-skip"]', "skips the questionnaire"); await sleep(200);
+  await CI.click('[data-act="tab"][data-v="today"]'); await sleep(200);
+  CI.$("#e-tcode").focus(); await CI.type("#e-tcode", "WRONG123");
+  await CI.click('[data-act="connect-trainer-e"]', "taps Connect with a wrong code"); await sleep(400);
+  check(CI.text().includes("No trainer has that code") && !!CI.$('#e-tcode[value="WRONG123"]') && CI.w.document.activeElement !== CI.$("#e-tcode"), "a wrong code is explained in the card, the typed code stays, and the keyboard closes");
+  CI.$("#e-tcode").value = inviteCode.toLowerCase() + " ";
+  CI.$("#e-tcode").dispatchEvent(new CI.w.KeyboardEvent("keydown", {key: "Enter", bubbles: true})); await sleep(600);
+  check(fb._docs.get("users/u_ira").trainerId === "u_coach", "pressing Go on the keyboard connects (code in small letters with a space is fine)");
+  check(CI.text().includes("Connected to") && !CI.$("#e-tcode"), "the card then says who they're connected to instead of showing an empty code box");
+  CI.w.close();
+
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });
 function report(){

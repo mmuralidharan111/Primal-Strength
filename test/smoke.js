@@ -1604,6 +1604,64 @@ async function agree(X, {dob = "1985-04-12", health = true, staff = false} = {})
   check(CI.text().includes("Connected to") && !CI.$("#e-tcode"), "the card then says who they're connected to instead of showing an empty code box");
   CI.w.close();
 
+  /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each
+     kind of user, and checks something visible happened (screen change, message, sheet, saved record, link or
+     file picker, focus). A tap that changes nothing is a dead button. ===== */
+  step = "button-crawl";
+  let W = 0; { const ds = fb._docs.set.bind(fb._docs), dd = fb._docs.delete.bind(fb._docs); fb._docs.set = (k, v) => { W++; return ds(k, v); }; fb._docs.delete = k => { W++; return dd(k); }; }
+  const SKIP = new Set(["signout", "confirm-yes", "delacct-go", "scrim", "copy-code"]);
+  const dead = [], seen = new Set();
+  async function crawl(X, who, screens){
+    let T = 0, O = 0; const ot = X.w.toast; X.w.toast = m => { T++; return ot(m); };
+    X.w.open = () => { O++; return null; }; X.w.print = () => { O++; };
+    const ic = X.w.HTMLInputElement.prototype.click; X.w.HTMLInputElement.prototype.click = function(){ if (this.type === "file"){ O++; return; } return ic.call(this); };
+    X.w.HTMLAnchorElement.prototype.click = function(){ O++; };
+    Object.defineProperty(X.w.navigator, "clipboard", {value: {writeText: async () => { O++; }}, configurable: true});
+    Object.defineProperty(X.w.navigator, "share", {value: async () => { O++; }, configurable: true});
+    const reset = () => X.w.eval(`try { camStop(); } catch(e){} S.wt = null; S.timer = null; S.sheet = null; S.sub = null; S.cctx = S.cctx; S.forceRender = true; render();`);
+    const snap = () => JSON.stringify([X.$("#app").innerHTML.length, X.$("#app").innerHTML, X.w.eval("JSON.stringify([S.view, S.sub, S.sheet && S.sheet.kind, S.ui, !!S.draft, !!S.wt, !!S.timer])"), T, O, W, X.w.document.activeElement && X.w.document.activeElement.id]);
+    for (const [name, go] of screens){
+      reset(); await go(); await sleep(250);
+      const lab = b => (b.textContent || b.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 28);
+      // the option already chosen (current tab, selected chip) is allowed to do nothing
+      const chosen = b => b.classList.contains("on") || b.getAttribute("aria-current") === "page" || b.getAttribute("aria-pressed") === "true" || b.getAttribute("aria-selected") === "true";
+      const list = [...X.w.document.querySelectorAll("#app [data-act]")].map((b, i) => ({i, act: b.dataset.act, label: lab(b), chosen: chosen(b)}));
+      for (const b of list){
+        if (SKIP.has(b.act) || b.chosen) continue;
+        const k = `${who}|${b.act}|${b.label}`; if (seen.has(k)) continue; seen.add(k);
+        reset(); await go(); await sleep(30);
+        const all = [...X.w.document.querySelectorAll("#app [data-act]")];
+        const el = all[b.i] && all[b.i].dataset.act === b.act && lab(all[b.i]) === b.label ? all[b.i] : all.find(x => x.dataset.act === b.act && lab(x) === b.label);
+        if (!el || el.disabled || chosen(el)) continue;
+        const before = snap();
+        el.click(); await sleep(120);
+        if (snap() === before) dead.push(`${who} · ${name} · ${b.act} "${b.label}"`);
+      }
+    }
+    reset();
+  }
+  const view = (X, v, extra = "") => async () => { X.w.eval(`S.view = "${v}"; ${extra} S.forceRender = true; render();`); };
+  const open = (X, v, sel) => async () => { await view(X, v)(); const b = X.$(sel); if (b) b.click(); await sleep(200); };
+  let KA = await signIn("asha@test.in", "secret2"); await sleep(600);
+  await crawl(KA, "athlete", [["today", view(KA, "today")], ["workouts", view(KA, "workouts")], ["cardio", view(KA, "cardio")], ["body", view(KA, "body")],
+    ["progress", view(KA, "progress", "S.ui.ptab = 'stats';")], ["trophies", view(KA, "progress", "S.ui.ptab = 'trophies';")], ["troop", view(KA, "squad")], ["races", view(KA, "races")],
+    ["settings sheet", open(KA, "today", '[data-act="settings"]')]]);
+  KA.w.close();
+  let KT = await signIn("coach@test.in", "secret1"); await sleep(600);
+  await crawl(KT, "trainer", [["athletes", view(KT, "clients")], ["classes", view(KT, "tclasses")], ["troops", view(KT, "tsquad")], ["alerts", view(KT, "alerts")], ["account", view(KT, "account")],
+    ["retention", view(KT, "tretention")], ["videos", view(KT, "tvideos")], ["athlete overview", open(KT, "clients", '[data-act="open-client"]')]]);
+  KT.w.close();
+  let KO = await signIn("gita@test.in", "secret4"); await sleep(800);
+  await crawl(KO, "owner", [["dashboard", view(KO, "owner")], ["members", view(KO, "gmembers")], ["check-in", view(KO, "gcheck")], ["follow-ups", view(KO, "gfollow")], ["payments", view(KO, "gpay")],
+    ["rewards", view(KO, "grewards")], ["retention", view(KO, "oretention")], ["settings", view(KO, "gsettings")],
+    ["member sheet", open(KO, "gmembers", '[data-act="g-mopen"]')], ["payment sheet", open(KO, "gpay", '[data-act="g-payopen"]')]]);
+  KO.w.close();
+  let KG = await load(null); await sleep(400);
+  KG.w.eval(`if (typeof agreeOffline === "function") agreeOffline();`);
+  console.log("  dead buttons found: " + (dead.length ? "\n    " + dead.join("\n    ") : "none"));
+  check(!dead.length, "every button tapped did something visible (" + seen.size + " buttons tapped)" + (dead.length ? `: ${dead.length} dead` : ""));
+  KG.w.close();
+
   report();
 })().catch(e => { errors.push("crash: " + (e && (e.stack || e.message) || e)); report(); });
 function report(){

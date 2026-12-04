@@ -53,7 +53,15 @@
 html,body{background:var(--bg)}
 body{color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;touch-action:manipulation}
+/* Tap feedback: every button visibly presses; disabled ones look disabled; busy ones show a spinner */
+button:not(:disabled):active,[data-act]:not(button):active{transform:scale(.97);filter:brightness(.9)}
+button{transition:transform .06s,filter .06s}
+button:disabled{opacity:.5;cursor:default}
+button.busy{pointer-events:none;opacity:.75;position:relative}
+button.busy::after{content:"";width:14px;height:14px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ps-spin .7s linear infinite;display:inline-block;margin-left:6px;vertical-align:-2px}
+@keyframes ps-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){button.busy::after{animation-duration:2s}button:not(:disabled):active{transform:none}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
@@ -1764,6 +1772,7 @@ function render(){
   }
   html += timerHTML() + wtHTML() + sheetHTML();
   setHTML(app, html);
+  applyBusy();
 }
 /* ============ Status bar: save status and "please update" (outside #app, so screen redraws don't touch it) ============ */
 let sbarEl = null;
@@ -2942,8 +2951,7 @@ async function restore(file){
   } catch(e){ toast("That file isn't a Primal Strength backup."); }
 }
 
-app.addEventListener("click", async ev => {
-  const t = ev.target.closest("[data-act]"); if (!t) return;
+async function onAppClick(ev, t){
   const a = t.dataset.act;
   // On iPhone, tapping a button leaves the keyboard open (and toasts hidden behind it): close it first.
   if (t.tagName === "BUTTON"){ const ae = document.activeElement; if (ae && ae !== t && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && t.dataset.keep == null) ae.blur(); }
@@ -3374,6 +3382,39 @@ app.addEventListener("click", async ev => {
   if (a === "export-csv") return exportCSV();
   if (a === "backup") return exportJSON("backup");
   if (a === "copy-out"){ const ta = document.getElementById("out-text"); try { await navigator.clipboard.writeText(ta.value); toast("Copied"); } catch(e){ ta.select(); toast("Text selected — copy it from the menu."); } return; }
+}
+/* ============ Button feedback (every tap shows something) ============
+   All taps on [data-act] go through here. A button whose action takes a moment (it waits for the database)
+   shows a spinner and can't be tapped twice; the spinner survives screen redraws (Busy keys re-applied in
+   render()). If the action fails, the person is told; if it takes very long, they're told to check the
+   internet, and the button is freed again so it can never stay stuck. Taps on a busy button say "Working…". */
+const Busy = new Map();
+const busyKey = t => [t.dataset.act, t.dataset.id || "", t.dataset.v || "", t.dataset.x || ""].join("|");
+function applyBusy(){
+  if (!Busy.size) return;
+  for (const b of app.querySelectorAll("button[data-act]")) if (Busy.has(busyKey(b))){ b.setAttribute("aria-busy", "true"); b.classList.add("busy"); }
+}
+function setBusy(key, on){
+  if (on) Busy.set(key, Date.now()); else Busy.delete(key);
+  for (const b of app.querySelectorAll("button[data-act]")) if (busyKey(b) === key){ b.toggleAttribute("aria-busy", on); b.classList.toggle("busy", on); }
+}
+app.addEventListener("click", ev => {
+  const t = ev.target.closest("[data-act]"); if (!t) return;
+  const key = busyKey(t);
+  if (Busy.has(key)){ ev.preventDefault(); return toast("Working… one moment"); }
+  let done = false, slow = null, stuck = null, shown = false;
+  // Called straight away (not later), so copy, share, file pickers and links still count as the person's own tap
+  let p; try { p = onAppClick(ev, t); } catch(e){ p = Promise.reject(e); }
+  // Only actions that take a moment get the spinner, so quick taps don't flicker
+  const show = setTimeout(() => { if (!done && t.tagName === "BUTTON"){ shown = true; setBusy(key, true); } }, 150);
+  // Some actions are long on purpose (deleting an account, a confirmed clean-up): spinner only, no warnings
+  const long = ["confirm-yes", "delacct-go", "hist-all", "export-json", "export-csv", "backup"].includes(t.dataset.act);
+  if (!long){
+    slow = setTimeout(() => { if (!done) toast("Still working… check your internet connection"); }, 8000);
+    stuck = setTimeout(() => { if (!done){ setBusy(key, false); toast("That's taking too long. Check your internet and try again."); } }, 25000);
+  }
+  p.catch(e => { console.warn(e); toast("Something went wrong" + (e && e.code ? ` (${e.code})` : "") + ". Please try again."); })
+   .finally(() => { done = true; clearTimeout(show); clearTimeout(slow); clearTimeout(stuck); if (shown) setBusy(key, false); });
 });
 async function applySwap(v, type, always){
   const sh = S.sheet;

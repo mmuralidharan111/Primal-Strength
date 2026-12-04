@@ -29,6 +29,14 @@ Goal: a new person gets something useful fast, and the common case (a gym member
 
 My priority picks: 1, 2, 10, 9, 5.
 
+**From the onboarding video Manas shared (4 Dec 2026; five tips: no name question, no sign-in on the welcome screen, one question per screen, natural inputs, sell the outcome)**
+12. No name at sign-up for athletes: ask it when it matters ("What should your trainer call you?" when connecting, or on the plan screen). Trainers and owners keep it.
+13. New welcome screen: a picture of a real plan / Today screen, an outcome headline, big "Get started", small "I already have an account". Athletes create their account at the END ("Save your plan: create your account", email + password only); the questionnaire runs before sign-up and its answers move into the new account (the guest-to-account move already exists).
+14. One question per screen, moving on as soon as an answer is tapped: split sign-up, privacy (one short screen with one tick; the agreement stays, Indian data law), "Your week", "About you", goal/event/date and health. Drop the strength numbers from onboarding (week 1 finds starting weights).
+15. Natural inputs: age bands as buttons instead of date of birth (the iPhone date box shows mm/dd/yyyy), sex as big buttons, height/weight as wheels or − / + with sensible starting values, country guessed with "Change".
+16. Sell the outcome on the plan screen: "In 4 weeks: 12 workouts, a 3-a-week habit, stronger…", first workout only with "See all workouts", no jargon (RIR, "3m rest").
+Item 3 is replaced by 14 and 15. Flow: Welcome → Who are you? → (athletes) trainer code? → one-at-a-time questions → plan → create account.
+
 ## Architecture review follow-ups (review of 30 Nov 2026; agreed 2 Dec 2026)
 
 The outside architecture review (PDF, findings F01–F10). F01 payments, F03 trainer change/report sharing and F04 health-data removal are fixed in the classes build. The rest, for build 9 and later:

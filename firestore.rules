@@ -516,6 +516,36 @@ service cloud.firestore {
       allow delete: if isMe(tid);
     }
 
+    // Session packs a trainer sells an athlete (e.g. 12 sessions, ₹6,000, 45 days). The athlete sees their own packs;
+    // only the trainer writes them, and only for their own athletes. The log of sessions is a short list in the doc.
+    match /trainers/{tid}/packs/{pid} {
+      function packOK(d) {
+        return d.keys().hasOnly(['clientId', 'clientName', 'n', 'price', 'days', 'start', 'end', 'nsCounts', 'lcCounts', 'log',
+            'status', 'upi', 'upiName', 'note', 'paid', 'created', 'updated'])
+          && d.n is int && d.n >= 1 && d.n <= 200
+          && d.price is number && d.price >= 0 && d.price <= 10000000
+          && d.days is int && d.days >= 1 && d.days <= 730
+          && d.log is list && d.log.size() <= 300
+          && d.get('status', 'open') in ['open', 'closed']
+          && d.get('nsCounts', true) is bool && d.get('lcCounts', false) is bool && d.get('paid', false) is bool
+          && textUpTo(d, 'clientName', 120) && textUpTo(d, 'start', 10) && textUpTo(d, 'end', 10)
+          && textUpTo(d, 'upi', 260) && textUpTo(d, 'upiName', 60) && textUpTo(d, 'note', 200);
+      }
+      allow read: if isMe(tid) || (signedIn() && resource.data.clientId == request.auth.uid);
+      allow create: if isMe(tid) && isTrainerOf(request.resource.data.clientId) && packOK(request.resource.data);
+      allow update: if isMe(tid) && request.resource.data.clientId == resource.data.clientId
+        && isTrainerOf(resource.data.clientId) && packOK(request.resource.data);
+      allow delete: if isMe(tid);
+    }
+
+    // Program templates a trainer saves and reuses for other athletes (private to the trainer)
+    match /trainers/{tid}/templates/{xid} {
+      allow read, delete: if isMe(tid);
+      allow create, update: if isMe(tid) && request.resource.data.keys().hasOnly(['name', 'program', 'from', 'created', 'updated'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
+        && request.resource.data.program is map;
+    }
+
     // A trainer's squads (client groups)
     match /trainers/{tid}/squads/{sid} {
       allow read, write: if isMe(tid);

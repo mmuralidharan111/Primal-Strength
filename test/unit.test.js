@@ -78,5 +78,24 @@ console.log("Importing members (pasted from Excel or a CSV file)");
   eq("no header row: name, phone, plan, end, balance", Core.importMembers([["Asha", "9845000011", "Monthly", "01/03/2027", "200"]], {}).ok[0].data.due, 200);
 }
 
+// Session packs and training volume (build 11)
+{
+  const P = {n: 12, price: 6000, start: "2026-12-01", end: "2027-01-14", log: [{d: "2026-12-02", st: "att"}, {d: "2026-12-04", st: "ns"}, {d: "2026-12-05", st: "lc"}]};
+  const s = Core.packState(P, "2026-12-07");
+  eq("attended and no-show use a session, late cancel doesn't by default", [s.used, s.left, s.att, s.ns, s.lc], [2, 10, 1, 1, 1]);
+  eq("late cancel counts when the policy says so", Core.packState({...P, lcCounts: true}, "2026-12-07").left, 9);
+  eq("no-show free when the policy says so", Core.packState({...P, nsCounts: false}, "2026-12-07").left, 11);
+  eq("not due for renewal with 10 left and weeks to go", s.renew, false);
+  eq("renewal due at 2 sessions left", Core.packState({...P, n: 4}, "2026-12-07").renew, true);
+  eq("renewal due 7 days before the end", Core.packState(P, "2027-01-07").renew, true);
+  eq("an ended pack is done and still needs renewing", (x => [x.done, x.expired, x.renew])(Core.packState(P, "2027-01-20")), [true, true, true]);
+  eq("a closed pack asks for nothing", Core.packState({...P, status: "closed"}, "2027-01-20").renew, false);
+  eq("no-show rate over 30 days", Core.noShowRate([P, {log: [{d: "2026-10-01", st: "ns"}, {d: "2026-12-06", st: "att"}]}], "2026-12-07"), {rate: 0.25, ns: 1, of: 4});
+  eq("no bookings, no rate", Core.noShowRate([], "2026-12-07"), null);
+  const wv = {"2026-11-30": 3000, "2026-11-23": 3000, "2026-11-16": 3900, "2026-11-09": 6000, "2026-11-02": 6000, "2026-10-26": 6000};
+  eq("volume down 45% over 3 weeks", Core.volTrend(wv, "2026-12-07").pct, -45);
+  eq("not enough history, no trend", Core.volTrend({"2026-11-30": 3000}, "2026-12-07"), null);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

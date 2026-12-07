@@ -1,6 +1,6 @@
 # Play Console: Data safety answers
 
-Ready to paste into Play Console → App content → Data safety when the app goes on the Play Store. Matches privacy policy v1.9 (`www/privacy.html`). Re-check this file whenever the app starts collecting something new, and before switching on App Check with reCAPTCHA (see the end).
+Ready to paste into Play Console → App content → Data safety when the app goes on the Play Store. Matches privacy policy v1.10 (`www/privacy.html`). Re-check this file whenever the app starts collecting something new, and before switching on App Check with reCAPTCHA (see the end).
 
 ## Data collection and security
 
@@ -22,7 +22,7 @@ For every type below: **Collected = Yes, Shared = No, Processed ephemerally = No
 | Personal info | User IDs | Required | App functionality, Account management | Firebase account ID |
 | Personal info | Phone number | Optional | App functionality | WhatsApp number the member may add so their trainer can message them; seen only by their trainer |
 | Personal info | Other info | Optional | App functionality | Date of birth, sex, height, sport, goal, experience, membership end date |
-| Financial info | Purchase history | Optional | App functionality | Gym membership payments recorded by the gym's owner or front desk (amount, GST, method, receipt number); gym reward points and rewards redeemed; no card or bank details |
+| Financial info | Purchase history | Optional | App functionality | Gym membership payments recorded by the gym's owner or front desk (amount, GST, method, receipt number); gym reward points and rewards redeemed; personal-training session packs (sessions, price, dates, attended / no-show / late cancel) and the trainer's UPI ID; no card or bank details |
 | Health and fitness | Fitness info | Required | App functionality | Workouts, sets and weights, cardio, races and results (and, if the user joins a race group, goal, result and 4-week training totals visible to that group), fitness tests, body weight and waist, attendance, training pauses, follow-ups a trainer records (Called / Back training / Lost), gym desk check-ins |
 | Health and fitness | Health info | Optional (separate health consent) | App functionality | DEXA results, health reports, pre-exercise screening answers, pain scores (including "Tell my coach" pain reports during a workout), resting heart rate and VO2 max tests |
 | Location | Approximate location | Optional | App functionality | City and country (typed, or looked up once with "Use my location"); coordinates are rounded to about 100 m, sent to BigDataCloud once and not stored |

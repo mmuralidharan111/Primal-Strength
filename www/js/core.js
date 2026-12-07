@@ -157,6 +157,34 @@
     return {ok, skipped, header};
   };
 
+  /* ---- Session packs (build 11): a trainer sells an athlete N sessions for ₹X, valid D days.
+     log entries {d: "YYYY-MM-DD", st: "att" | "ns" | "lc"}: attended, no-show, late cancel.
+     Attended always uses a session; no-shows and late cancels only when the pack's policy says so. ---- */
+  const days = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+  Core.packUses = (p, e) => e.st === "att" || (e.st === "ns" && p.nsCounts !== false) || (e.st === "lc" && p.lcCounts === true);
+  Core.packState = (p, today) => {
+    const log = Array.isArray(p.log) ? p.log : [], n = Math.max(0, +p.n || 0);
+    const used = log.filter(e => Core.packUses(p, e)).length, left = Math.max(0, n - used);
+    const count = st => log.filter(e => e.st === st).length;
+    const endsIn = p.end ? days(today, p.end) : null, expired = endsIn != null && endsIn < 0;
+    const done = left === 0 || expired || p.status === "closed";
+    return {n, used, left, att: count("att"), ns: count("ns"), lc: count("lc"), endsIn, expired, done,
+      renew: !done ? left <= 2 || (endsIn != null && endsIn <= 7) : p.status !== "closed"};
+  };
+  // No-shows as a share of booked sessions (attended + no-show + late cancel) over the last `span` days, from all packs
+  Core.noShowRate = (packs, today, span = 30) => {
+    const L = [].concat(...(packs || []).map(p => Array.isArray(p.log) ? p.log : [])).filter(e => e && e.d && days(today, e.d) > -span && e.d <= today);
+    return L.length ? {rate: L.filter(e => e.st === "ns").length / L.length, ns: L.filter(e => e.st === "ns").length, of: L.length} : null;
+  };
+  /* ---- Training volume trend: weekVol = {monday: kg lifted}. Compares the last 3 finished weeks with the 3 before.
+     Weeks with no volume at all count (stopping lifting is the signal); returns null without enough history. ---- */
+  Core.volTrend = (weekVol, monday) => {
+    const wv = weekVol || {}, wk = i => { const d = new Date(Date.parse(monday + "T00:00:00Z") - 7 * i * 864e5).toISOString().slice(0, 10); return +wv[d] || 0; };
+    const recent = (wk(1) + wk(2) + wk(3)) / 3, before = (wk(4) + wk(5) + wk(6)) / 3;
+    if (!(before > 0)) return null;
+    return {pct: Math.round((recent - before) / before * 100), recent, before};
+  };
+
   root.Core = Core;
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
 })(typeof window !== "undefined" ? window : globalThis);

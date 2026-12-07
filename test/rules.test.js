@@ -476,6 +476,31 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await allow("athlete reads their trainer's quest", () => getDoc(doc(ravi2, "trainers/coach/quests/default")));
   await deny("someone else's athlete reads the quest", () => getDoc(doc(bob, "trainers/coach/quests/default")));
   await deny("athlete changes the quest", () => setDoc(doc(ravi2, "trainers/coach/quests/default"), {goals: [], note: "", updated: "x"}));
+  // Session packs (build 11)
+  const pk = (o = {}) => ({clientId: "ravi2", clientName: "Ravi K.", n: 12, price: 6000, days: 45, start: "2026-12-07", end: "2027-01-20", nsCounts: true, lcCounts: false, log: [], status: "open", upi: "coach@okhdfcbank", upiName: "Coach", created: "2026-12-07", updated: "2026-12-07", ...o});
+  await allow("trainer starts a session pack for their athlete", () => setDoc(doc(coach, "trainers/coach/packs/p1"), pk()));
+  await allow("trainer marks a session attended", () => updateDoc(doc(coach, "trainers/coach/packs/p1"), {log: [{d: "2026-12-08", st: "att"}], updated: "2026-12-08"}));
+  await allow("athlete reads their own pack", () => getDoc(doc(ravi2, "trainers/coach/packs/p1")));
+  await allow("athlete lists their own packs", () => getDocs(query(collection(ravi2, "trainers/coach/packs"), where("clientId", "==", "ravi2"))));
+  await deny("athlete lists every pack of the trainer", () => getDocs(collection(ravi2, "trainers/coach/packs")));
+  await deny("another athlete reads the pack", () => getDoc(doc(asha, "trainers/coach/packs/p1")));
+  await deny("athlete changes their own pack (adds sessions)", () => updateDoc(doc(ravi2, "trainers/coach/packs/p1"), {n: 50}));
+  await deny("trainer makes a pack for someone who isn't their athlete", () => setDoc(doc(coach, "trainers/coach/packs/p2"), pk({clientId: "bob"})));
+  await deny("trainer moves a pack to another athlete", () => updateDoc(doc(coach, "trainers/coach/packs/p1"), {clientId: "asha"}));
+  await deny("pack with a silly number of sessions", () => setDoc(doc(coach, "trainers/coach/packs/p3"), pk({n: 5000})));
+  await deny("pack with extra data in it", () => setDoc(doc(coach, "trainers/coach/packs/p4"), pk({weight: 70})));
+  await deny("pack with an unknown status", () => setDoc(doc(coach, "trainers/coach/packs/p5"), pk({status: "paid-in-full"})));
+  await deny("another trainer writes into the pack", () => updateDoc(doc(coach2, "trainers/coach/packs/p1"), {log: []}));
+  await deny("gym owner reads a trainer's pack", () => getDoc(doc(gita, "trainers/coach/packs/p1")));
+  await allow("trainer closes the pack", () => updateDoc(doc(coach, "trainers/coach/packs/p1"), {status: "closed"}));
+  await allow("trainer deletes a pack", () => deleteDoc(doc(coach, "trainers/coach/packs/p1")));
+  // Trainer's own program templates
+  await allow("trainer saves a program template", () => setDoc(doc(coach, "trainers/coach/templates/t1"), {name: "Beginner 3-day", program: {days: []}, created: "2026-12-07", updated: "2026-12-07"}));
+  await allow("trainer reads their templates", () => getDocs(collection(coach, "trainers/coach/templates")));
+  await deny("athlete reads the trainer's templates", () => getDoc(doc(ravi2, "trainers/coach/templates/t1")));
+  await deny("another trainer copies the templates", () => getDocs(collection(coach2, "trainers/coach/templates")));
+  await deny("template without a name", () => setDoc(doc(coach, "trainers/coach/templates/t2"), {name: "", program: {days: []}}));
+  await allow("trainer deletes a template", () => deleteDoc(doc(coach, "trainers/coach/templates/t1")));
   const tp = (o = {}) => ({tid: "coach", tname: "Ravi", kind: "approve", pts: 2, why: "Day A", uid: "ravi2", aname: "Ravi K.", sid: "apx", date: "2026-12-01", by: "coach", ...o});
   await allow("trainer earns points for a workout they approved", () => setDoc(doc(coach, "gyms/gita/tpoints/ap_ravi2_2026-12-01"), tp()));
   await deny("trainer gives themselves more points than the rule", () => setDoc(doc(coach, "gyms/gita/tpoints/ap_ravi2_2026-12-03"), tp({pts: 50, date: "2026-12-03"})));

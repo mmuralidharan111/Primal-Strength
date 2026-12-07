@@ -6,7 +6,7 @@ Requested features, not yet built.
 
 ## Next builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; "go" given 7 Dec 2026)
 - **Build 10 (quick wins on the new screens):** BUILT, waiting to release (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
-- **Build 11 (trainer money and coaching tools):** items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
+- **Build 11 (trainer money and coaching tools):** BUILT, waiting to release after build 10 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
 ### Items (from the strategy document "Problem & Product Strategy for Gym Owners and Trainers" and two onboarding videos)
 1. Session packs for personal training: a trainer sets up a pack for an athlete (e.g. 12 sessions, ₹6,000, valid 45 days); sessions left shown to both; each session marked Attended / No-show / Late cancel, counted against the pack by the trainer's policy; renewal alert with a ready WhatsApp message at 2 sessions left or 7 days to go; payment by UPI QR (no gateway); no-show rate per athlete for the last 30 days.
@@ -346,6 +346,13 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (December 2026, build 11: trainer money and coaching tools) — waiting to release (after build 10)
+- Session packs: the trainer starts a pack on the athlete's overview (sessions, ₹ price, valid days, start date, whether no-shows and late cancels use a session, their UPI ID); marks each session Attended / No-show / Late cancel with Undo; sees sessions left, the no-show rate for the last 30 days and a "Time to renew" note at 2 sessions left or 7 days to go, with a ready WhatsApp message. The Athletes screen lists packs to renew and shows sessions left and high no-show rates. The athlete sees their pack on Today and, when it's time to renew, a UPI QR to pay the trainer directly.
+- Trainer templates: "Save as my template" in the builder and on an athlete's program; "My templates" when starting a new program; delete there too.
+- Share a workout on WhatsApp as text: athletes from the workout screen; trainers from each day of an athlete's program (to the athlete's number if they gave one).
+- Training-volume trend: "Training volume dropping" card on the trainer's retention screen (last 3 weeks vs the 3 before, 25% or more), also on the call list and the athlete's status. Gym owners never see it.
+- Database rules change (packs, templates; 22 new rule checks). Privacy policy 1.10 (no new consent).
 
 ## Built (December 2026, build 10: quick wins) — waiting to release
 - Race calendar, city board and DEXA hidden (switch `FEAT` in `www/index.html` to bring any back; the smoke test still tests them).

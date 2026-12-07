@@ -1693,6 +1693,56 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
     H.w.close(); }
   GI.w.close();
 
+  /* ===== Build 11: session packs, trainer templates, WhatsApp workout share, volume trend ===== */
+  step = "b11-session-packs";
+  let PT = await signIn("coach@test.in", "secret1"); await sleep(400);
+  await PT.click('[data-act="ttab"][data-v="clients"]'); await PT.click('[data-act="open-client"][data-id="u_asha"]'); await sleep(300);
+  await PT.click('[data-act="pack-new"]', "new session pack");
+  await PT.type("#pk-n", "3"); await PT.type("#pk-price", "4500"); await PT.type("#pk-days", "30"); await PT.type("#pk-upi", "coach@okaxis");
+  await PT.click('[data-act="pack-save"]', "start the pack"); await sleep(500);
+  const pkDoc = () => { const e = [...fb._docs.entries()].find(([k, v]) => k.startsWith("trainers/u_coach/packs/") && v.clientId === "u_asha" && v.status === "open"); return e && e[1]; };
+  check(pkDoc() && pkDoc().n === 3 && pkDoc().price === 4500 && pkDoc().end === PT.w.eval("addDays(today(), 29)") && pkDoc().upi === "coach@okaxis", "trainer starts a pack: 3 sessions, ₹4,500, 30 days, UPI ID");
+  check(PT.text().includes("3 of 3 sessions left"), "the athlete's overview shows the sessions left");
+  await PT.click('[data-act="pack-mark"][data-v="att"]', "mark attended"); await sleep(200);
+  await PT.click('[data-act="pack-mark"][data-v="lc"]', "mark late cancel"); await sleep(200);
+  check(PT.text().includes("2 of 3 sessions left") && PT.text().includes("(free)"), "attended uses a session; a late cancel is free by default");
+  await PT.click('[data-act="pack-mark"][data-v="ns"]', "mark no-show"); await sleep(200);
+  check(PT.text().includes("1 of 3 sessions left") && PT.text().includes("Time to renew") && PT.text().includes("No-shows in the last 30 days: 33%"), "a no-show uses a session, renewal is due at 1 left, no-show rate shown");
+  const rn = PT.$$("#app a").find(x => /renewal/i.test(x.textContent));
+  check(rn && decodeURIComponent(rn.href).includes("₹4,500") && decodeURIComponent(rn.href).includes("coach@okaxis"), "renewal message on WhatsApp has the price and the UPI ID");
+  await PT.click('[data-act="pack-unmark"]', "undo the last entry"); await sleep(200);
+  check(PT.text().includes("2 of 3 sessions left"), "undo gives the session back");
+  await PT.click('[data-act="pack-mark"][data-v="ns"]'); await sleep(200);
+  await PT.click('[data-act="ttab"][data-v="clients"]');
+  check(PT.text().includes("Session packs to renew") && PT.text().includes("1 session left"), "Athletes screen lists packs to renew and the sessions left");
+  let PA = await signIn("asha@test.in", "secret2"); await sleep(400);
+  await PA.click('[data-act="tab"][data-v="today"]'); PA.w.eval("S.forceRender = true; render()");
+  check(PA.text().includes("Session pack") && PA.text().includes("1 of 3 sessions left") && PA.text().includes("Time to renew") && PA.text().includes("coach@okaxis"), "athlete sees their pack and how to pay for the next one");
+  step = "b11-workout-share";
+  await PA.click('[data-act="openday"]', "open a workout");
+  const ws = PA.$('a[data-act="wo-share"]');
+  check(ws && ws.href.startsWith("https://wa.me/?text=") && /\n1\. /.test(decodeURIComponent(ws.href.split("text=")[1])), "athlete shares a workout on WhatsApp as text");
+  PA.w.close();
+  step = "b11-templates";
+  await PT.click('[data-act="open-client"][data-id="u_asha"]'); await PT.click('[data-act="ctab"][data-v="program"]'); await sleep(200);
+  const tws = PT.$('a[data-act="wo-share"]');
+  if (PT.$('[data-act="b-edit"]')) check(tws && tws.href.startsWith("https://wa.me/") && decodeURIComponent(tws.href).includes("for Asha"), "trainer sends a day's workout to the athlete on WhatsApp");
+  await PT.click('[data-act="b-new"]', "new program"); await PT.click('[data-act="b-tpl"][data-v="blank"]', "blank program");
+  await PT.type('[data-bp="name"]', "Coach Ravi Base 3-day");
+  await PT.click('[data-act="b-savetpl"]', "save as my template"); await sleep(300);
+  const tpl = [...fb._docs.entries()].find(([k, v]) => k.startsWith("trainers/u_coach/templates/") && v.name === "Coach Ravi Base 3-day");
+  check(tpl && tpl[1].program && tpl[1].program.days.length === 1 && !tpl[1].program.startDate, "template saved without the athlete's dates");
+  await PT.click('[data-act="b-cancel"]'); await PT.click('[data-act="confirm-yes"]'); await sleep(200);
+  await PT.click('[data-act="ctab"][data-v="program"]'); await PT.click('[data-act="b-new"]');
+  check(PT.text().includes("My templates") && PT.text().includes("Coach Ravi Base 3-day"), "the template is offered when starting a new program");
+  await PT.click(`[data-act="b-tpl"][data-v="mine:${tpl[0].split("/").pop()}"]`, "start from my template");
+  check(PT.w.eval("S.view") === "builder" && PT.w.eval("S.builder.p.name") === "Coach Ravi Base 3-day", "the builder opens with the template");
+  PT.w.eval("S.builder = null; S.view = 'clients'; S.forceRender = true; render()");
+  step = "b11-volume-trend";
+  PT.w.eval(`Social.tBoard = Social.tBoard.map(c => c.id !== "u_asha" ? c : {...c, weekVol: Object.fromEntries([1,2,3,4,5,6].map(i => [addDays(mondayOf(today()), -7 * i), i <= 3 ? 2000 : 5000]))}); S.view = "tretention"; S.forceRender = true; render();`);
+  check(PT.text().includes("Training volume dropping") && PT.text().includes("−60%"), "retention radar shows a 60% drop in training volume");
+  PT.w.close();
+
   /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each
      kind of user, and checks something visible happened (screen change, message, sheet, saved record, link or
      file picker, focus). A tap that changes nothing is a dead button. ===== */

@@ -10,9 +10,10 @@ Requested features, not yet built.
 3. Share a workout on WhatsApp (as text).
 4. Training-volume trend in the retention radar (e.g. "volume down 35% over 3 weeks") alongside visit frequency.
 5. Turn off (hide, don't delete) the race calendar, city board and DEXA scan tracking; can be switched back on if a gym asks.
+6. Start screens for people who already use the app (added 7 Dec 2026): open on what matters today for athletes, trainers, owners and front desk. Details in the section below.
 Later (needs the paid Firebase plan, keys or verification): AI-drafted nudges, Razorpay payment links with automatic "paid", WhatsApp channel for members without the app, pricing tiers. Dropped: fingerprint check-in, the weekly race search (job's schedule switched off 4 Dec 2026), deeper billing (payroll, more GST features).
 
-## Start screens for people who already use the app (requested 7 Dec 2026) — not yet agreed for a build
+## Start screens for people who already use the app (requested 7 Dec 2026) — item 6 of the next build
 
 Principle: open on what the person came to do today, not on setup items they finished long ago. Stay signed in; reopen a workout in progress. About a day's work, mostly reordering; no rules change.
 1. **Athlete (Today):** today's workout (or today's booked class) at the very top with a big **Start** button (today it says "View workout", one tap more). At most one notice above it (pick the most important of back flag, trainer move, pause, comeback, report card, DEXA); streak, rings, quests and points below.

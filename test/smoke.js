@@ -171,6 +171,9 @@ async function signUpAthlete(X, {email, pass, name, code, health = true, answers
   else await X.click('[data-act="ob-skip"]', "skip the questions");
   check(X.text().includes(answers ? "Save your plan" : "Create your account") && !X.$("#a-name"), "account is created at the end, with no name question");
   await X.type("#a-email", email); await X.type("#a-pass", pass); await X.click('[data-act="auth-go"]', "create account"); await sleep(900);
+  for (let i = 0; i < 20 && X.w.eval("!(S.sheet && S.sheet.kind === 'allset')"); i++) await sleep(100);
+  check(X.text().includes("You're all set") && !!X.$(".confetti"), "sign-up ends on a 'You're all set' moment");
+  await X.click('#app .sheet [data-act="sheet-close"]', "close the all-set message"); await sleep(50);
 }
 async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await X.click('[data-act="w-start"]', "get started"); await X.click(`[data-act="w-role"][data-v="${role}"]`, `I'm a ${role}`);
@@ -240,7 +243,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await A.click('[data-act="ob-start"][data-v="today"]', "start plan today");
   step = "offline";
   check(A.w.eval("weekOf(today())") === 1, "starting today makes this week week 1");
-  check(A.text().includes("Getting started") && !A.text().includes("This week's quest") && A.text().includes("1 of 3 done"), "first days show a Getting started list (weight already entered), not quests and points");
+  check(A.text().includes("Getting started") && !A.text().includes("This week's quest") && A.text().includes("2 to go"), "first days show a Getting started list (weight already entered), not quests and points");
   check(A.text().includes("starter block"), "home mentions the starter block");
   for (const v of ["workouts", "cardio", "body", "progress", "today"]){ await A.click(`[data-act="tab"][data-v="${v}"]`, `tab ${v}`); }
   await A.click('[data-act="openday"]', "open next workout");
@@ -256,6 +259,8 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await A.type('[data-in="kg"][data-x="0"][data-s="0"]', "40");
   await A.click('[data-act="tick"][data-x="0"][data-s="0"]', "tick first set");
   check(!!A.$("#timer"), "rest timer appears");
+  check(!!A.$("#logprog .meter") && /Exercise \d+ of \d+/.test(A.$("#logprog").textContent), "workout shows a progress bar (exercise x of y)");
+  check(A.w.eval(`[...document.querySelectorAll("main")].every(m => [...m.querySelectorAll(".btn.primary, .btn.blue")].filter(b => !b.closest(".sheet") && !b.classList.contains("quiet")).length <= 1)`), "only one highlighted button on the screen");
   await A.click('[data-act="swap"][data-x="1"]', "swap during workout");
   await A.type("#xp-q", "chest press");
   check(A.$$('#xp-res [data-act="xp-pick"]').length < 15 && !!A.$('[data-act="xp-pick"][data-v="Machine chest press"]'), "search narrows the list as you type");
@@ -429,7 +434,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   step = "trainer-signup";
   const fb = makeFirebase();
   let T = await load(fb);
-  check(T.text().includes("Your coach's plan, in your pocket") && !!T.$(".heromock") && !T.$("#a-email"), "welcome screen shows the app and the outcome, not a sign-in form");
+  check(T.text().includes("Your coach's plan, in your pocket") && !!T.$(".phone") && !T.$("#a-email"), "welcome screen shows the app and the outcome, not a sign-in form");
   check(!T.$('[data-act="tab"]'), "app content is hidden until signed in");
   await T.click('[data-act="w-start"]'); check(T.text().includes("Who are you?") && T.$$('[data-act="w-role"]').length === 4, "first question: who are you");
   await T.click('[data-act="w-back"]');
@@ -761,7 +766,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   step = "retention-trainer";
   await fb.firestore().collection("public").doc("u_ravi").set({name: "Ravi K", trainerId: "u_coach", buddies: [], week: monAgo(0), joined: dAgo(40), weekCounts: wc([0, 0, 2, 2, 2, 2, 2, 2]), lastWorkout: {date: dAgo(9), title: "Legs"}, program: {name: "Hyrox prep", days: 3}});
   await T.click('[data-act="ttab"][data-v="clients"]'); await sleep(300);
-  check(T.text().includes("Members to contact this week") && T.text().includes("Ravi K"), "trainer's call list shows the member slipping");
+  check(T.text().includes("Athletes to contact this week") && T.text().includes("Ravi K"), "trainer's call list shows the member slipping");
   check(T.$('[data-call="u_ravi"]').textContent.includes("New") && /No workout for 9 days/.test(T.text()), "new-member tag and reason shown");
   check(/Membership ends in 20 days/.test(T.text()), "trainer sees the membership end soon");
   const wa = T.$('[data-call="u_ravi"] a[href^="https://wa.me/"]'); check(!!wa && wa.href.includes("text="), "one-tap WhatsApp link with a ready message");
@@ -1327,7 +1332,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(((fb._docs.get("gympub/u_gita") || {}).board || {}).rows && fb._docs.get("gympub/u_gita").board.rows.some(r => /^Asha/.test(r.n) && r.p === seasonExp), "season board published with season points");
   C8.w.eval("gymFxLoad(true)"); await sleep(600);
   await C8.click('[data-act="tab"][data-v="today"]'); await sleep(200);
-  check(C8.text().includes("Monsoon Season") && /\d+ of 2 visits/.test(C8.text()), "Today shows the season and progress to the badge");
+  check(C8.text().includes("Monsoon Season") && /(\d+ of 2 visits|1 visit to go|Season badge earned)/.test(C8.text()), "Today shows the season and progress to the badge");
   await C8.click('[data-act="tab"][data-v="squad"]'); await sleep(200);
   check(C8.text().includes("Season board") && C8.text().includes("🤝 Recruiter"), "member sees the season board and the Recruiter badge");
 
@@ -1657,7 +1662,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   IL.w.close();
   step = "b9-new-trainer-setup";
   let NT = await load(makeFirebase()); await signUpStaff(NT, "trainer", {name: "New Coach", email: "newcoach@test.in", pass: "secret6"}); await agree(NT, {staff: true}); await sleep(300);
-  check(NT.text().includes("Get set up") && NT.text().includes("0 of 5 done"), "a new trainer sees a setup list");
+  check(NT.text().includes("Get set up") && NT.text().includes("1 of 6 done") && NT.text().includes("Create your trainer account"), "a new trainer sees a setup list");
   NT.w.close();
   step = "b9-gym-setup-import";
   let GI = await signIn("gita@test.in", "secret4"); await sleep(600);
@@ -1679,6 +1684,13 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   GI.w.eval(`listenErr("gym")({code: "unavailable"})`); await sleep(50);
   check(/Not getting updates for the gym's records/.test(GI.$("#sbar").textContent) && !!GI.$('#sbar [data-act="net-reload"]'), "a stopped connection shows a 'not getting updates' bar with Reload");
   GI.w.eval(`Net.err = null; sbarRender()`);
+  step = "b10-season-carry";
+  check(GI.w.eval(`seasonCarry([{kind:"checkin", pts:200, date:"2026-03-10"}, {kind:"award", pts:500, date:"2026-03-11"}], [{from:"2026-01-01", to:"2026-03-31"}, {from:"2026-04-01", to:"2026-06-30"}], {from:"2026-04-01", to:"2026-06-30"})`) === 20, "a new season starts with 10% of last season's earned points");
+  step = "b10-hidden-features";
+  { const on = GI.w.eval(`FEAT.races && FEAT.cityboard && FEAT.dexa`);
+    load.featOff = true; const H = await load(null); load.featOff = false;
+    check(on && H.w.eval(`!FEAT.races && !FEAT.cityboard && !FEAT.dexa && !shownBadges().some(b => b[0] === "dexa2") && !racesNearCard() && !cityBoardCard()`), "race calendar, city board and DEXA are hidden by default");
+    H.w.close(); }
   GI.w.close();
 
   /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each

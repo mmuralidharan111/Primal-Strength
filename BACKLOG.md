@@ -4,8 +4,8 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Next builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; not started, wait for "go")
-- **Build 10 (quick wins on the new screens):** items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
+## Next builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; "go" given 7 Dec 2026)
+- **Build 10 (quick wins on the new screens):** BUILT, waiting to release (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
 ### Items (from the strategy document "Problem & Product Strategy for Gym Owners and Trainers" and two onboarding videos)
@@ -347,7 +347,15 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
 
-## Built (December 2026, onboarding build) — waiting to release
+## Built (December 2026, build 10: quick wins) — waiting to release
+- Race calendar, city board and DEXA hidden (switch `FEAT` in `www/index.html` to bring any back; the smoke test still tests them).
+- Progress bars never start empty: questionnaire bar from about 20%, also on privacy and Save your plan ("Last step"); "3 questions to go", "Last question"; setup lists start with the finished step ticked and say "2 to go" past halfway; workout bar "Exercise 3 of 6" → "2 exercises to go"; new season starts with 10% of last season's points ("Carried over"); bar to the next rank; Monday–Wednesday "Last week" line by the rings.
+- Welcome screen: a phone frame looping 4 real screenshots (Today, logging with the rest timer, progress, coach view) with captions; tap to see them large and swipe. Taken by the release build from made-up demo people (`tools/screens.js`); the committed pictures are kept if the build can't take new ones.
+- One yellow button per screen (others turn plain automatically); fewer boxes on Today and Progress; bold heading font.
+- "You're all set" with confetti after sign-up, plan name, Start my first workout.
+- Database rules unchanged; no privacy policy change.
+
+## Built (December 2026, onboarding build) — released as build-70
 - Welcome screen with a picture of the app and the outcome ("Your coach's plan, in your pocket"), Get started / I already have an account; "Who are you?" first (athlete, trainer, gym owner, front desk).
 - Athletes answer the questions before creating an account; "Save your plan" at the end asks only email and password. No name question (taken from the email unless they give one for their trainer).
 - Trainer code is the first question; invite links (`?code=`) fill it in; codes given before the account exists connect automatically.

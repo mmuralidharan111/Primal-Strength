@@ -45,6 +45,9 @@ jobs:
       - name: Database rules tests (official Firestore emulator)
         run: npx firebase emulators:exec --only firestore --project demo-primal "node test/rules.test.js"
 
+      - name: Welcome-screen pictures of the current app (made-up demo people; keeps the committed ones if this fails)
+        run: node tools/screens.js
+
       - name: Stamp the build number (app and version.json, for the "please update" notice)
         run: |
           N=${{ github.run_number }}

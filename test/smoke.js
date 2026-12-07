@@ -118,6 +118,8 @@ async function load(fb){
       const ce = w.console.error; w.console.error = (...a) => { errors.push(`[${step}] console.error: ${a.map(String).join(" ")}`); };
     }});
   const w = dom.window; await sleep(400);
+  // the hidden features (race calendar, city board, DEXA) stay tested: switch them on in test windows unless asked not to
+  if (!load.featOff) w.eval("FEAT.races = FEAT.cityboard = FEAT.dexa = true; S.forceRender = true; render();");
   const $ = sel => w.document.querySelector(sel);
   const $$ = sel => [...w.document.querySelectorAll(sel)];
   const click = async (sel, msg) => { const el = typeof sel === "string" ? $(sel) : sel; check(!!el, msg || `found ${sel}`); if (el) el.dispatchEvent(new w.MouseEvent("click", {bubbles: true})); await sleep(150); return el; };

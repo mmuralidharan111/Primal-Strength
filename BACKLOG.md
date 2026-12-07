@@ -8,6 +8,10 @@ Requested features, not yet built.
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** RELEASED as build-74 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
+### Tester feedback (7 Dec 2026, not agreed for a build yet)
+- **Body check-in: the date box doesn't line up with the weight box on iPhone** (Safari screenshot: date box shorter and wider, overlapping the weight box). Cause: iPhone Safari ignores the padding and width on date boxes. Fix once in the shared style, so every date box in the app (check-in, pauses, membership end, packs, payments…) matches the other boxes.
+- **Badge names more on theme** (primal / gorilla / jungle) instead of "First workout", "10 workouts"… Keep the plain description under each name so people know how to earn it. Names proposed to Manas 7 Dec 2026, waiting for his pick.
+
 ### Items (from the strategy document "Problem & Product Strategy for Gym Owners and Trainers" and two onboarding videos)
 1. Session packs for personal training: a trainer sets up a pack for an athlete (e.g. 12 sessions, ₹6,000, valid 45 days); sessions left shown to both; each session marked Attended / No-show / Late cancel, counted against the pack by the trainer's policy; renewal alert with a ready WhatsApp message at 2 sessions left or 7 days to go; payment by UPI QR (no gateway); no-show rate per athlete for the last 30 days.
 2. Program templates trainers save themselves and reuse for other athletes.

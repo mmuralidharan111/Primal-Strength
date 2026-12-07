@@ -5,7 +5,7 @@ Requested features, not yet built.
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
 ## Next builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; not started, wait for "go")
-- **Build 10 (quick wins on the new screens):** items 5, 6 and 7 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app.
+- **Build 10 (quick wins on the new screens):** items 5, 6, 7, 8 and 9 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
 ### Items (from the strategy document "Problem & Product Strategy for Gym Owners and Trainers" and two onboarding videos)
@@ -21,6 +21,13 @@ Requested features, not yet built.
    - Progress bar during a workout: "Exercise 3 of 6", then "2 exercises to go".
    - After a win, don't drop to empty: a new season starts with a small head start from the last one (e.g. 10% of last season's points, shown as "Carried over"); a bar toward the next rank that keeps extra points after a rank-up; on Monday show last week's result next to the new rings ("Last week: full week ✓"). No fake progress in training numbers, attendance or session packs.
 7. Welcome screen shows the real app (from the CleanPlate video, 7 Dec 2026): a phone frame looping real screenshots of Today, logging a set with the rest timer, progress and PBs, and the coach view, about 3 seconds each with a one-line caption; silent (screenshots, not video, ~150 KB); tap to enlarge and swipe. Screenshots taken automatically by the release build from the app running with made-up demo people (never real data), so they always match the current app. Replaces the drawn `heroMock()`; headline, Get started and "I already have an account" stay.
+8. One accent colour on the main button (Von Restorff, "UX laws" video, 7 Dec 2026): yellow (`.btn.primary`) only for the single main action on each screen; other buttons plain (no competing blue `.btn.blue`). E.g. Body has 1 yellow + 2 blue today. Audit every main screen and sheet; add a check to the smoke test's button crawl (at most one primary per screen).
+9. End onboarding on a win (peak-end rule): after "Save your plan" creates the account, a short "You're all set" screen with a little confetti (reuse the after-workout celebration), the plan name, "Week 1 starts today" and one big "Start my first workout" button.
+
+### Later (from the "UX laws" video, 7 Dec 2026; check with testers first: they change navigation people know)
+- Athlete tab bar from 6 tabs to 5 (Jakob's law): merge Cardio into Workouts as one "Train" tab (strength + cardio).
+- Gym owner on a phone: 5 tabs (Dashboard, Members, Check-in, Payments, More), the rest under More; the wide computer layout keeps its side menu.
+- Progress screen (about 3 phone screens, 7 buttons; Hick's law): split into its sections (Stats, Trophies, Lifts) as tabs at the top, one obvious action per view.
 Later (needs the paid Firebase plan, keys or verification): AI-drafted nudges, Razorpay payment links with automatic "paid", WhatsApp channel for members without the app, pricing tiers. Dropped: fingerprint check-in, the weekly race search (job's schedule switched off 4 Dec 2026), deeper billing (payroll, more GST features).
 
 ## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11") — BUILT in the onboarding build (see Built)

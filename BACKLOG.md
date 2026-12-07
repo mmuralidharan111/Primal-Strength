@@ -10,6 +10,12 @@ Requested features, not yet built.
 3. Share a workout on WhatsApp (as text).
 4. Training-volume trend in the retention radar (e.g. "volume down 35% over 3 weeks") alongside visit frequency.
 5. Turn off (hide, don't delete) the race calendar, city board and DEXA scan tracking; can be switched back on if a gym asks.
+6. Progress bars that feel close to the finish (from the "goal-gradient" video, 7 Dec 2026):
+   - Questionnaire bar never starts empty: count welcome, "Who are you?" and privacy as done (opens at about 20%); show the bar on the privacy and "Save your plan" screens too.
+   - Near the end, show what's left: "3 to go", "2 to go", "Last question"; "Last step" on Save your plan.
+   - Setup lists (trainer, gym, athlete Getting started) start with the step already finished ticked ("Create your account / gym / plan ✓"), quickest step next (gym: UPI ID or front-desk code; trainer: send invite), and switch to "2 to go" once past halfway.
+   - Progress bar during a workout: "Exercise 3 of 6", then "2 exercises to go".
+   - After a win, don't drop to empty: a new season starts with a small head start from the last one (e.g. 10% of last season's points, shown as "Carried over"); a bar toward the next rank that keeps extra points after a rank-up; on Monday show last week's result next to the new rings ("Last week: full week ✓"). No fake progress in training numbers, attendance or session packs.
 Later (needs the paid Firebase plan, keys or verification): AI-drafted nudges, Razorpay payment links with automatic "paid", WhatsApp channel for members without the app, pricing tiers. Dropped: fingerprint check-in, the weekly race search (job's schedule switched off 4 Dec 2026), deeper billing (payroll, more GST features).
 
 ## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11") — BUILT in the onboarding build (see Built)

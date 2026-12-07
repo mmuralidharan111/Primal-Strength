@@ -10,6 +10,7 @@ Requested features, not yet built.
 
 ### Tester feedback (7 Dec 2026, not agreed for a build yet)
 - **Body check-in: the date box doesn't line up with the weight box on iPhone** (Safari screenshot: date box shorter and wider, overlapping the weight box). Cause: iPhone Safari ignores the padding and width on date boxes. Fix once in the shared style, so every date box in the app (check-in, pauses, membership end, packs, payments…) matches the other boxes.
+- **Tell people to update when a new build is out** (Manas, 7 Dec 2026). Already there since build-65: the Android app checks once a day and shows a small bar "A new version of the app is ready · Update · Later". Proposed improvements: check every time the app opens; a clear pop-up once per new build with 2–3 lines of what's new and step-by-step update instructions (Update → download → open → Install; if the phone says "App not installed", uninstall and install again, records are safe in the account; on-device-only users back up first); "App version · Check for updates" in Settings; a "New version, tap to refresh" bar on the web/iPhone version; a ready-to-send WhatsApp message from Claude after every release.
 - **Badge names more on theme** (primal / gorilla / jungle) instead of "First workout", "10 workouts"… Keep the plain description under each name so people know how to earn it. Names proposed to Manas 7 Dec 2026, waiting for his pick.
 
 ### Items (from the strategy document "Problem & Product Strategy for Gym Owners and Trainers" and two onboarding videos)

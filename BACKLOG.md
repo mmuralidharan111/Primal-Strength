@@ -12,6 +12,14 @@ Requested features, not yet built.
 5. Turn off (hide, don't delete) the race calendar, city board and DEXA scan tracking; can be switched back on if a gym asks.
 Later (needs the paid Firebase plan, keys or verification): AI-drafted nudges, Razorpay payment links with automatic "paid", WhatsApp channel for members without the app, pricing tiers. Dropped: fingerprint check-in, the weekly race search (job's schedule switched off 4 Dec 2026), deeper billing (payroll, more GST features).
 
+## Start screens for people who already use the app (requested 7 Dec 2026) — not yet agreed for a build
+
+Principle: open on what the person came to do today, not on setup items they finished long ago. Stay signed in; reopen a workout in progress. About a day's work, mostly reordering; no rules change.
+1. **Athlete (Today):** today's workout (or today's booked class) at the very top with a big **Start** button (today it says "View workout", one tap more). At most one notice above it (pick the most important of back flag, trainer move, pause, comeback, report card, DEXA); streak, rings, quests and points below.
+2. **Trainer:** open on a "Today" view: today's sessions and classes, workouts waiting for approval, pain alerts, this week's call list (at-risk athletes), then the athlete list. The invite code card moves down once they have a few athletes (today it is the first card every day in `viewClients`).
+3. **Gym owner:** dashboard leads with today: check-ins today, money collected today, payments due, renewals this week, revenue at risk. The "gym code for trainers" card moves down once trainers have joined (today it comes first in `viewOwner`). Same on a computer with the side menu.
+4. **Front desk:** keep the Check-in page; the scan box `#g-scan` has focus as soon as the page opens, so a USB scanner works without clicking first.
+
 ## Onboarding (own review 4 Dec 2026; Manas: "add all of these 11") — BUILT in the onboarding build (see Built)
 
 Goal: a new person gets something useful fast, and the common case (a gym member with a trainer's code) is the main path. Not yet agreed for a build.

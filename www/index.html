@@ -98,6 +98,7 @@ h3{font-size:18px}
 .btn.blue{background:var(--accent);color:#fff;border-color:transparent}
 /* Fewer boxes: secondary sections sit on the page with a heading and a rule instead of a card, so the main card stands out */
 .card.flat{background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding-inline:0}
+a.btn{text-decoration:none}
 .btn.quiet,.btn.blue.quiet,.btn.primary.quiet{background:var(--surface);color:var(--ink);border-color:var(--line);font-family:var(--f-body);font-size:16px;padding:10px 16px;letter-spacing:0}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--accent);padding-inline:6px}
 .btn.danger{color:var(--bad)}
@@ -7436,7 +7437,7 @@ function callListCard(){
   if (!(Social.tBoard || []).length) return "";
   const list = callList(), wk = weekKey(), calls = Social.calls || [];
   const lost = (Social.tBoard || []).filter(c => { const k = lastCall(calls, c.id); return k && k.outcome === "lost" && !(c.lastWorkout && c.lastWorkout.date > k.date); }).length;
-  let out = `<section class="card"><div class="row between"><h3>Members to contact this week</h3>${list.length ? `<span class="pill warn">${list.length}</span>` : ""}</div>
+  let out = `<section class="card"><div class="row between"><h3>${isTrainer() ? "Athletes" : "Members"} to contact this week</h3>${list.length ? `<span class="pill warn">${list.length}</span>` : ""}</div>
   <span class="small muted">Picked by comparing each member with their own usual training. Message them, then record what happened.</span>`;
   out += list.length ? list.map(({c, r, call}) => {
     const u = clientDoc(c.id), mine = call && call.week === wk ? call.outcome : null;

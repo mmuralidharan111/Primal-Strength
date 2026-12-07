@@ -15,7 +15,7 @@ function demoAthlete(){
   const a = {goal: "strength", sport: "general", experience: "some", equipment: "gym", days: 3, mins: 60, pain: [], health: {}, lifts: {}};
   const r = coachPlan(a), p = r.program; p.startDate = mondayOf(addDays(today(), -21)); p.starter = false; p.byTrainer = true; p.name = "Strength Block 1";
   S.profile.program = p; Object.assign(S.profile.settings, {intake: {...a, completed: addDays(today(), -24)}, intakeDone: true, startDate: p.startDate, name: "Priya",
-    consent: {v: CONSENT_V, policy: POLICY_V, at: new Date().toISOString(), health: false}, lastBackup: today(), gsHidden: true});
+    consent: {v: CONSENT_V, policy: POLICY_V, at: new Date().toISOString(), health: false}, lastBackup: today(), gsHidden: true, reportSeen: prevMonth()});
   S.data = emptyData();
   for (let w = 0; w < 4; w++) p.days.forEach((d, di) => {
     const date = addDays(p.startDate, 7 * w + [0, 2, 4][di % 3]); if (date >= today()) return;
@@ -38,7 +38,7 @@ function demoAthlete(){
   // No Firebase: the app runs on its own (offline mode) with only the demo data below, never touching real accounts
   await p.route(/vendor\/firebase-/, r => r.abort());
   await p.goto("file://" + path.join(ROOT, "www", "index.html")); await p.waitForTimeout(1200);
-  const shot = async n => { await p.evaluate(() => { const t = document.getElementById("toast"); if (t) t.hidden = true; window.scrollTo(0, 0); }); await p.waitForTimeout(250);
+  const shot = async (n, keepY) => { await p.evaluate(k => { const t = document.getElementById("toast"); if (t) t.hidden = true; window.scrollTo(0, k && window.__y ? window.__y : 0); window.__y = 0; }, !!keepY); await p.waitForTimeout(250);
     await p.screenshot({path: path.join(OUT, `welcome-${n}.jpg`), type: "jpeg", quality: 70}); };
   await p.evaluate(demoAthlete); await p.waitForTimeout(400);
   await shot(1);                                                    // Today: the plan and next workout
@@ -46,7 +46,9 @@ function demoAthlete(){
     S.draft.exercises[0].sets.forEach((z, i) => { if (i < 2){ z.reps = "8"; z.kg = "47.5"; z.done = true; } }); S.view = "log"; S.forceRender = true; render(); startTimer(90); });
   await p.waitForTimeout(400); await shot(2);                       // logging a set, rest timer running
   await p.evaluate(() => { S.timer = null; const el = document.getElementById("timer"); if (el) el.remove(); S.draft = null; S.view = "progress"; S.ui.ptab = "stats"; S.forceRender = true; render(); });
-  await p.waitForTimeout(400); await shot(3);                       // progress
+  await p.waitForTimeout(400);
+  await p.evaluate(() => { const h = [...document.querySelectorAll("main h2, main h3")].find(x => /All stats|Lifts|Strength/.test(x.textContent)); if (h) window.__y = h.getBoundingClientRect().top + window.scrollY - 70; });
+  await shot(3, true);                                              // progress charts
   // The coach's view: a trainer and made-up athletes (rendered straight from the app's trainer screen)
   await p.evaluate(() => {
     Cloud.user = {uid: "demo-coach", email: "coach@example.com"}; Cloud.me = {id: "demo-coach", role: "trainer", name: "Coach Ravi", inviteCode: "RAVI2345"};
@@ -58,7 +60,9 @@ function demoAthlete(){
         lastWorkout: w[0] ? {title: "Full body A", date: addDays(today(), -1)} : {title: "Full body B", date: addDays(today(), -9)}, planned: 3}));
     lsSet("ps-tsetup:demo-coach:hide", "1"); S.view = "clients"; S.forceRender = true; render();
   });
-  await p.waitForTimeout(400); await shot(4);                       // the coach sees every athlete
+  await p.waitForTimeout(400);
+  await p.evaluate(() => { const r = document.querySelector('[data-act="open-client"]'); if (r) window.__y = r.getBoundingClientRect().top + window.scrollY - 150; });
+  await shot(4, true);                                              // the coach sees every athlete
   await b.close();
   if (errs.length) console.log("::warning title=Welcome screenshots::" + errs.slice(0, 3).join(" | "));
   console.log("Welcome screenshots:", fs.readdirSync(OUT).filter(f => f.startsWith("welcome-")).map(f => `${f} ${Math.round(fs.statSync(path.join(OUT, f)).size / 1024)} KB`).join(", "));

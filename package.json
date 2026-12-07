@@ -19,7 +19,8 @@
     "@capacitor/assets": "3.0.5",
     "@firebase/rules-unit-testing": "3.0.4",
     "firebase-tools": "13.35.1",
-    "jsdom": "24.1.3"
+    "jsdom": "24.1.3",
+    "playwright-core": "1.65.1"
   },
   "scripts": {
     "test": "node test/smoke.js",

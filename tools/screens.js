@@ -4,7 +4,7 @@
    Uses playwright-core (no browser download) with the Chrome already on the machine: CHROME_PATH, or the usual
    places on GitHub's Ubuntu machines and in Claude's cloud sessions. */
 const fs = require("fs"), path = require("path");
-const {chromium} = require("playwright-core");
+const {chromium} = (() => { try { return require("playwright-core"); } catch(e){ return require("playwright"); } })();
 const ROOT = path.join(__dirname, ".."), OUT = path.join(ROOT, "www", "img");
 const exe = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
   "/opt/pw-browsers/chromium/chrome-linux/chrome", "/opt/pw-browsers/chromium/chrome-linux64/chrome"].find(p => p && fs.existsSync(p));

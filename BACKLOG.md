@@ -13,6 +13,17 @@ Requested features, not yet built.
 - **Tell people to update when a new build is out** (Manas, 7 Dec 2026). Already there since build-65: the Android app checks once a day and shows a small bar "A new version of the app is ready · Update · Later". Proposed improvements: check every time the app opens; a clear pop-up once per new build with 2–3 lines of what's new and step-by-step update instructions (Update → download → open → Install; if the phone says "App not installed", uninstall and install again, records are safe in the account; on-device-only users back up first); "App version · Check for updates" in Settings; a "New version, tap to refresh" bar on the web/iPhone version; a ready-to-send WhatsApp message from Claude after every release.
 - **Badge names more on theme** (primal / gorilla / jungle) instead of "First workout", "10 workouts"… Keep the plain description under each name so people know how to earn it. Names proposed to Manas 7 Dec 2026, waiting for his pick.
 
+### Nine weak spots check (Manas's "vibe-coded apps" post, 8 Dec 2026; not agreed for a build yet)
+Strong already: database rules (394 tests), logins (Firebase sign-in, password reset), checking what people type (rules check every field's shape and size; everything shown goes through the safety net), no surprise bills (free plan can't charge).
+To do:
+1. **Backups (biggest gap):** none, never tested. Either Blaze plan daily backups (+ budget alert) or a free weekly export through GitHub Actions; then a test restore.
+2. **Error tracking:** none; crashes and failed saves on people's phones are invisible. Free option: the app records errors (message, screen, build, no personal data) in a small capped collection; a weekly summary in the handbook routine. Or Firebase Crashlytics for Android.
+3. **Package updates:** Firebase SDK 10.14 (3 major versions behind), Capacitor 7 (latest 9); npm audit flags old packages (mostly test/build tools). Monthly update-and-test routine, e.g. a reminder + Dependabot.
+4. **Keys:** only the Firebase web key is in the code (normal, not secret), but App Check is off and the key isn't restricted to our website and Android app (Google Cloud console). The signing-key password ("android") is written in CLAUDE.md in a public repo: the key file itself stays secret, but make a new strong password next time the key is handled.
+5. **Logins:** minimum password is 6 characters and email check is off. Set a stronger password rule in Firebase Authentication settings; consider switching email verification back on.
+6. **Costs/limits:** the free plan stops (doesn't charge) at 50,000 reads a day; nobody is told when it gets close. Check usage weekly; if moving to Blaze, set a budget alert first.
+7. **Owner:** handbook names Manas; "backup person" is still blank in the handbook.
+
 ### Items (from the strategy document "Problem & Product Strategy for Gym Owners and Trainers" and two onboarding videos)
 1. Session packs for personal training: a trainer sets up a pack for an athlete (e.g. 12 sessions, ₹6,000, valid 45 days); sessions left shown to both; each session marked Attended / No-show / Late cancel, counted against the pack by the trainer's policy; renewal alert with a ready WhatsApp message at 2 sessions left or 7 days to go; payment by UPI QR (no gateway); no-show rate per athlete for the last 30 days.
 2. Program templates trainers save themselves and reuse for other athletes.

@@ -97,5 +97,35 @@ console.log("Importing members (pasted from Excel or a CSV file)");
   eq("not enough history, no trend", Core.volTrend({"2026-11-30": 3000}, "2026-12-07"), null);
 }
 
+console.log("Database queries need no extra indexes (performance review, 9 Dec 2026)");
+{
+  /* Firestore answers a query without a hand-made ("composite") index only if it filters by equality on any number of
+     fields, OR uses a range / not-equal / array filter or a sort on just one field with nothing else. The app is built
+     to stay inside that (no index file to keep in step). This reads every query chain in the app and the weekly job. */
+  const fs = require("fs");
+  const needsIndex = src => {
+    const bad = [], re = /\.(where|orderBy)\(/g; let m, chainEnd = -1, chain = null;
+    const close = i => { let d = 0; for (let k = i; k < src.length; k++){ if (src[k] === "(") d++; else if (src[k] === ")" && --d === 0) return k; } return src.length; };
+    const flush = () => { if (!chain) return; const E = new Set(), N = new Set();
+      chain.parts.forEach(([kind, f, op]) => { if (kind === "where" && (op === "==" || op === "in")) E.add(f); else N.add(f); });
+      if (N.size > 1 || (N.size === 1 && [...E].some(f => !N.has(f)))) bad.push(chain.text.replace(/\s+/g, " ").slice(0, 160)); chain = null; };
+    while ((m = re.exec(src))){
+      const open = m.index + m[0].length - 1, end = close(open), args = src.slice(open + 1, end);
+      const a = args.match(/^\s*["'`]([^"'`]+)["'`]\s*(?:,\s*["']([^"']+)["'])?/);
+      if (!a){ continue; }
+      const between = chainEnd >= 0 ? src.slice(chainEnd + 1, m.index) : null;
+      if (!chain || !/^\s*(\.limit\([^)]*\)\s*)?$/.test(between)) { flush(); chain = {parts: [], text: ""}; }
+      chain.parts.push([m[1], a[1], a[2]]); chain.text += src.slice(m.index, end + 1); chainEnd = end;
+    }
+    flush(); return bad;
+  };
+  eq("a query with equality on one field and a range on another is caught", needsIndex(`x.where("a", "==", 1).where("date", ">=", d)`).length, 1);
+  eq("a sort on a different field from the range is caught", needsIndex(`x.where("date", ">=", d).orderBy("ts", "desc")`).length, 1);
+  eq("two equalities are fine", needsIndex(`x.where("a", "==", 1).where("b", "==", true)`), []);
+  eq("a range on one field with its own sort is fine", needsIndex(`x.where("date", ">=", a).where("date", "<", b).orderBy("date")`), []);
+  eq("every query in the app works without a composite index", needsIndex(fs.readFileSync(__dirname + "/../www/index.html", "utf8")), []);
+  eq("the weekly race job's queries too", needsIndex(fs.readFileSync(__dirname + "/../tools/fetch-races.js", "utf8")), []);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

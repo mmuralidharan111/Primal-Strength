@@ -150,7 +150,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:36px}
 @media (prefers-reduced-motion:reduce){.phone img,.phonecap span{animation:none}.phonecap span:first-child{opacity:1}}
 .shotrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
 .shotrow figure{margin:0;flex:0 0 78%;scroll-snap-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
-.shotrow img{width:100%;border-radius:18px;border:1px solid var(--line)}
+.shotrow img{width:100%;height:auto;border-radius:18px;border:1px solid var(--line)}
 .heromock{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:22px;background:var(--sunk);border:1px solid var(--line)}
 .heromock .hm{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .heromock .hmbtn{background:var(--cta,#F5C518);color:var(--cta-ink,#1A1600);border-radius:999px;text-align:center;font-weight:700;padding:8px}
@@ -2370,27 +2370,34 @@ async function verifyResend(){
    removes pain alerts sent to the trainer and strips pain from the open workout. Every step is checked: if any fails
    (no internet, for example) the account keeps a "removal pending" mark and the app tries again each time it opens,
    and the person is told it isn't finished. Returns true when everything is gone. */
+/* Many small database calls at once instead of one after another (each one is a round trip to the server).
+   n at a time, so a big account deletion doesn't open hundreds of requests together. */
+async function inPool(items, fn, n = 16){
+  const list = [...(items || [])], out = []; let i = 0;
+  await Promise.all(Array.from({length: Math.min(n, list.length)}, async () => { while (i < list.length){ const k = i++; out[k] = await fn(list[k], k); } }));
+  return out;
+}
+// Same, but one person's calls stay in order (points with a monthly cap are checked against what was just added)
+const byPerson = (items, key, fn) => { const g = new Map(); items.forEach(x => { const k = key(x); g.set(k, [...(g.get(k) || []), x]); }); return inPool([...g.values()], async list => { for (const x of list) await fn(x); }); };
 const HE_WAIT = 15000;
 const heStep = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), HE_WAIT))]);
 async function eraseHealthCloud(){
   const ref = uref(), fails = [];
   const each = async (what, fn) => { try { await heStep(fn()); } catch(e){ fails.push(what); } };
   const srv = q => q.get({source: "server"});
-  for (const c of ["dexa", "reports"]) await each(c, async () => { const q = await srv(ref.collection(c)); for (const d of q.docs) await heStep(ref.collection(c).doc(d.id).delete()); });
+  await Promise.all(["dexa", "reports"].map(c => each(c, async () => { const q = await srv(ref.collection(c)); await inPool(q.docs, d => heStep(ref.collection(c).doc(d.id).delete())); })));
   const strip = async (c, field) => {
     const q = await srv(ref.collection(c).where(field, "!=", null));
-    for (const d of q.docs){ const x = d.data(), u = {};
+    await inPool(q.docs, d => { const x = d.data(), u = {};
       if (field === "pre.backPain") u.pre = {...(x.pre || {}), backPain: null}; else u[field] = null;
-      await heStep(ref.collection(c).doc(d.id).update(u)); }
+      return heStep(ref.collection(c).doc(d.id).update(u)); });
   };
-  await each("sessions", () => strip("sessions", "backPain"));
-  await each("sessions", () => strip("sessions", "pre.backPain"));
-  await each("sessions", () => strip("sessions", "pain"));
-  await each("body", () => strip("body", "backPain"));
+  await Promise.all([each("sessions", () => strip("sessions", "backPain")), each("sessions", () => strip("sessions", "pre.backPain")),
+    each("sessions", () => strip("sessions", "pain")), each("body", () => strip("body", "backPain"))]);
   if (Cloud.me && Cloud.me.trainerId) await each("alerts", async () => {
     const al = Cloud.db.collection("trainers").doc(Cloud.me.trainerId).collection("alerts");
     const q = await srv(al.where("clientId", "==", Cloud.user.uid));
-    for (const d of q.docs){ const a = d.data(); if (a.kind === "pain" || a.backPain != null) await heStep(al.doc(d.id).delete()); }
+    await inPool(q.docs.filter(d => { const a = d.data(); return a.kind === "pain" || a.backPain != null; }), d => heStep(al.doc(d.id).delete()));
   });
   await each("live", async () => { const lv = ref.collection("live").doc("now"), sn = await lv.get(); if (sn.exists) await heStep(lv.delete()); });
   return [...new Set(fails)];
@@ -2441,57 +2448,57 @@ async function deleteAccount(pass){
      else's list) are counted and reported, never hidden behind a "deleted" message. */
   let fails = 0, extraFails = 0;
   const del = (r, own) => r.delete().catch(() => { if (own) fails++; else extraFails++; });
-  const delAll = async (col, own) => { const q = await col.get().catch(() => null); if (!q){ if (own) fails++; else extraFails++; return; } for (const d of q.docs) await del(col.doc(d.id), own); };
+  const delAll = async (col, own) => { const q = await col.get().catch(() => null); if (!q){ if (own) fails++; else extraFails++; return; } await inPool(q.docs, d => del(col.doc(d.id), own)); };
   try {
     stopListeners();
     if (me.role === "client"){
       if (me.trainerId){
         const al = db.collection("trainers").doc(me.trainerId).collection("alerts");
         const mine = await al.where("clientId", "==", uid).get().catch(() => null);
-        if (mine) for (const d of mine.docs) await del(al.doc(d.id));
+        if (mine) await inPool(mine.docs, d => del(al.doc(d.id)));
         const why = EXIT_WHY.find(x => x[0] === S.delWhy);
         await al.add(clean({clientId: uid, clientName: me.name || me.email || "An athlete", kind: "deleted", title: "deleted their account", text: why ? `Reason: ${why[1]}` : null, date: today(), read: false, ts: ts()})).catch(() => {});
         const ch = await db.collection("challenges").where("trainerId", "==", me.trainerId).get().catch(() => null);
-        if (ch) for (const d of ch.docs) await del(db.collection("challenges").doc(d.id).collection("entries").doc(uid));
+        if (ch) await inPool(ch.docs, d => del(db.collection("challenges").doc(d.id).collection("entries").doc(uid)));
       }
       const pub = await db.collection("public").doc(uid).get().catch(() => null);
-      for (const b of ((pub && pub.exists && pub.data().buddies) || [])) await db.collection("public").doc(b).update({buddies: firebase.firestore.FieldValue.arrayRemove(uid)}).catch(() => {});
+      await inPool((pub && pub.exists && pub.data().buddies) || [], b => db.collection("public").doc(b).update({buddies: firebase.firestore.FieldValue.arrayRemove(uid)}).catch(() => {}));
       await delAll(db.collection("public").doc(uid).collection("fives"), true);
       await del(db.collection("public").doc(uid), true);
       if (me.buddyCode) await del(db.collection("buddycodes").doc(me.buddyCode));
-      for (const c of COLS) await delAll(uref(uid).collection(c), true);
+      await inPool(COLS, c => delAll(uref(uid).collection(c), true), 3);
       await del(uref(uid).collection("live").doc("now"), true);
       await del(db.collection("transfers").doc(uid));
       await del(db.collection("cityboard").doc(uid));
       await del(db.collection("memberlinks").doc(uid));
       if (u.email) await emailHash(u.email).then(h => del(db.collection("emaillookup").doc(h))).catch(() => {});
-      for (const r of ((me.settings || {}).races || [])) if (r && r.id) await del(db.collection("races").doc(String(r.id)).collection("people").doc(uid));
+      await inPool(((me.settings || {}).races || []).filter(r => r && r.id), r => del(db.collection("races").doc(String(r.id)).collection("people").doc(uid)));
     }
     { const rq = await db.collection("races").where("by", "==", uid).limit(300).get().catch(() => null);
-      if (rq) for (const d of rq.docs) await del(db.collection("races").doc(d.id)); }
+      if (rq) await inPool(rq.docs, d => del(db.collection("races").doc(d.id))); }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
-      for (const c of ["squads","notes","alerts","calls","videos","quests"]) await delAll(db.collection("trainers").doc(uid).collection(c), true);
+      await inPool(["squads","notes","alerts","calls","videos","quests","packs","templates","attendance"], c => delAll(db.collection("trainers").doc(uid).collection(c), true), 3);
       const ch = await db.collection("challenges").where("trainerId", "==", uid).get().catch(() => null);
-      if (ch) for (const d of ch.docs){ await delAll(db.collection("challenges").doc(d.id).collection("entries")); await del(db.collection("challenges").doc(d.id)); }
+      if (ch) await inPool(ch.docs, async d => { await delAll(db.collection("challenges").doc(d.id).collection("entries")); await del(db.collection("challenges").doc(d.id)); }, 4);
     }
     if (me.role === "owner"){
       if (me.gymCode) await del(db.collection("gymcodes").doc(me.gymCode));
       const g = await db.collection("gyms").doc(uid).get().catch(() => null);
       if (g && g.exists && g.data().deskCode) await del(db.collection("gymcodes").doc(g.data().deskCode));
       { const mq = await db.collection("gyms").doc(uid).collection("members").get().catch(() => null);
-        if (mq) for (const d of mq.docs) if (d.data().uid) await del(db.collection("memberlinks").doc(String(d.data().uid))); }
-      for (const c of ["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind", "tpoints"]) await delAll(db.collection("gyms").doc(uid).collection(c), true);
+        if (mq) await inPool(mq.docs.filter(d => d.data().uid), d => del(db.collection("memberlinks").doc(String(d.data().uid)))); }
+      await inPool(["members", "payments", "checkins", "plans", "staff", "counters", "points", "rewards", "leads", "remind", "tpoints"], c => delAll(db.collection("gyms").doc(uid).collection(c), true), 3);
       await del(db.collection("fame").doc(uid));
       await del(db.collection("gyms").doc(uid), true);
       await del(db.collection("gympub").doc(uid));
       const tq = await db.collection("transfers").where("gymId", "==", uid).get().catch(() => null);
-      if (tq) for (const d of tq.docs) await del(db.collection("transfers").doc(d.id));
+      if (tq) await inPool(tq.docs, d => del(db.collection("transfers").doc(d.id)));
     }
     if (me.role === "desk" && me.gymId) await del(db.collection("gyms").doc(me.gymId).collection("staff").doc(uid));
     if (fails){ onAuth(u).catch(() => {}); return toast(`Couldn't delete everything (${fails} ${fails === 1 ? "item" : "items"} left, usually no internet). Your account is still here; check your connection and try again.`); }
     await uref(uid).delete();
-    await Store.clearAll(); clearDraft(); S.timer = null;
+    memo.clear(); await Store.clearAll(); clearDraft(); S.timer = null;
     S.data = emptyData(); S.profile = defaultsFor(false); await Store.saveProfile(S.profile).catch(() => {});
     S.sheet = null; S.ob = null; S.obOffered = false; S.view = "today"; S.sub = null;
     await u.delete();
@@ -2502,10 +2509,8 @@ async function deleteAccount(pass){
 async function cleanupDeletedClients(){
   if (!isTrainer()) return;
   for (const a of (S.alerts || []).filter(x => x.kind === "deleted" && !x.cleaned)){
-    const notes = await notesRefFor(Cloud.user.uid).where("clientId", "==", a.clientId).get().catch(() => null);
-    if (notes) for (const d of notes.docs) await notesRefFor(Cloud.user.uid).doc(d.id).delete().catch(() => {});
-    const calls = await callsRef().where("clientId", "==", a.clientId).get().catch(() => null);
-    if (calls) for (const d of calls.docs) await callsRef().doc(d.id).delete().catch(() => {});
+    const [notes, calls] = await Promise.all([notesRefFor(Cloud.user.uid).where("clientId", "==", a.clientId).get().catch(() => null), callsRef().where("clientId", "==", a.clientId).get().catch(() => null)]);
+    await Promise.all([inPool(notes ? notes.docs : [], d => notesRefFor(Cloud.user.uid).doc(d.id).delete().catch(() => {})), inPool(calls ? calls.docs : [], d => callsRef().doc(d.id).delete().catch(() => {}))]);
     await Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("alerts").doc(a.id).update({cleaned: true}).catch(() => {});
   }
 }
@@ -2830,7 +2835,7 @@ function sheetHTML(){
   else if (k === "gplan"){ body = planSheet(); }
   else if (k === "gpay"){ body = paySheet(); }
   else if (k === "greceipt"){ body = receiptSheet(); }
-  else if (k === "img"){ body = `<h2>${esc(S.sheet.title)}</h2><img src="${S.sheet.src}" alt="${esc(S.sheet.title)}" style="width:100%;border-radius:12px"><span class="small muted">Press and hold the image to save or share it.</span><button class="btn block" data-act="sheet-close">Close</button>`; }
+  else if (k === "img"){ body = `<h2>${esc(S.sheet.title)}</h2><img src="${S.sheet.src}" alt="${esc(S.sheet.title)}" decoding="async" style="width:100%;border-radius:12px"><span class="small muted">Press and hold the image to save or share it.</span><button class="btn block" data-act="sheet-close">Close</button>`; }
   else if (k === "msend"){ body = msendSheet(); }
   else if (k === "class"){ body = classSheet(); }
   else if (k === "roll"){ body = rollSheet(); }
@@ -2912,7 +2917,7 @@ function sheetHTML(){
     <button class="btn primary block" data-act="dexa-save">Save scan</button>
     ${S.sheet.id ? `<button class="btn danger block" data-act="ask-del-dexa" data-id="${S.sheet.id}">Delete scan</button>` : ""}`;
   } else if (k === "file"){
-    body = `<h2>${esc(S.sheet.name)}</h2>${S.sheet.isImg ? `<img class="thumb" src="${S.sheet.url}" alt="DEXA report">` : `<p class="muted small" style="margin:0">PDF reports can't be previewed inside the app. Save a copy to open it.</p>`}
+    body = `<h2>${esc(S.sheet.name)}</h2>${S.sheet.isImg ? `<img class="thumb" src="${S.sheet.url}" alt="DEXA report" decoding="async">` : `<p class="muted small" style="margin:0">PDF reports can't be previewed inside the app. Save a copy to open it.</p>`}
     <button class="btn blue block" data-act="file-save">Save a copy</button><button class="btn block" data-act="sheet-close">Close</button>`;
   } else if (k === "profile"){ body = profileSheet();
   } else if (k === "delacct"){
@@ -3138,7 +3143,7 @@ async function onAppClick(ev, t){
   if (a === "tp-open"){ S.sheet = {kind: "tpoints", id: t.dataset.id}; S.forceRender = true; return render(); }
   if (a === "tp-redeem"){ const r = (Hub.rewards || []).find(x => x.id === t.dataset.id); if (!r) return; const bal = (Hub.tp || []).filter(e => e.tid === S.sheet.id).reduce((a2, e) => a2 + e.pts, 0); if (bal < +r.pts) return toast("Not enough points yet."); return tpGymWrite("redeem", -Math.round(+r.pts), {why: `Redeemed ${r.name}`, reward: String(r.name).slice(0, 80)}); }
   if (a === "tp-award"){ const n = Math.round(+val("tp-amt")); if (!n || Math.abs(n) > 5000) return toast("Enter points between −5,000 and 5,000."); return tpGymWrite("award", n, {why: val("tp-why") || (n > 0 ? "Bonus from the gym" : "Correction")}); }
-  if (a === "tp-del"){ const id = t.dataset.id; await gref("tpoints").doc(id).delete().catch(e => toast("Couldn't remove: " + (e.code || "error"))); Hub.tp = (Hub.tp || []).filter(e => e.id !== id); S.forceRender = true; render(); return toast("Removed"); }
+  if (a === "tp-del"){ const id = t.dataset.id; bgq(gref("tpoints").doc(id).delete(), "the removal"); Hub.tp = (Hub.tp || []).filter(e => e.id !== id); S.forceRender = true; render(); return toast("Removed"); }
   if (a === "ev-new"){ const kind = t.dataset.kind && EVENT_KINDS[t.dataset.kind] ? t.dataset.kind : curSport().events[0]; const sh = {kind:"event", id:null, ev:{kind, name: t.dataset.name || "", splits:{}}}; S.sheet = sh; S.forceRender = true; render(); const de = document.getElementById("ev-date"); if (de && t.dataset.date) de.value = t.dataset.date; return; }
   if (a === "ev-edit") return openSheet({kind:"event", id:t.dataset.id});
   if (a === "ev-save") return saveEvent();
@@ -3243,7 +3248,7 @@ async function onAppClick(ev, t){
   if (a === "trm-plan") return openSheet({kind:"tscope", op:"remove", cid: S.cctx.uid, day: t.dataset.d, n: t.dataset.n});
   if (a === "tscope-go") return applyTrainerChange(t.dataset.v);
   if (a === "oneoff-del"){ const c = clientDoc(S.cctx.uid) || {}, id = t.dataset.id; S.sheet = {kind:"confirm", title:"Remove this one-off workout?", text:"It disappears from your athlete's Today screen. Anything they already logged stays in their history.", yes:"Remove workout", danger:true,
-    run: async () => { const p = clean(c.program || {}); p.oneoffs = (p.oneoffs || []).filter(o => o.id !== id); await uref(S.cctx.uid).update({program: p, programUpdatedAt: ts()}).catch(e => toast("Couldn't remove: " + (e.code || "error"))); toast("One-off workout removed"); }}; S.forceRender = true; return render(); }
+    run: async () => { const p = clean(c.program || {}); p.oneoffs = (p.oneoffs || []).filter(o => o.id !== id); bgq(uref(S.cctx.uid).update({program: p, programUpdatedAt: ts()}), "the removal"); toast("One-off workout removed"); }}; S.forceRender = true; return render(); }
   if (a === "t-del-session"){ const id = t.dataset.id, cid = S.cctx.uid; S.sheet = {kind:"confirm", title:"Delete this workout?", text:"You logged it for your athlete. It's removed from their history and graphs, and from attendance.", yes:"Delete workout", danger:true,
     run: async () => { try { await uref(cid).collection("sessions").doc(id).delete(); } catch(e){ return toast("Couldn't delete: " + (e.code || "error")); } await attRef().doc("w_" + id).delete().catch(() => {}); if (S.cctx){ S.cctx.data.sessions = S.cctx.data.sessions.filter(x => x.id !== id); } toast("Workout deleted"); }}; S.forceRender = true; return render(); }
   if (a === "pain-open") return openSheet({kind:"pain"});
@@ -3252,7 +3257,7 @@ async function onAppClick(ev, t){
   if (a === "vid-open") return openSheet({kind:"video", n: t.dataset.v});
   if (a === "vid-edit") return openSheet({kind:"videdit", n: t.dataset.v});
   if (a === "vid-save") return saveVideo(t.dataset.v, val("vid-url"));
-  if (a === "vid-del"){ await videosRef().doc(vidKey(t.dataset.v)).delete().catch(() => {}); S.sheet = {kind:"video", n: t.dataset.v}; S.forceRender = true; render(); return toast("Video removed"); }
+  if (a === "vid-del"){ bgq(videosRef().doc(vidKey(t.dataset.v)).delete(), "the removal"); S.sheet = {kind:"video", n: t.dataset.v}; S.forceRender = true; render(); return toast("Video removed"); }
   if (a === "desk-join") return deskJoin(val("desk-code"));
   if (a === "desk-leave"){ S.sheet = {kind:"confirm", title:"Leave this gym?", text:"You'll lose access to its members and payments until the owner gives you a new code.", yes:"Leave gym", danger:true, run: async () => { await gref("staff").doc(Cloud.user.uid).delete().catch(() => {}); await uref().update({gymId: null, gymCode: null, gymName: null}).catch(() => {}); hubStop(); }}; S.forceRender = true; return render(); }
   if (a === "g-madd"){ const c = t.dataset.uid ? appMembers().find(x => x.id === t.dataset.uid) : null; const q = (S.ui.gq || "").trim(); return openSheet({kind:"gmember", id:null, pre: c ? {name: c.name, uid: c.id, trainerId: c._tid} : (q && !digits(q) ? {name: q} : digits(q).length >= 10 ? {phone: q} : {})}); }
@@ -3275,11 +3280,11 @@ async function onAppClick(ev, t){
   if (a === "g-pm"){ S.ui.gpm = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "g-paycsv") return paymentsCSV(t.dataset.v);
   if (a === "g-exitopen") return openSheet({kind:"gexit", id: t.dataset.id});
-  if (a === "g-exitsave"){ try { await gref("members").doc(S.sheet.id).update({status:"left", leftOn: today(), exitReason: val("gx-why") || "other", exitNote: val("gx-note").slice(0, 200) || null}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); } S.sheet = null; S.forceRender = true; render(); return toast("Marked as left"); }
-  if (a === "g-rejoin"){ await gref("members").doc(t.dataset.id).update({status:"active", leftOn: null, exitReason: null, exitNote: null}).catch(() => {}); S.forceRender = true; render(); return toast("Welcome back! Record a payment to restart their membership."); }
+  if (a === "g-exitsave"){ bgq(gref("members").doc(S.sheet.id).update({status:"left", leftOn: today(), exitReason: val("gx-why") || "other", exitNote: val("gx-note").slice(0, 200) || null})); S.sheet = null; S.forceRender = true; render(); return toast("Marked as left"); }
+  if (a === "g-rejoin"){ bgq(gref("members").doc(t.dataset.id).update({status:"active", leftOn: null, exitReason: null, exitNote: null})); S.forceRender = true; render(); return toast("Welcome back! Record a payment to restart their membership."); }
   if (a === "g-planopen") return openSheet({kind:"gplan", id: t.dataset.id || null});
   if (a === "g-plsave") return savePlan();
-  if (a === "g-plarch"){ const p = Hub.plans.find(x => x.id === t.dataset.id) || {}; await gref("plans").doc(t.dataset.id).update({archived: !p.archived}).catch(() => {}); S.sheet = null; S.forceRender = true; return render(); }
+  if (a === "g-plarch"){ const p = Hub.plans.find(x => x.id === t.dataset.id) || {}; bgq(gref("plans").doc(t.dataset.id).update({archived: !p.archived})); S.sheet = null; S.forceRender = true; return render(); }
   if (a === "g-gsave") return saveGymDetails();
   if (a === "g-deskcode") return newDeskCode();
   if (a === "g-staffdel"){ const st = Hub.staff.find(x => x.id === t.dataset.id) || {}; S.sheet = {kind:"confirm", title:`Remove ${st.name || "this person"}?`, text:"They will no longer see your members or payments. Payments they recorded stay.", yes:"Remove access", danger:true, run: async () => { try { await gref("staff").doc(t.dataset.id).delete(); } catch(e){ return toast("Couldn't remove: " + (e.code || "error")); } await newDeskCode(); toast("Access removed. Your front-desk code has changed: give the new one to staff who join later."); }}; S.forceRender = true; return render(); }
@@ -3298,11 +3303,11 @@ async function onAppClick(ev, t){
   if (a === "pack-unmark") return packUnmark(t.dataset.id, t.dataset.i);
   if (a === "pack-close"){ const p = (Social.packs || []).find(x => x.id === t.dataset.id); if (!p) return; const del = !p.log.length;
     S.sheet = {kind: "confirm", title: del ? "Delete this pack?" : "Close this pack?", text: del ? "No sessions are marked yet, so it's removed completely." : "It stops counting sessions. The athlete no longer sees it. Sessions already marked stay in the no-show rate.", yes: del ? "Delete pack" : "Close pack", danger: del,
-      run: async () => { try { if (del) await packsRef().doc(p.id).delete(); else await packsRef().doc(p.id).update({status: "closed", updated: today()}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); } toast(del ? "Pack deleted" : "Pack closed"); }};
+      run: async () => { bgq(del ? packsRef().doc(p.id).delete() : packsRef().doc(p.id).update({status: "closed", updated: today()})); toast(del ? "Pack deleted" : "Pack closed"); }};
     S.forceRender = true; return render(); }
   if (a === "mend-save"){
     const cid = t.dataset.c, d = val("mend-date") || null;
-    try { await uref(cid).update({memberEnd: d}); await pubRef(cid).update({memberEnd: d}).catch(() => {}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+    bgq(uref(cid).update({memberEnd: d})); pubRef(cid).update({memberEnd: d}).catch(() => {});
     return toast(d ? `Membership end set to ${shortDate(d)}` : "Membership end date cleared");
   }
   if (a === "otab"){ S.view = t.dataset.v; S.forceRender = true; render(); window.scrollTo(0,0); return; }
@@ -3367,7 +3372,7 @@ async function onAppClick(ev, t){
   if (a === "wo-share") return;
   if (a === "tpl-del"){ const x = (Social.tpls || []).find(y => y.id === t.dataset.id); if (!x) return;
     S.sheet = {kind: "confirm", title: `Delete the template "${x.name}"?`, text: "Programs you already sent to athletes don't change.", yes: "Delete template", danger: true,
-      run: async () => { try { await tplsRef().doc(x.id).delete(); } catch(e){ return toast("Couldn't delete: " + (e.code || "error")); } toast("Template deleted"); }};
+      run: async () => { bgq(tplsRef().doc(x.id).delete(), "the deletion"); toast("Template deleted"); }};
     S.forceRender = true; return render(); }
   if (a === "b-addday"){ S.builder.p.days.push({id:"", title:`Day ${String.fromCharCode(65 + S.builder.p.days.length)}`, dow:[1,3,5,2,4,6,0][S.builder.p.days.length % 7], equip:[], ex:[newBEx()]}); return rerenderLogKeepScroll(); }
   if (a === "b-rmday"){ S.builder.p.days.splice(+t.dataset.d, 1); return rerenderLogKeepScroll(); }
@@ -3380,7 +3385,7 @@ async function onAppClick(ev, t){
   if (a === "auth-role"){ const st = (S.sheet && S.sheet.kind === "auth") ? S.sheet : S.authPage; st.role = t.dataset.v; const keep = {n:val("a-name"), e:val("a-email"), p:(document.getElementById("a-pass")||{}).value || ""}; S.forceRender = true; render(); const n = document.getElementById("a-name"), e = document.getElementById("a-email"), pw = document.getElementById("a-pass"); if (n) n.value = keep.n; if (e) e.value = keep.e; if (pw) pw.value = keep.p; return; }
   if (a === "auth-go") return authGo();
   if (a === "auth-reset"){ const e = val("a-email"); if (!e) return toast("Enter your email first."); try { await firebase.auth().sendPasswordResetEmail(e); toast("Password reset email sent"); } catch(err){ toast("Couldn't send the reset email."); } return; }
-  if (a === "signout"){ S.sheet = null; await firebase.auth().signOut(); return; }
+  if (a === "signout"){ S.sheet = null; memo.clear(); await firebase.auth().signOut(); return; }
   if (a === "connect-trainer") return connectTrainer(val("t-code"));
   if (a === "ts-open") return tsOpen();
   if (a === "g-cam") return camScan();
@@ -3395,22 +3400,22 @@ async function onAppClick(ev, t){
   if (a === "gl-save") return leadSave();
   if (a === "gl-filter"){ S.ui.lf = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "gl-won"){ const l = (Hub.leads || []).find(x => x.id === S.sheet.id) || {}; S.sheet = {kind: "gmember", id: null, leadId: l.id, pre: {name: l.name, phone: l.phone, notes: l.note || null}}; S.forceRender = true; return render(); }
-  if (a === "gl-del"){ const id = S.sheet.id; await gref("leads").doc(id).delete().catch(() => {}); S.sheet = null; S.forceRender = true; render(); return toast("Enquiry deleted"); }
+  if (a === "gl-del"){ const id = S.sheet.id; bgq(gref("leads").doc(id).delete(), "the deletion"); S.sheet = null; S.forceRender = true; render(); return toast("Enquiry deleted"); }
   if (a === "tl-done") return tlDone(t.dataset.k);
   if (a === "my-qr"){ S.sheet = {kind: "myqr"}; S.forceRender = true; return render(); }
-  if (a === "gp-save"){ const v = Math.round(+val("gp-visit")), r = Math.round(+val("gp-ref")); if (!(v >= 1 && v <= 50)) return toast("Points per visit: 1 to 50."); if (!(r >= 0 && r <= 1000)) return toast("Points for a friend: 0 to 1,000."); await gref().update({visitPts: v, refPts: r}).catch(e => toast("Couldn't save: " + (e.code || "error"))); return toast("Points saved"); }
+  if (a === "gp-save"){ const v = Math.round(+val("gp-visit")), r = Math.round(+val("gp-ref")); if (!(v >= 1 && v <= 50)) return toast("Points per visit: 1 to 50."); if (!(r >= 0 && r <= 1000)) return toast("Points for a friend: 0 to 1,000."); bgq(gref().update({visitPts: v, refPts: r})); return toast("Points saved"); }
   if (a === "grw-open"){ S.sheet = {kind: "greward", id: t.dataset.id || null}; S.forceRender = true; return render(); }
   if (a === "grw-save") return rewardSave();
-  if (a === "grw-del"){ const id = S.sheet.id; await gref("rewards").doc(id).delete().catch(() => {}); S.sheet = null; S.forceRender = true; render(); return toast("Reward deleted"); }
+  if (a === "grw-del"){ const id = S.sheet.id; bgq(gref("rewards").doc(id).delete(), "the deletion"); S.sheet = null; S.forceRender = true; render(); return toast("Reward deleted"); }
   if (a === "gs-open"){ S.sheet = {kind: "gseason"}; S.forceRender = true; return render(); }
   if (a === "gsn-save") return seasonSave();
-  if (a === "gs-del"){ const id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this season?", text:"Its board and badge go. Points members earned stay.", yes:"Delete", danger:true, run: async () => { const list = ((Hub.gym || {}).seasons || []).map(cleanSeason).filter(s => s.id !== id); await gref().update({seasons: list}).catch(e => toast("Couldn't delete: " + (e.code || "error"))); }}; S.forceRender = true; return render(); }
+  if (a === "gs-del"){ const id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this season?", text:"Its board and badge go. Points members earned stay.", yes:"Delete", danger:true, run: async () => { const list = ((Hub.gym || {}).seasons || []).map(cleanSeason).filter(s => s.id !== id); bgq(gref().update({seasons: list}), "the deletion"); }}; S.forceRender = true; return render(); }
   if (a === "gpt-open") return gptOpen(t.dataset.id);
   if (a === "gpt-redeem") return gptRedeem(t.dataset.id);
   if (a === "gpt-award") return gptAward();
   if (a === "fame-confirm") return fameConfirm(t.dataset.k);
   if (a === "fame-clear"){ S.sheet = {kind: "famedel"}; S.forceRender = true; return render(); }
-  if (a === "fame-del"){ const rec = {}; Object.entries(Hub.fame || {}).forEach(([k, r]) => { if (k !== t.dataset.k) rec[k] = {n: r.n, v: r.v, date: r.date, byName: r.byName}; }); await famRef(Hub.gid).set({records: rec, updated: today()}).catch(e => toast("Couldn't remove: " + (e.code || "error"))); return toast("Record removed"); }
+  if (a === "fame-del"){ const rec = {}; Object.entries(Hub.fame || {}).forEach(([k, r]) => { if (k !== t.dataset.k) rec[k] = {n: r.n, v: r.v, date: r.date, byName: r.byName}; }); bgq(famRef(Hub.gid).set({records: rec, updated: today()}), "the removal"); return toast("Record removed"); }
   if (a === "gym-hide"){ S.profile.settings.hideGym = !set_().hideGym; await persistProfile(); scheduleSync(); S.forceRender = true; render(); return toast(set_().hideGym ? "You're off your gym's boards" : "You're on your gym's boards"); }
   if (a === "races-open"){ S.view = "races"; S.sub = null; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
   if (a === "rscope"){ S.ui.rscope = t.dataset.v; S.forceRender = true; render(); return loadRaces(false); }
@@ -3873,8 +3878,8 @@ function trackSave(p, item){
   clearTimeout(SaveQ.timer); SaveQ.timer = setTimeout(() => { if (SaveQ.pending){ SaveQ.shownWaiting = true; sbarRender(); } }, 1500);
   const done = () => { SaveQ.pending = Math.max(0, SaveQ.pending - 1); sqStore();
     if (!SaveQ.pending && SaveQ.shownWaiting){ SaveQ.shownWaiting = false; SaveQ.synced = Date.now(); setTimeout(sbarRender, 3200); } sbarRender(); };
-  p.then(() => { const f = sqFailed(), i = f.findIndex(x => x.col === item.col && x.id === item.id); if (i >= 0){ f.splice(i, 1); } done(); },
-    e => { const f = sqFailed(); if (!f.some(x => x.col === item.col && x.id === item.id && x.op === item.op)) f.push({...item, why: (e && e.code) || "error", at: today()}); done(); });
+  p.then(() => { if (item.bg) return done(); const f = sqFailed(), i = f.findIndex(x => x.col === item.col && x.id === item.id); if (i >= 0){ f.splice(i, 1); } done(); },
+    e => { if (item.bg){ done(); return; } const f = sqFailed(); if (!f.some(x => x.col === item.col && x.id === item.id && x.op === item.op)) f.push({...item, why: (e && e.code) || "error", at: today()}); done(); });
   return p;
 }
 async function retryFailed(){
@@ -3885,6 +3890,15 @@ async function retryFailed(){
     else if (x.op === "profile") persistProfile();
   }
 }
+/* Optimistic save (performance review, 9 Dec 2026): Firestore shows a write on this phone at once (live lists update
+   straight away) but its promise only settles when the server answers. Taps that don't need the answer call bg()
+   instead of waiting: the screen moves on, the save bar shows "waiting to sync" while it's on its way, and if the
+   database refuses it Firestore puts the record back and we say so. Payments, receipt numbers, codes and anything
+   inside a transaction still wait. */
+function bg(p, what){
+  return trackSave(Promise.resolve(p), {op: "bg", col: "", id: "", bg: true}).catch(e => { toast(`Couldn't save${what ? " " + what : ""}: ` + ((e && e.code) || "error")); throw e; });
+}
+const bgq = (p, what) => { bg(p, what).catch(() => {}); };
 // After a restart, writes queued from last time are still in Firestore's queue: show them until they're confirmed.
 function sqResume(){
   if (!cloudOK() || !Cloud.user || !Cloud.db || !Cloud.db.waitForPendingWrites) return;
@@ -4796,11 +4810,11 @@ function viewWelcome(){
    opens them full size to swipe through. */
 const WELCOME_SHOTS = [["Your plan for today", "img/welcome-1.jpg"], ["Log every set", "img/welcome-2.jpg"], ["Watch yourself get stronger", "img/welcome-3.jpg"], ["Your coach sees it all", "img/welcome-4.jpg"]];
 function phoneShow(){
-  return `<button class="phoneshow" data-act="w-phone" aria-label="See the app full size"><div class="phone">${WELCOME_SHOTS.map(([c, src], i) => `<img src="${src}" alt="${esc(c)}" style="animation-delay:${i * 3}s" loading="${i ? "lazy" : "eager"}">`).join("")}</div>
+  return `<button class="phoneshow" data-act="w-phone" aria-label="See the app full size"><div class="phone">${WELCOME_SHOTS.map(([c, src], i) => `<img src="${src}" alt="${esc(c)}" style="animation-delay:${i * 3}s" loading="${i ? "lazy" : "eager"}" decoding="async">`).join("")}</div>
     <div class="phonecap">${WELCOME_SHOTS.map(([c], i) => `<span style="animation-delay:${i * 3}s">${esc(c)}</span>`).join("")}</div></button>`;
 }
 function shotsSheet(){
-  return `<h2>Inside Primal Strength</h2><div class="shotrow">${WELCOME_SHOTS.map(([c, src]) => `<figure><img src="${src}" alt="${esc(c)}"><figcaption class="small muted">${esc(c)}</figcaption></figure>`).join("")}</div>
+  return `<h2>Inside Primal Strength</h2><div class="shotrow">${WELCOME_SHOTS.map(([c, src], i) => `<figure><img src="${src}" alt="${esc(c)}" loading="${i > 1 ? "lazy" : "eager"}" decoding="async" width="780" height="1520"><figcaption class="small muted">${esc(c)}</figcaption></figure>`).join("")}</div>
     <span class="small muted" style="text-align:center">Swipe to see more. Shown with made-up example people.</span>
     <button class="btn primary block" data-act="w-start">Get started</button><button class="btn block" data-act="sheet-close">Close</button>`;
 }
@@ -5287,8 +5301,8 @@ async function joinChallenge(id, on){
   const joined = new Set(set_().joined || []); on ? joined.add(id) : joined.delete(id);
   S.profile.settings.joined = [...joined]; await persistProfile();
   const ref = Cloud.db.collection("challenges").doc(id).collection("entries").doc(Cloud.user.uid);
-  if (on){ const ch = Social.challenges.find(c => c.id === id); await ref.set({name: dispName(), value: ch ? challengeValue(ch) : 0, updated: ts()}).catch(e => toast("Couldn't join: " + (e.code || "error"))); toast("You're in!"); }
-  else { await ref.delete().catch(() => {}); toast("You've left the challenge"); }
+  if (on){ const ch = Social.challenges.find(c => c.id === id); bgq(ref.set({name: dispName(), value: ch ? challengeValue(ch) : 0, updated: ts()}), "joining"); toast("You're in!"); }
+  else { bgq(ref.delete()); toast("You've left the challenge"); }
 }
 async function addBuddy(code){
   code = (code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -5306,8 +5320,8 @@ async function addBuddy(code){
   } catch(e){ toast(e && e.code === "permission-denied" ? "Couldn't add — they may have 20 buddies already." : "Couldn't add buddy: " + (e.code || "error")); }
 }
 async function removeBuddy(id){
-  await pubRef().update({buddies: FV().arrayRemove(id)}).catch(() => {});
-  await pubRef(id).update({buddies: FV().arrayRemove(Cloud.user.uid)}).catch(() => {});
+  bgq(pubRef().update({buddies: FV().arrayRemove(id)}));
+  pubRef(id).update({buddies: FV().arrayRemove(Cloud.user.uid)}).catch(() => {});
   toast("Buddy removed");
 }
 async function highFive(b){
@@ -5786,18 +5800,27 @@ const sexDiv = st => { const s = ((st || {}).intake || {}).sex; return s === "ma
 const GP = {gid: undefined, pub: null, fame: {}, mine: [], loading: false, at: 0};
 async function gymFxLoad(force){
   if (!isCloudClient() || GP.loading || (!force && GP.at && Date.now() - GP.at < 10 * 60000)) return;
+  const uid = Cloud.user.uid, code = Cloud.me.trainerCode || "";
+  if (!force && !GP.at){ const m = memo.load("gp:" + uid, 10 * 60000);
+    if (m && m.code === code){ Object.assign(GP, {gid: m.gid, mid: m.mid, pub: m.pub, fame: m.fame || {}, mine: m.mine || [], at: m.at}); S.forceRender = true; render(); return; } }
   GP.loading = true;
   try {
-    let gid = null;
-    const ml = await Cloud.db.collection("memberlinks").doc(Cloud.user.uid).get().catch(() => null);
-    if (ml && ml.exists){ gid = safeId(ml.data().gid); GP.mid = safeId(ml.data().mid) || null; } else GP.mid = null;
-    if (!gid && Cloud.me.trainerCode){ const c = await Cloud.db.collection("codes").doc(Cloud.me.trainerCode).get().catch(() => null); if (c && c.exists) gid = safeId(c.data().gymId) || null; }
+    // which gym you belong to changes rarely: looked up again after 6 hours (1 hour if you have none yet)
+    let gid = null; const lk = memo.load("gplink:" + uid, 6 * 3600000);
+    if (!force && lk && lk.code === code && (lk.gid || Date.now() - lk.at < 3600000)){ gid = lk.gid; GP.mid = lk.mid; }
+    else {
+      const ml = await Cloud.db.collection("memberlinks").doc(uid).get().catch(() => null);
+      if (ml && ml.exists){ gid = safeId(ml.data().gid); GP.mid = safeId(ml.data().mid) || null; } else GP.mid = null;
+      if (!gid && code){ const c = await Cloud.db.collection("codes").doc(code).get().catch(() => null); if (c && c.exists) gid = safeId(c.data().gymId) || null; }
+      if (ml) memo.save("gplink:" + uid, {gid: gid || null, mid: GP.mid, code});
+    }
     GP.gid = gid || null;
     if (gid){
       const [p, f, q] = await Promise.all([Cloud.db.collection("gympub").doc(gid).get().catch(() => null), famRef(gid).get().catch(() => null), ptsRef(gid).where("uid", "==", Cloud.user.uid).limit(1000).get().catch(() => null)]);
       GP.pub = p && p.exists ? cleanGymPub(p.data()) : null; GP.fame = f && f.exists ? cleanFame(f.data()) : {};
       GP.mine = q ? okDocs(q).map(d => cleanPt(d.data(), d.id)) : [];
     }
+    memo.save("gp:" + uid, {gid: GP.gid, mid: GP.mid, pub: GP.pub, fame: GP.fame, mine: GP.mine, code});
   } catch(e){}
   GP.loading = false; GP.at = Date.now(); S.forceRender = true; render();
 }
@@ -5844,8 +5867,10 @@ const TG = {pub: null, fame: null, at: 0};
 async function trainerGymLoad(force){
   const gid = Cloud.me && Cloud.me.gymId; if (!gid) return null;
   if (!force && TG.at && Date.now() - TG.at < 10 * 60000) return TG;
+  if (!force && !TG.at){ const m = memo.load("tg:" + Cloud.user.uid + ":" + gid, 10 * 60000); if (m){ Object.assign(TG, {pub: m.pub, fame: m.fame || {}, at: m.at}); return TG; } }
   const [p, f] = await Promise.all([Cloud.db.collection("gympub").doc(gid).get().catch(() => null), famRef(gid).get().catch(() => null)]);
   TG.pub = p && p.exists ? cleanGymPub(p.data()) : cleanGymPub({}); TG.fame = f && f.exists ? cleanFame(f.data()) : {}; TG.at = Date.now();
+  memo.save("tg:" + Cloud.user.uid + ":" + gid, {pub: TG.pub, fame: TG.fame});
   return TG;
 }
 async function awardVisit(id, uid, name, kind, why, date){
@@ -6119,7 +6144,7 @@ async function freezeSave(){
   if (list.some(f => !(to < f.from || from > f.to))) return toast("That overlaps an earlier freeze.");
   const upd = {end: addDays(m.end, days), freezes: [...list, {from, to, days, why: val("fz-why") || "other", fee: fee || null, by: Cloud.user.uid}].slice(-24)};
   if (fee) upd.due = Math.round(((+m.due || 0) + fee) * 100) / 100;
-  try { await gref("members").doc(m.id).update(clean(upd)); } catch(e){ return toast("Couldn't freeze: " + (e.code || "error")); }
+  bgq(gref("members").doc(m.id).update(clean(upd)), "the freeze");
   S.sheet = {kind: "gmember", id: m.id}; S.forceRender = true; render(); toast(`Frozen ${shortDate(from)} – ${shortDate(to)}; membership now ends ${shortDate(upd.end)}`);
 }
 // Upgrade: start the new plan today and credit the unused part of the current one
@@ -6203,10 +6228,7 @@ async function leadSave(){
   if (st !== old.status && id) log.push({d: today(), t: `Marked ${LEAD_ST[st][0].toLowerCase()}`});
   const data = clean({name, phone: phone || null, source: val("gl-src") || "other", note: val("gl-note").trim().slice(0, 200) || null, status: st, next: val("gl-next") || null, trial: val("gl-trial") || null,
     lostWhy: st === "lost" ? (val("gl-lost") || "other") : null, log: log.slice(-30), last: note ? today() : (old.last || null), tid: val("gl-tid") || null});
-  try {
-    if (id) await gref("leads").doc(id).update(data);
-    else await gref("leads").doc().set({...data, created: today(), by: Cloud.user.uid, wonMid: null});
-  } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(id ? gref("leads").doc(id).update(data) : gref("leads").doc().set({...data, created: today(), by: Cloud.user.uid, wonMid: null}));
   S.sheet = null; S.forceRender = true; render(); toast(id ? "Saved" : "Enquiry added");
 }
 function leadsHTML(){
@@ -6347,9 +6369,12 @@ async function questLoad(force){
   if (!force && QQ.tid === tid && QQ.at && Date.now() - QQ.at < 30 * 60000) return;
   QQ.tid = tid; QQ.at = Date.now();
   if (!tid){ QQ.week = QQ.def = null; return; }
+  const mk = "qq:" + Cloud.user.uid + ":" + tid + ":" + weekKey(), m = !force && memo.load(mk, 30 * 60000);
+  if (m){ QQ.week = m.week; QQ.def = m.def; QQ.at = m.at; S.forceRender = true; render(); return; }
   const [w, d] = await Promise.all([questRef(tid, weekKey()).get().catch(() => null), questRef(tid, "default").get().catch(() => null)]);
   QQ.week = w && w.exists ? {goals: cleanGoals(w.data().goals), note: str(w.data().note, 200) || ""} : null;
   QQ.def = d && d.exists ? {goals: cleanGoals(d.data().goals), note: str(d.data().note, 200) || ""} : null;
+  if (w || d) memo.save(mk, {week: QQ.week, def: QQ.def});
   S.forceRender = true; render();
 }
 function myQuest(){
@@ -6402,8 +6427,7 @@ async function questEditorLoad(){
 async function questSave(){
   const goals = QUEST_KINDS.map(([k]) => ({k, n: Math.round(+val("qq-" + k) || 0)})).filter(g => g.n > 0);
   const note = val("qq-note").trim().slice(0, 200), every = !!(document.getElementById("qq-every") || {}).checked;
-  try { await questRef(null, every ? "default" : weekKey()).set({goals, note, updated: today()}); if (every) await questRef(null, weekKey()).delete().catch(() => {}); }
-  catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(questRef(null, every ? "default" : weekKey()).set({goals, note, updated: today()}), "the quest"); if (every) questRef(null, weekKey()).delete().catch(() => {});
   QQ.tw = {goals, note}; QQ.tevery = every; S.forceRender = true; render(); toast(goals.length ? "Quest saved" : "Quest cleared: athletes get the automatic one");
 }
 
@@ -6437,16 +6461,19 @@ async function tpSweep(){
   if (!isTrainer() || !Cloud.me.gymId) return;
   const k = "ps-tps:" + Cloud.user.uid + ":" + today(); if (lsGet(k)) return; lsSet(k, "1");
   await tpMineLoad(false);
+  const todo = [];
   for (const p of (Social.tBoard || [])){
     if (!clientDoc(p.id)) continue;
     const r = riskOf(p), j = p.joined || p.firstSession;
-    if (j && r.st === "active"){ if (j <= addDays(today(), -90)) await tAward("r90_" + p.id, "r90", {uid: p.id}); if (j <= addDays(today(), -180)) await tAward("r180_" + p.id, "r180", {uid: p.id}); }
+    if (j && r.st === "active"){ if (j <= addDays(today(), -90)) todo.push(["r90_" + p.id, "r90", {uid: p.id}]); if (j <= addDays(today(), -180)) todo.push(["r180_" + p.id, "r180", {uid: p.id}]); }
     const planned = +p.planned || 0, wk = p.weekCounts || {};
-    if (planned && [1, 2, 3, 4].every(i => (+wk[addDays(weekKey(), -7 * i)] || 0) >= planned)) await tAward(`cs_${p.id}_${block8(today())}`, "consistent", {uid: p.id});
+    if (planned && [1, 2, 3, 4].every(i => (+wk[addDays(weekKey(), -7 * i)] || 0) >= planned)) todo.push([`cs_${p.id}_${block8(today())}`, "consistent", {uid: p.id}]);
   }
   for (const c of (Social.challenges || []).filter(c => c.target != null && c.start <= today())){
-    for (const e of (Social.entries[c.id] || []).filter(e => meetsTarget(c, e.value) && clientDoc(e.id))) await tAward(`ch_${e.id}_${c.id}`, "challenge", {uid: e.id, why: `Completed ${String(c.title).slice(0, 80)}`});
+    for (const e of (Social.entries[c.id] || []).filter(e => meetsTarget(c, e.value) && clientDoc(e.id))) todo.push([`ch_${e.id}_${c.id}`, "challenge", {uid: e.id, why: `Completed ${String(c.title).slice(0, 80)}`}]);
   }
+  // already-given points are skipped inside tAward without a database call; the rest go out together
+  await byPerson(todo, t => t[2].uid, t => tAward(...t));
 }
 // Progress benchmarks for the open athlete (runs with their data); each at most once per 8 weeks
 async function tpProgress(){
@@ -6936,6 +6963,7 @@ async function mwPreview(){
 }
 async function mwSend(){
   const st = S.sheet, by = (Cloud.me && Cloud.me.name) || "your trainer"; let ok = 0;
+  // every athlete's program is written at once; each shows on this phone straight away and syncs in the background
   for (const cid of st.sel){
     const c = clientDoc(cid); if (!c) continue;
     const ex = st.preview[cid].ex.map(x => { const y = {...x}; delete y.why; return y; });
@@ -6949,7 +6977,7 @@ async function mwSend(){
       if (!p || !p.days.length){ p = {...(p || {}), name: st.day.title, byTrainer: true, empty: false, startDate: mondayOf(today()), cardioWeekly: (p && p.cardioWeekly) || 0, notes: (p && p.notes) || [], block: {weeks: 8, deload: [], extra: [], builtin: false}, days: [{...day, id: "A"}]}; }
       else { p.days = [...p.days, {...day, id: String.fromCharCode(65 + p.days.length)}]; }
     }
-    try { await uref(cid).update({program: clean(p), programUpdatedAt: ts()}); ok++; } catch(e){ toast(`Couldn't send to ${c.name || c.email}: ${e.code || "error"}`); }
+    bgq(uref(cid).update({program: clean(p), programUpdatedAt: ts()}), `for ${dispName(c.name || c.email)}`); ok++;
   }
   S.sheet = null; S.builder = null; S.view = "clients"; S.forceRender = true; render(); window.scrollTo(0, 0);
   toast(`Sent to ${ok} athlete${ok === 1 ? "" : "s"}`);
@@ -6969,10 +6997,9 @@ async function approveSession(cid, sid){
   const c = clientDoc(cid) || {}; let s = S.cctx && S.cctx.uid === cid ? S.cctx.data.sessions.find(x => x.id === sid) : null;
   if (!s){ try { const sn = await uref(cid).collection("sessions").doc(sid).get(); s = sn.exists ? sn.data() : null; } catch(e){} }
   if (!s) return toast("That workout isn't in the athlete's log any more.");
-  try { await uref(cid).collection("sessions").doc(sid).update({approved: {by: Cloud.user.uid, at: today()}}); }
-  catch(e){ return toast("Couldn't approve: " + (e.code || "error") + ". Check the database rules are up to date."); }
+  bgq(uref(cid).collection("sessions").doc(sid).update({approved: {by: Cloud.user.uid, at: today()}}), "the approval");
   if (S.cctx && S.cctx.uid === cid){ const rec = {...s, approved: {by: Cloud.user.uid, at: today()}}; S.cctx.data.sessions = S.cctx.data.sessions.map(x => x.id === sid ? rec : x); if (S.cctx.H) S.cctx.H.touch("sessions", rec); }
-  await attRef().doc("w_" + sid).set(clean({clientId: cid, clientName: c.name || c.email || "", date: s.date, title: s.title, durationMin: s.durationMin || null, kind: s.event ? "event" : "workout", sessionId: sid, approvedAt: today()})).catch(() => {});
+  attRef().doc("w_" + sid).set(clean({clientId: cid, clientName: c.name || c.email || "", date: s.date, title: s.title, durationMin: s.durationMin || null, kind: s.event ? "event" : "workout", sessionId: sid, approvedAt: today()})).catch(() => {});
   awardVisit("w_" + sid, cid, c.name || c.email, "workout", s.title, s.date);
   tAward(`ap_${cid}_${s.date}`, "approve", {uid: cid, sid, date: s.date, why: s.title});
   if (s.event) tAward("rc_" + sid, "race", {uid: cid, sid, date: s.date, why: s.title});
@@ -7065,15 +7092,20 @@ async function saveRoll(){
   const here = [...document.querySelectorAll("[data-roll]")].filter(el => el.checked).map(el => el.dataset.roll);
   const ref = attRef(), b = Cloud.db.batch();
   classMembers(c).forEach(x => { const id = `c_${c.id}_${st.date}_${x.id}`; if (here.includes(x.id)) b.set(ref.doc(id), clean({clientId: x.id, clientName: x.name || x.email || "", date: st.date, title: c.title, durationMin: c.mins || 60, kind: "class", classId: c.id})); else if (st.here.includes(x.id)) b.delete(ref.doc(id)); });
-  await b.commit().catch(e => toast("Couldn't save attendance: " + (e.code || "error")));
-  for (const x of classMembers(c).filter(x => here.includes(x.id))) await awardVisit(`c_${c.id}_${st.date}_${x.id}`, x.id, x.name || x.email, "class", c.title, st.date);
-  if (c.cap && (st.booked || []).length){ const ns = st.booked.filter(u => !here.includes(u)); await bookRef(c.id, st.date).update({noshow: ns}).catch(() => {}); if (BK[c.id + "_" + st.date]) BK[c.id + "_" + st.date].noshow = ns; if (ns.length) toast(`${ns.length} booked but didn't come`); }
-  for (const x of classMembers(c).filter(x => here.includes(x.id))){
+  // The phone shows the roll call as saved straight away; the database confirms in the background (save bar if it can't)
+  trackSave(b.commit(), {op: "roll", col: "attendance", id: c.id + "_" + st.date}).catch(e => toast("Couldn't save attendance: " + ((e && e.code) || "error")));
+  const ns = c.cap && (st.booked || []).length ? st.booked.filter(u => !here.includes(u)) : null;
+  if (ns){ bookRef(c.id, st.date).update({noshow: ns}).catch(() => {}); if (BK[c.id + "_" + st.date]) BK[c.id + "_" + st.date].noshow = ns; }
+  S.sheet = null; S.forceRender = true; render(); toast(`${here.length} attended` + (ns && ns.length ? ` · ${ns.length} booked but didn't come` : ""));
+  // Gym and trainer points for everyone who came, all athletes at once (one athlete's points stay in order)
+  const m = st.date.slice(0, 7), came = classMembers(c).filter(x => here.includes(x.id));
+  await trainerGymLoad(false).catch(() => null);
+  await inPool(came, async x => {
+    await awardVisit(`c_${c.id}_${st.date}_${x.id}`, x.id, x.name || x.email, "class", c.title, st.date);
     await tAward(`cl_c_${c.id}_${st.date}_${x.id}`, "class", {uid: x.id, date: st.date, why: c.title, sid: `c_${c.id}_${st.date}_${x.id}`});
-    const m = st.date.slice(0, 7), n = (Social.att || []).filter(a => a.clientId === x.id && a.kind === "class" && a.date.startsWith(m)).length + 1;
+    const n = (Social.att || []).filter(a => a.clientId === x.id && a.kind === "class" && a.date.startsWith(m)).length + 1;
     if (n >= 8) await tAward(`c8_${x.id}_${m}`, "classes8", {uid: x.id});
-  }
-  S.sheet = null; S.forceRender = true; render(); toast(`${here.length} attended`);
+  }, 8);
 }
 
 /* ============ Challenge metrics by sport ============ */
@@ -7111,6 +7143,15 @@ function sportMetricValue(m, ch){
 const LIVE_DAYS = 42, HISTORY_DAYS = 183, DATED_COLS = ["sessions", "cardio", "body"];
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
+/* Rarely-changing things read from the database (gym name, rewards, records, quests, which gym you belong to) are
+   kept on the phone for a while, so opening the app again doesn't read them again (performance review, 9 Dec 2026).
+   Keys carry the account id, so another person signing in on the same phone never sees them. */
+const memo = {
+  load(k, maxMs){ try { const j = JSON.parse(lsGet("ps-memo:" + k) || "null"); return j && j.at <= Date.now() && Date.now() - j.at < maxMs ? j : null; } catch(e){ return null; } },
+  save(k, o){ try { lsSet("ps-memo:" + k, JSON.stringify({...o, at: Date.now()})); } catch(e){} },
+  drop(k){ try { localStorage.removeItem("ps-memo:" + k); } catch(e){} },
+  clear(){ try { Object.keys(localStorage).filter(k => k.startsWith("ps-memo:")).forEach(k => localStorage.removeItem(k)); } catch(e){} }
+};
 // The live window: 6 weeks back, or a week before this phone last synced, whichever is earlier
 function liveStart(key){ const seen = lsGet("ps-seen:" + key), d = addDays(today(), -LIVE_DAYS); return seen && addDays(seen, -7) < d ? addDays(seen, -7) : d; }
 // Records dated from `want` up to (not including) `to`: from this phone's copy where the server copy was already fetched here
@@ -7145,7 +7186,7 @@ function attachData(uid, target, key, onChange, from){
     async load(all){
       if (all){ H.all = true; lsSet("ps-hist-all:" + key, "1"); }
       H.loading = true; let want = H.all ? "0000-00-00" : addDays(today(), -HISTORY_DAYS); if (from && want < from) want = from;
-      for (const c of DATED_COLS){ hist[c] = await fetchHistory(ref.collection(c), key + ":" + c, start, want); merge(c); }
+      await Promise.all(DATED_COLS.map(async c => { hist[c] = await fetchHistory(ref.collection(c), key + ":" + c, start, want); merge(c); }));
       H.loading = false; onChange();
     }};
   if (from){ H.all = true; H.from = from; }
@@ -7252,8 +7293,7 @@ async function gymSave(cid){
     exercises: D.exercises.map(x => ({base: x.base, performedAs: x.performedAs, type: x.type, note: "", sets: x.sets.map(s => ({label: s.label, reps: s.reps, kg: s.kg, done: s.done || s.reps !== ""}))}))};
   let pbs = 0;
   withClient(cid, () => { const before = pbScan().events.length; S.data.sessions.push(session); pbs = pbScan().events.length - before; S.data.sessions.pop(); });
-  try { await uref(cid).collection("sessions").doc(session.id).set(clean(session)); }
-  catch(e){ return toast("Couldn't save: " + (e.code || "error") + ". Check the database rules are up to date."); }
+  bgq(uref(cid).collection("sessions").doc(session.id).set(clean(session)), "the workout");
   const gc = clientDoc(cid) || {};
   attRef().doc("w_" + session.id).set(clean({clientId: cid, clientName: gc.name || gc.email || "", date: session.date, title: session.title, durationMin: session.durationMin, kind: "workout", sessionId: session.id, approvedAt: today()})).catch(() => {});
   awardVisit("w_" + session.id, cid, gc.name || gc.email, "workout", session.title, session.date);
@@ -7558,7 +7598,7 @@ async function packSave(){
   try {
     // the earlier pack is closed so only one runs at a time
     const old = packsOf(cid).filter(p => p.status === "open");
-    for (const p of old) await packsRef().doc(p.id).update({status: "closed", updated: today()});
+    await Promise.all(old.map(p => packsRef().doc(p.id).update({status: "closed", updated: today()})));
     await packsRef().add(doc);
   } catch(e){ return msg("Couldn't save: " + (e.code || "error")); }
   if ((upi || null) !== (set_().upi || null) || val("pk-upiname") !== (set_().upiName || "")){ set_().upi = upi || null; set_().upiName = val("pk-upiname").slice(0, 50) || null; persistProfile(); }
@@ -7567,7 +7607,7 @@ async function packSave(){
 async function packMark(id, st){
   const p = (Social.packs || []).find(x => x.id === id); if (!p || !PACK_ST[st]) return;
   const log = [...p.log, {d: today(), st}];
-  try { await packsRef().doc(id).update({log, updated: today()}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(packsRef().doc(id).update({log, updated: today()}));
   p.log = log; S.forceRender = true; render();
   const s = Core.packState(p, today());
   toast(`${PACK_ST[st][0]}${Core.packUses(p, {st}) ? ` · ${s.left} left` : " · no session used"}`);
@@ -7575,7 +7615,7 @@ async function packMark(id, st){
 async function packUnmark(id, i){
   const p = (Social.packs || []).find(x => x.id === id); if (!p) return;
   const log = p.log.filter((_, k) => k !== +i);
-  try { await packsRef().doc(id).update({log, updated: today()}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(packsRef().doc(id).update({log, updated: today()}));
   p.log = log; S.forceRender = true; render(); toast("Entry removed");
 }
 function waPhone(c){
@@ -7615,12 +7655,12 @@ function callListCard(){
 async function saveCall(cid, outcome){
   const wk = weekKey(), id = `${cid}_${wk}`, cur = (Social.calls || []).find(x => x.id === id);
   const c = (Social.tBoard || []).find(x => x.id === cid) || clientDoc(cid) || {};
-  try {
-    if (cur && cur.outcome === outcome) await callsRef().doc(id).delete();
-    else { await callsRef().doc(id).set(clean({clientId: cid, clientName: c.name || "", week: wk, date: today(), outcome, why: (riskOf(c).why || "").slice(0, 200), ts: ts()}));
-      await tAward("fu_" + id, "followup", {uid: cid, sid: id}); if (outcome === "back") await tAward("bk_" + id, "back", {uid: cid, sid: id}); }
-  } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
-  toast(cur && cur.outcome === outcome ? "Cleared" : `Recorded: ${callLabel(outcome)}`);
+  const clear = cur && cur.outcome === outcome;
+  // the call list listens to these records, so it updates on the phone at once
+  if (clear) bgq(callsRef().doc(id).delete());
+  else bgq(callsRef().doc(id).set(clean({clientId: cid, clientName: c.name || "", week: wk, date: today(), outcome, why: (riskOf(c).why || "").slice(0, 200), ts: ts()})));
+  toast(clear ? "Cleared" : `Recorded: ${callLabel(outcome)}`);
+  if (!clear){ await tAward("fu_" + id, "followup", {uid: cid, sid: id}); if (outcome === "back") await tAward("bk_" + id, "back", {uid: cid, sid: id}); }
 }
 
 /* ---- Monthly report card ---- */
@@ -8041,11 +8081,12 @@ function viewCheckin(){
 }
 async function checkIn(id, how){
   const m = Hub.members.find(x => x.id === id); if (!m) return;
-  try {
-    await gref("checkins").doc(`${id}_${today()}`).set({memberId: id, name: m.name || "", date: today(), time: nowHM(), by: Cloud.user.uid, how: how || "desk"});
-    await gref("members").doc(id).update({lastVisit: today()});
-  } catch(e){ return toast("Couldn't check in: " + (e.code || "error")); }
-  await checkinPoints(m);
+  // Shown at once (the desk keeps working through a slow or dropped connection); the save bar shows it syncing
+  const b = Cloud.db.batch();
+  b.set(gref("checkins").doc(`${id}_${today()}`), {memberId: id, name: m.name || "", date: today(), time: nowHM(), by: Cloud.user.uid, how: how || "desk"});
+  b.update(gref("members").doc(id), {lastVisit: today()});
+  bgq(b.commit(), "the check-in");
+  checkinPoints(m);
   const st = memState(m);
   if (st === "frozen") return toast(`${firstOf(m.name)} checked in. Note: membership is frozen until ${shortDate(frozenNow(m).to)}.`);
   toast(st === "expired" ? `${firstOf(m.name)} checked in. Membership expired ${shortDate(m.end)}: please renew.` : +m.due > 0 ? `${firstOf(m.name)} checked in. Balance due ${rupee(m.due)}.` : `${firstOf(m.name)} checked in`);
@@ -8123,9 +8164,9 @@ async function saveMember(){
   const old = id ? (Hub.members.find(x => x.id === id) || {}) : {};
   if (isOwner() && "uid" in data && old.uid && old.uid !== data.uid) Cloud.db.collection("memberlinks").doc(old.uid).delete().catch(() => {});
   try {
-    if (id) await gref("members").doc(id).update(data);
-    else { const r = gref("members").doc(); await r.set({...data, uid: data.uid || null, status: "active", due: 0, created: today(), by: Cloud.user.uid});
-      if (S.sheet.leadId){ const ld = (Hub.leads || []).find(x => x.id === S.sheet.leadId) || {}; await gref("leads").doc(S.sheet.leadId).update({status: "won", wonMid: r.id, next: null, log: [...(ld.log || []), {d: today(), t: "Joined"}].slice(-30)}).catch(() => {}); await leadBonus({...ld, id: S.sheet.leadId}); } S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
+    if (id) bgq(gref("members").doc(id).update(data));
+    else { const r = gref("members").doc(); bgq(r.set({...data, uid: data.uid || null, status: "active", due: 0, created: today(), by: Cloud.user.uid}));
+      if (S.sheet.leadId){ const ld = (Hub.leads || []).find(x => x.id === S.sheet.leadId) || {}; bgq(gref("leads").doc(S.sheet.leadId).update({status: "won", wonMid: r.id, next: null, log: [...(ld.log || []), {d: today(), t: "Joined"}].slice(-30)})); leadBonus({...ld, id: S.sheet.leadId}); } S.sheet = {kind: "gmember", id: r.id}; S.forceRender = true; render(); return toast(`${firstOf(name)} added. Record their first payment to start the membership.`); }
   } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
   S.sheet = null; S.forceRender = true; render(); toast("Saved");
 }
@@ -8190,8 +8231,7 @@ async function savePlan(){
   if (!name) return toast("Give the plan a name.");
   if (!(price > 0) || price > 1000000) return toast("Enter the price in rupees.");
   const data = {name: name.slice(0, 60), months, price: Math.round(price)};
-  try { if (S.sheet.id) await gref("plans").doc(S.sheet.id).update(data); else await gref("plans").add({...data, archived: false}); }
-  catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(S.sheet.id ? gref("plans").doc(S.sheet.id).update(data) : gref("plans").add({...data, archived: false}));
   S.sheet = null; S.forceRender = true; render(); toast("Plan saved");
 }
 
@@ -8593,7 +8633,7 @@ async function applyTrainerChange(scope){
     else a.remove = [...new Set([...(a.remove || []), sh.n])];
     adj[k] = a; p.adjust = adj;
   }
-  try { await uref(sh.cid).update({program: p, programUpdatedAt: ts()}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(uref(sh.cid).update({program: p, programUpdatedAt: ts()}), "the change");
   S.sheet = null; S.forceRender = true; render();
   toast(scope === "always" ? "Program updated for every week" : "Changed for that session only");
 }
@@ -8670,8 +8710,7 @@ const liveFresh = L => L && L.active && L.updated && (Date.now() - Date.parse(L.
 async function sendLiveCmd(c){
   if (!S.cctx || !liveFresh(S.cctx.live)) return toast("Your athlete isn't in a workout right now.");
   const cmd = clean({...c, id: uid("c"), by: Cloud.me.name ? (/^coach\b/i.test(Cloud.me.name) ? Cloud.me.name : `Coach ${Cloud.me.name.split(" ")[0]}`) : "Your coach", at: new Date().toISOString()});
-  try { await liveRef(S.cctx.uid).update({cmds: firebase.firestore.FieldValue.arrayUnion(cmd)}); }
-  catch(e){ return toast("Couldn't send: " + (e.code || "error")); }
+  bgq(liveRef(S.cctx.uid).update({cmds: firebase.firestore.FieldValue.arrayUnion(cmd)}), "the change");
   toast(c.op === "add" ? `Added ${c.n} to their workout` : "Removed from their workout");
 }
 function liveCard(){
@@ -8737,7 +8776,7 @@ const videosRef = tid => Cloud.db.collection("trainers").doc(tid || Cloud.user.u
 async function saveVideo(n, url){
   url = String(url || "").trim();
   if (!VIDEO_OK.test(url) || url.length > 300) return toast("Paste a link from YouTube, Vimeo, Google Drive or Instagram (starting https://).");
-  try { await videosRef().doc(vidKey(n)).set({n: n.slice(0, 80), url, at: today()}); } catch(e){ return toast("Couldn't save: " + (e.code || "error")); }
+  bgq(videosRef().doc(vidKey(n)).set({n: n.slice(0, 80), url, at: today()}), "the video");
   S.sheet = {kind: "video", n}; S.forceRender = true; render(); toast("Video saved: your athletes can watch it now");
 }
 function viewTrainerVideos(){

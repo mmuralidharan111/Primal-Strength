@@ -16,7 +16,9 @@ let step = "boot";
 function check(cond, msg){ if (!cond){ errors.push(`[${step}] ${msg}`); console.log("  ✗", msg); } else console.log("  ✓", msg); }
 
 /* ---------- in-memory Firebase stand-in ---------- */
-const SHARED = {docs: new Map(), listeners: new Set(), accounts: {}};
+const SHARED = {docs: new Map(), listeners: new Set(), accounts: {}, lag: 0, gets: 0};
+// Like Firestore: a write shows on the phone at once; its promise settles only when the "server" answers (SHARED.lag ms)
+const serverLag = () => SHARED.lag ? new Promise(r => setTimeout(r, SHARED.lag)) : null;
 function makeFirebase(){
   const docs = SHARED.docs;
   const listeners = SHARED.listeners;
@@ -48,7 +50,7 @@ function makeFirebase(){
       where: (f, op, v) => query(pathStr, [...wh, [f, op, v]], ob, lim),
       orderBy: (f, dir) => query(pathStr, wh, [f, dir || "asc"], lim),
       limit: n => query(pathStr, wh, ob, n),
-      get: async () => snapQuery(q),
+      get: async () => { SHARED.gets++; return snapQuery(q); },
       onSnapshot: (cb) => { const l = {kind: "q", ...q, cb}; listeners.add(l); setTimeout(() => fire(l), 0); return () => listeners.delete(l); },
       doc: id => docRef(pathStr + "/" + (id || Math.random().toString(36).slice(2))),
       add: async data => { const r = docRef(pathStr + "/" + Math.random().toString(36).slice(2)); await r.set(data); return r; }
@@ -57,8 +59,8 @@ function makeFirebase(){
   function docRef(p){
     return {
       id: p.split("/").pop(), path: p,
-      get: async () => snapDoc(p, docs.get(p)),
-      set: async d => { docs.set(p, resolveTs(d)); notify(); },
+      get: async () => { SHARED.gets++; return snapDoc(p, docs.get(p)); },
+      set: async d => { docs.set(p, resolveTs(d)); notify(); await serverLag(); },
       update: async d => {
         if (!docs.has(p)) throw {code: "not-found"};
         const cur = {...docs.get(p)};
@@ -67,9 +69,9 @@ function makeFirebase(){
           else if (v && v.__ar) cur[k] = (cur[k] || []).filter(x => !v.__ar.includes(x));
           else cur[k] = resolveTs({x: v}).x;
         }
-        docs.set(p, cur); notify();
+        docs.set(p, cur); notify(); await serverLag();
       },
-      delete: async () => { docs.delete(p); notify(); },
+      delete: async () => { docs.delete(p); notify(); await serverLag(); },
       onSnapshot: (cb) => { const l = {kind: "doc", path: p, cb}; listeners.add(l); setTimeout(() => fire(l), 0); return () => listeners.delete(l); },
       collection: c => query(p + "/" + c)
     };
@@ -79,7 +81,7 @@ function makeFirebase(){
     collection: c => query(c),
     doc: p => docRef(p),
     runTransaction: async fn => fn({get: r => r.get(), set: (r, d) => r.set(d), update: (r, d) => r.update(d), delete: r => r.delete()}),
-    batch: () => { const ops = []; return {set: (r, d) => ops.push(() => r.set(d)), update: (r, d) => ops.push(() => r.update(d)), delete: r => ops.push(() => r.delete()), commit: async () => { for (const o of ops) await o(); }}; }
+    batch: () => { const ops = []; return {set: (r, d) => ops.push(() => r.set(d)), update: (r, d) => ops.push(() => r.update(d)), delete: r => ops.push(() => r.delete()), commit: async () => { await Promise.all(ops.map(o => o())); }}; }
   };
   let user = null; const authCbs = []; const accounts = SHARED.accounts;
   const emit = () => authCbs.forEach(cb => cb(user));
@@ -1741,6 +1743,40 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   step = "b11-volume-trend";
   PT.w.eval(`Social.tBoard = Social.tBoard.map(c => c.id !== "u_asha" ? c : {...c, weekVol: Object.fromEntries([1,2,3,4,5,6].map(i => [addDays(mondayOf(today()), -7 * i), i <= 3 ? 2000 : 5000]))}); S.view = "tretention"; S.forceRender = true; render();`);
   check(PT.text().includes("Training volume dropping") && PT.text().includes("−60%"), "retention radar shows a 60% drop in training volume");
+
+  /* ===== Performance review (9 Dec 2026) ===== */
+  step = "perf-optimistic";
+  await PT.click('[data-act="ttab"][data-v="clients"]'); await PT.click('[data-act="open-client"][data-id="u_asha"]'); await sleep(300);
+  SHARED.lag = 4000;
+  let t0 = Date.now(); await PT.w.eval(`packMark((Social.packs.find(p => p.clientId === "u_asha" && p.status === "open") || {}).id, "att")`);
+  check(Date.now() - t0 < 1000 && PT.text().includes("0 of 3 sessions left"), "marking a pack session shows at once, without waiting for the server");
+  await sleep(1700);
+  check(/waiting to sync|syncing/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar says it's still on its way");
+  t0 = Date.now(); await PT.w.eval(`saveCall("u_asha", "msg")`);
+  check(Date.now() - t0 < 1000 && [...fb._docs.keys()].some(k => k.startsWith("trainers/u_coach/calls/u_asha_")), "a call outcome is saved without waiting");
+  SHARED.lag = 0; await sleep(4200);
+  check(!/waiting to sync/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar clears once the server answers");
+  const nFailed = () => PT.w.eval("sqFailed().length");
+  const f0 = nFailed();
+  await PT.w.eval(`bg(Promise.reject({code: "permission-denied"}), "the test").catch(() => {})`); await sleep(100);
+  check(/Couldn't save the test: permission-denied/.test((PT.$(".toast") || {}).textContent || "") && nFailed() === f0, "a refused background save is reported (and not offered for a retry that can't work)");
+  step = "perf-parallel";
+  const pool = await PT.w.eval(`(async () => { let now = 0, max = 0; const out = await inPool([5, 4, 3, 2, 1, 0, 9, 8], async (x) => { now++; max = Math.max(max, now); await new Promise(r => setTimeout(r, x * 5)); now--; return x * 2; }, 3); return {out, max}; })()`);
+  check(JSON.stringify(pool.out) === "[10,8,6,4,2,0,18,16]" && pool.max === 3, "many database calls run side by side (3 at a time here), answers in order");
+  const order = await PT.w.eval(`(async () => { const seen = []; await byPerson([{u: "a", i: 1}, {u: "b", i: 1}, {u: "a", i: 2}, {u: "a", i: 3}], x => x.u, async x => { await new Promise(r => setTimeout(r, x.u === "a" ? 10 - x.i * 3 : 1)); seen.push(x.u + x.i); }); return seen; })()`);
+  check(order.filter(x => x[0] === "a").join() === "a1,a2,a3" && order.includes("b1"), "one athlete's points stay in order while different athletes run together");
+  step = "perf-cache";
+  if (PT.w.eval("!!(Cloud.me && Cloud.me.gymId)")){
+    await PT.w.eval(`(async () => { memo.clear(); TG.at = 0; await trainerGymLoad(false); })()`);
+    let g0 = SHARED.gets; await PT.w.eval(`(async () => { TG.at = 0; TG.pub = null; await trainerGymLoad(false); })()`);
+    check(SHARED.gets === g0 && PT.w.eval("!!TG.pub"), "gym info is kept on the phone: reopening the app doesn't read it again");
+    g0 = SHARED.gets; await PT.w.eval(`(async () => { await trainerGymLoad(true); })()`);
+    check(SHARED.gets > g0, "a forced refresh still reads the database");
+  } else check(false, "trainer should be in a gym for the cache test");
+  PT.w.eval(`memo.save("probe", {x: 1})`); await PT.click('[data-act="ttab"][data-v="account"]');
+  check(PT.w.eval(`!!memo.load("probe", 60000)`), "memo probe saved");
+  PT.w.eval(`memo.clear()`);
+  check(!PT.w.eval(`memo.load("probe", 60000)`), "kept gym info is wiped (sign-out and account deletion call this)");
   PT.w.close();
 
   /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each

@@ -8,6 +8,14 @@ Requested features, not yet built.
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** RELEASED as build-74 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
+### Speed pass (Manas: "Use these and run through the app. Fix everything", 9 Dec 2026) — BUILT on the branch, not released yet
+- Taps show their result at once instead of waiting for the server (pack sessions, call list, approvals, desk check-in, members, enquiries, plans, freezes, sending a workout to many, live workout changes, deletes). Payments and receipt numbers still wait, on purpose.
+- Slow one-by-one database work now runs side by side: account deletion, health-data removal, loading older history, saving a class roll call, daily trainer points.
+- Gym info, rewards, records and weekly quests are kept on the phone for 10–30 minutes, so reopening the app doesn't read them again (saves free-plan reads).
+- Checked every database query: none needs an extra index; a test now keeps it that way.
+- Welcome pictures load only when needed.
+- Fix found on the way: deleting a trainer account now also deletes their session packs, templates and attendance records.
+
 ### Tester feedback (7 Dec 2026, not agreed for a build yet)
 - **Body check-in: the date box doesn't line up with the weight box on iPhone** (Safari screenshot: date box shorter and wider, overlapping the weight box). Cause: iPhone Safari ignores the padding and width on date boxes. Fix once in the shared style, so every date box in the app (check-in, pauses, membership end, packs, payments…) matches the other boxes.
 - **Tell people to update when a new build is out** (Manas, 7 Dec 2026). Already there since build-65: the Android app checks once a day and shows a small bar "A new version of the app is ready · Update · Later". Proposed improvements: check every time the app opens; a clear pop-up once per new build with 2–3 lines of what's new and step-by-step update instructions (Update → download → open → Install; if the phone says "App not installed", uninstall and install again, records are safe in the account; on-device-only users back up first); "App version · Check for updates" in Settings; a "New version, tap to refresh" bar on the web/iPhone version; a ready-to-send WhatsApp message from Claude after every release.

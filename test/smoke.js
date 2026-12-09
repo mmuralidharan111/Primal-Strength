@@ -1752,8 +1752,9 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(Date.now() - t0 < 1000 && PT.text().includes("All sessions used"), "marking a pack session shows at once, without waiting for the server");
   await sleep(1700);
   check(/waiting to sync|syncing/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar says it's still on its way");
+  const callNow = () => (fb._docs.get("trainers/u_coach/calls/u_asha_" + PT.w.eval("weekKey()")) || {}).outcome || null, cBefore = callNow();
   t0 = Date.now(); await PT.w.eval(`saveCall("u_asha", "msg")`);
-  check(Date.now() - t0 < 1000 && [...fb._docs.keys()].some(k => k.startsWith("trainers/u_coach/calls/u_asha_")), "a call outcome is saved without waiting");
+  check(Date.now() - t0 < 1000 && callNow() !== cBefore, "a call outcome is saved (or cleared) without waiting");
   SHARED.lag = 0; await sleep(4200);
   check(!/waiting to sync/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar clears once the server answers");
   const nFailed = () => PT.w.eval("sqFailed().length");

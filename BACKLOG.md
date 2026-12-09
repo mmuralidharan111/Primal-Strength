@@ -8,6 +8,16 @@ Requested features, not yet built.
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** RELEASED as build-74 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
+### "20 details" check (video, 9 Dec 2026; not agreed for a build yet)
+Already in the app: optimistic updates (speed pass), stale-while-revalidate (phone cache + memo), bigger tap targets (UX audit), safe-area insets, tabular numbers, balanced headlines, idempotency keys (payment ids, fixed ids for check-ins, points and attendance; receipt numbers in a transaction), password autofill. Not relevant: command menu and shortcut hints (phone app; maybe later for the gym desk PC), pre-rendering (one-page app), one-time-code autofill (no SMS codes), Amazon safe triangle (no hover menus), smooth "squircle" corners (only newest Chrome), interruptible animations (the few animations are CSS and already interruptible).
+Worth doing:
+1. Undo instead of "This can't be undone": deleting a workout, cardio session or check-in happens at once with an Undo button on the message for a few seconds.
+2. Back gesture on iPhone / web: swiping back or the browser Back button closes the open sheet or goes back a screen instead of leaving the app (Android's back button already does this).
+3. Swipe down to close bottom sheets.
+4. Smooth screen changes (view transitions) when switching tabs and opening sheets; off for people who turn motion down.
+5. Skeleton placeholders instead of "Loading…" text on the few screens that wait for the internet (gym rewards, trainer points, race calendar).
+6. A soft grey placeholder while the welcome pictures load.
+
 ### UX audit (9 Dec 2026) — 1, 3, 4, 6 BUILT (agreed 9 Dec 2026, release with the speed pass); 2 and 5 wait for the Progress split / 5 tabs
 Automatic checks on a phone-sized screen (375 px, light and dark) plus a look at each main screen. Passed: nothing spills sideways, every input has a label, every button has a name, no text under 12 px, dark mode readable, one main button per screen.
 1. Bigger tap targets in the workout logger (used mid-set, sweaty hands): about 28 controls are under the 44 px finger size (header icons 40, how-to/notes 38, rest-time chip and Auto-fill 30 tall, set ticks 40). Delete buttons in the Cardio and Body lists are only 20 px wide.

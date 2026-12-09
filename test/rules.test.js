@@ -527,6 +527,34 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await allow("gym owner adds a reward for trainers", () => setDoc(doc(gita, "gyms/gita/rewards/hoodie"), {name: "Gym hoodie", pts: 300, value: 1200, active: true, for: "trainer"}));
   await deny("reward for an unknown audience", () => setDoc(doc(gita, "gyms/gita/rewards/x"), {name: "X", pts: 1, active: true, for: "everyone"}));
 
+  /* "Change 42 to 43" (security video, 9 Dec 2026): a signed-in stranger who knows or guesses a record's id opens it
+     directly. Logged in is not enough: every private record must check that it belongs to them. */
+  console.log("Opening someone else's record by its id");
+  const ids = {
+    "users/asha/sessions/idor1": {id: "idor1", date: "2026-12-01", title: "Day A", exercises: []},
+    "users/asha/body/idor2": {id: "idor2", date: "2026-12-01", weight: 70},
+    "users/asha/reports/idor3": {type: "blood", date: "2026-12-01"},
+    "users/asha/live/now": {title: "Day A", exercises: []},
+    "gyms/gita/members/idor4": {name: "Member", phone: "9999999999", status: "active"},
+    "gyms/gita/payments/idor5": {memberId: "idor4", paid: 1000, date: "2026-12-01"},
+    "gyms/gita/leads/idor6": {name: "Lead", phone: "8888888888", status: "new"},
+    "gyms/gita/checkins/idor4_2026-12-01": {memberId: "idor4", date: "2026-12-01"},
+    "gyms/gita/points/idor7": {uid: "asha", pts: 10, kind: "award", date: "2026-12-01"},
+    "trainers/coach/packs/idor8": {clientId: "ravi2", n: 10, price: 5000, days: 30, log: []},
+    "trainers/coach/notes/idor9": {clientId: "asha", text: "private"},
+    "trainers/coach/calls/idor10": {clientId: "asha", outcome: "msg"},
+    "trainers/coach/alerts/idor11": {clientId: "asha", title: "Pain", kind: "pain"},
+    "trainers/coach/templates/idor12": {name: "Plan", program: {days: []}},
+    "trainers/coach/attendance/idor13": {clientId: "asha", date: "2026-12-01", kind: "workout"},
+    "transfers/asha": {clientId: "asha", gymId: "gita", status: "open"}
+  };
+  await env.withSecurityRulesDisabled(async ctx => { const db = ctx.firestore(); for (const [p, d] of Object.entries(ids)) await setDoc(doc(db, p), d); });
+  for (const p of Object.keys(ids)) await deny(`a signed-in stranger opens ${p} by its id`, () => getDoc(doc(mallory, p)));
+  for (const p of Object.keys(ids)) await deny(`a stranger changes ${p} by its id`, () => updateDoc(doc(mallory, p), {x: 1}));
+  await deny("a stranger opens another person's account by its id", () => getDoc(doc(mallory, "users/asha")));
+  await deny("a stranger lists another person's workouts", () => getDocs(collection(mallory, "users/asha/sessions")));
+  await deny("someone not signed in opens a workout by its id", () => getDoc(doc(anon, "users/asha/sessions/idor1")));
+
   console.log("Deleting an account");
   await deny("stranger deletes a client's account", () => deleteDoc(doc(bob, "users/asha")));
   await deny("trainer deletes their client's account", () => deleteDoc(doc(coach, "users/asha")));

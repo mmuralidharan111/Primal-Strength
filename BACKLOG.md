@@ -14,6 +14,7 @@ Requested features, not yet built.
 - Gym info, rewards, records and weekly quests are kept on the phone for 10–30 minutes, so reopening the app doesn't read them again (saves free-plan reads).
 - Checked every database query: none needs an extra index; a test now keeps it that way.
 - Welcome pictures load only when needed.
+- "Change 42 to 43" check (security video, 9 Dec 2026): every private record is locked to its owner by the database rules, not only by sign-in. New rules test section: a signed-in stranger opens and changes 16 kinds of private record by id (workouts, body, reports, live workout, gym members, payments, enquiries, check-ins, points, packs, notes, calls, alerts, templates, attendance, transfers): all refused. Access codes now use the secure random generator.
 - Fix found on the way: deleting a trainer account now also deletes their session packs, templates and attendance records.
 
 ### Tester feedback (7 Dec 2026, not agreed for a build yet)

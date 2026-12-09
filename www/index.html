@@ -2372,6 +2372,8 @@ async function verifyResend(){
    and the person is told it isn't finished. Returns true when everything is gone. */
 /* Many small database calls at once instead of one after another (each one is a round trip to the server).
    n at a time, so a big account deletion doesn't open hundreds of requests together. */
+// Codes that grant access (invite, gym, front desk, buddy) use the secure random generator, never Math.random
+const rndInt = n => { try { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] % n; } catch(e){ return Math.floor(Math.random() * n); } };
 async function inPool(items, fn, n = 16){
   const list = [...(items || [])], out = []; let i = 0;
   await Promise.all(Array.from({length: Math.min(n, list.length)}, async () => { while (i < list.length){ const k = i++; out[k] = await fn(list[k], k); } }));
@@ -3835,7 +3837,7 @@ async function uploadLocal(){
 async function makeInviteCode(name){
   const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   for (let i = 0; i < 6; i++){
-    const code = Array.from({length: 8}, () => A[Math.floor(Math.random() * A.length)]).join("");
+    const code = Array.from({length: 8}, () => A[rndInt(A.length)]).join("");
     try { await Cloud.db.collection("codes").doc(code).set({trainerId: Cloud.user.uid, name: name || ""}); await uref().update({inviteCode: code}); return code; } catch(e){}
   }
   toast("Couldn't create an invite code. Try again from Account.");
@@ -5261,7 +5263,7 @@ function syncBuddyListeners(){
 async function makeBuddyCode(){
   const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   for (let i = 0; i < 6; i++){
-    const code = Array.from({length: 8}, () => A[Math.floor(Math.random() * A.length)]).join("");
+    const code = Array.from({length: 8}, () => A[rndInt(A.length)]).join("");
     try { await Cloud.db.collection("buddycodes").doc(code).set({uid: Cloud.user.uid}); await uref().update({buddyCode: code}); return code; } catch(e){}
   }
 }
@@ -7333,7 +7335,7 @@ async function setupGym(gymName){
   await Cloud.db.collection("gyms").doc(me).set({ownerId: me, name});
   const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   for (let i = 0; i < 6; i++){
-    const code = Array.from({length: 8}, () => A[Math.floor(Math.random() * A.length)]).join("");
+    const code = Array.from({length: 8}, () => A[rndInt(A.length)]).join("");
     try { await Cloud.db.collection("gymcodes").doc(code).set({gymId: me, name}); await uref().update({gymId: me, gymCode: code, gymName: name}); return; } catch(e){}
   }
   toast("Couldn't create a gym code. Try again from Account.");
@@ -8411,7 +8413,7 @@ async function saveGymDetails(){
 async function newDeskCode(){
   const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", old = Hub.gym && Hub.gym.deskCode;
   for (let i = 0; i < 6; i++){
-    const code = Array.from({length: 8}, () => A[Math.floor(Math.random() * A.length)]).join("");
+    const code = Array.from({length: 8}, () => A[rndInt(A.length)]).join("");
     try {
       await Cloud.db.collection("gymcodes").doc(code).set({gymId: Cloud.user.uid, name: gymName(), kind: "desk"});
       await gref().update({deskCode: code});

@@ -8,7 +8,7 @@ Requested features, not yet built.
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** RELEASED as build-74 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
-### "20 details" check (video, 9 Dec 2026; not agreed for a build yet)
+### "20 details" check (video, 9 Dec 2026) — 1, 2, 3 AGREED for the next build (Manas, 9 Dec 2026); 4–6 not agreed
 Already in the app: optimistic updates (speed pass), stale-while-revalidate (phone cache + memo), bigger tap targets (UX audit), safe-area insets, tabular numbers, balanced headlines, idempotency keys (payment ids, fixed ids for check-ins, points and attendance; receipt numbers in a transaction), password autofill. Not relevant: command menu and shortcut hints (phone app; maybe later for the gym desk PC), pre-rendering (one-page app), one-time-code autofill (no SMS codes), Amazon safe triangle (no hover menus), smooth "squircle" corners (only newest Chrome), interruptible animations (the few animations are CSS and already interruptible).
 Worth doing:
 1. Undo instead of "This can't be undone": deleting a workout, cardio session or check-in happens at once with an Undo button on the message for a few seconds.

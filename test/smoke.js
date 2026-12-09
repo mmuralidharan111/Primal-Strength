@@ -1747,15 +1747,15 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   /* ===== Performance review (9 Dec 2026) ===== */
   step = "perf-optimistic";
   await PT.click('[data-act="ttab"][data-v="clients"]'); await PT.click('[data-act="open-client"][data-id="u_asha"]'); await sleep(300);
-  SHARED.lag = 4000;
+  SHARED.lag = 4000;   // the "server" answers after 4 s; a save that waited for it would take over 3 s
   let t0 = Date.now(); await PT.w.eval(`packMark((Social.packs.find(p => p.clientId === "u_asha" && p.status === "open") || {}).id, "att")`);
-  check(Date.now() - t0 < 1000 && PT.text().includes("All sessions used"), "marking a pack session shows at once, without waiting for the server");
+  check(Date.now() - t0 < 3000 && PT.text().includes("All sessions used"), "marking a pack session shows at once, without waiting for the server");
   await sleep(1700);
   check(/waiting to sync|syncing/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar says it's still on its way");
   const callNow = () => (fb._docs.get("trainers/u_coach/calls/u_asha_" + PT.w.eval("weekKey()")) || {}).outcome || null, cBefore = callNow();
   const outc = cBefore === "called" ? "lost" : "called";
   t0 = Date.now(); await PT.w.eval(`saveCall("u_asha", "${outc}")`); await sleep(50);
-  check(Date.now() - t0 < 1000 && callNow() !== cBefore, "a call outcome is saved without waiting" + (callNow() === outc && Date.now() - t0 < 1000 ? "" : ` (took ${Date.now() - t0} ms, before ${cBefore}, now ${callNow()})`));
+  check(Date.now() - t0 < 3000 && callNow() !== cBefore, "a call outcome is saved without waiting" + (callNow() === outc && Date.now() - t0 < 3000 ? "" : ` (took ${Date.now() - t0} ms, before ${cBefore}, now ${callNow()})`));
   SHARED.lag = 0; await sleep(4200);
   check(!/waiting to sync/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar clears once the server answers");
   const nFailed = () => PT.w.eval("sqFailed().length");

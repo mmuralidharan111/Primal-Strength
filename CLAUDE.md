@@ -89,7 +89,8 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 
 ## Current state (7 Dec 2026)
 
-- Latest release: build-74 (7 Dec 2026) = build 11 (session packs, trainer templates, WhatsApp workout share, training-volume trend). Rules changed (packs, templates); published by the release's rules job. Privacy policy 1.10 (no new consent).
+- Latest release: build-79 (9 Dec 2026) = speed pass (optimistic saves, parallel calls, on-phone cache, no-index test, lazy images), security open-by-id rules tests + secure random codes, UX audit fixes 1/3/4/6. Rules file unchanged (tests only); the rules job said "published and checked". Next build agreed: Undo instead of "can't be undone", back gesture on iPhone/web closes sheets, swipe down to close sheets.
+- Previous: build-74 (7 Dec 2026) = build 11 (session packs, trainer templates, WhatsApp workout share, training-volume trend). Rules changed (packs, templates); published by the release's rules job. Privacy policy 1.10 (no new consent).
 - Previous: build-73 (7 Dec 2026) = build 10 (race calendar / city board / DEXA hidden, progress bars, real-app welcome pictures, one yellow button, "You're all set"). Rules unchanged.
 - Next: nothing agreed yet; see BACKLOG.md "Later" (tab bar 6→5, owner phone tabs, Progress split) and the paid-plan items. Dropped: fingerprint, weekly race search.
 - Previous: build-70 (4 Dec 2026) = build 9, onboarding (welcome, who are you, questions before the account, invite links/QR, setup lists, member import, not-syncing bar). Rules unchanged; the release's rules job published and checked them automatically (first fully automatic release).

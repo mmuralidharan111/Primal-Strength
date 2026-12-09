@@ -1749,7 +1749,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await PT.click('[data-act="ttab"][data-v="clients"]'); await PT.click('[data-act="open-client"][data-id="u_asha"]'); await sleep(300);
   SHARED.lag = 4000;
   let t0 = Date.now(); await PT.w.eval(`packMark((Social.packs.find(p => p.clientId === "u_asha" && p.status === "open") || {}).id, "att")`);
-  check(Date.now() - t0 < 1000 && PT.text().includes("0 of 3 sessions left"), "marking a pack session shows at once, without waiting for the server");
+  check(Date.now() - t0 < 1000 && PT.text().includes("All sessions used"), "marking a pack session shows at once, without waiting for the server");
   await sleep(1700);
   check(/waiting to sync|syncing/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar says it's still on its way");
   t0 = Date.now(); await PT.w.eval(`saveCall("u_asha", "msg")`);

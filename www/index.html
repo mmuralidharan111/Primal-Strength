@@ -7668,7 +7668,8 @@ async function saveCall(cid, outcome){
   if (clear) bgq(callsRef().doc(id).delete());
   else bgq(callsRef().doc(id).set(clean({clientId: cid, clientName: c.name || "", week: wk, date: today(), outcome, why: (riskOf(c).why || "").slice(0, 200), ts: ts()})));
   toast(clear ? "Cleared" : `Recorded: ${callLabel(outcome)}`);
-  if (!clear){ await tAward("fu_" + id, "followup", {uid: cid, sid: id}); if (outcome === "back") await tAward("bk_" + id, "back", {uid: cid, sid: id}); }
+  // trainer points follow in the background (tAward never throws)
+  if (!clear) tAward("fu_" + id, "followup", {uid: cid, sid: id}).then(() => outcome === "back" ? tAward("bk_" + id, "back", {uid: cid, sid: id}) : null);
 }
 
 /* ---- Monthly report card ---- */

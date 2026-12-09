@@ -8,7 +8,7 @@ Requested features, not yet built.
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** RELEASED as build-74 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
-### UX audit (9 Dec 2026, not agreed for a build yet)
+### UX audit (9 Dec 2026) — 1, 3, 4, 6 BUILT (agreed 9 Dec 2026, release with the speed pass); 2 and 5 wait for the Progress split / 5 tabs
 Automatic checks on a phone-sized screen (375 px, light and dark) plus a look at each main screen. Passed: nothing spills sideways, every input has a label, every button has a name, no text under 12 px, dark mode readable, one main button per screen.
 1. Bigger tap targets in the workout logger (used mid-set, sweaty hands): about 28 controls are under the 44 px finger size (header icons 40, how-to/notes 38, rest-time chip and Auto-fill 30 tall, set ticks 40). Delete buttons in the Cardio and Body lists are only 20 px wide.
 2. Progress is about 12 phone screens long and shows the body weight and waist charts twice; "Export for Claude review" is shown to athletes; an empty "km run –" tile. (Goes with "Progress split" in Later.)
@@ -17,7 +17,7 @@ Automatic checks on a phone-sized screen (375 px, light and dark) plus a look at
 5. Six tabs at the bottom (guideline is 5) — same as "tab bar 6→5" in Later.
 6. Small links on the first screen: "Read the full privacy policy" (20 px tall) and country "Change" (26 px).
 
-### Speed pass (Manas: "Use these and run through the app. Fix everything", 9 Dec 2026) — BUILT on the branch, not released yet
+### Speed pass (Manas: "Use these and run through the app. Fix everything", 9 Dec 2026) — BUILT; releasing with UX 1, 3, 4, 6 (9 Dec 2026)
 - Taps show their result at once instead of waiting for the server (pack sessions, call list, approvals, desk check-in, members, enquiries, plans, freezes, sending a workout to many, live workout changes, deletes). Payments and receipt numbers still wait, on purpose.
 - Slow one-by-one database work now runs side by side: account deletion, health-data removal, loading older history, saving a class roll call, daily trainer points.
 - Gym info, rewards, records and weekly quests are kept on the phone for 10–30 minutes, so reopening the app doesn't read them again (saves free-plan reads).

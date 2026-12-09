@@ -33,7 +33,7 @@
 :root{
   --bg:#F4F5F2; --surface:#FFFFFF; --sunk:#EEF0EC; --ink:#15181C; --muted:#5F6772; --line:#DADDD7;
   --accent:#0E5A7E; --accent-soft:#E4ECF8; --cta:#F5C518; --cta-ink:#1A1600;
-  --good:#2D7A4C; --good-soft:#E2F1E7; --warn:#A8670F; --warn-soft:#FBF0DC; --bad:#B42318; --bad-soft:#FBE6E3;
+  --good:#2D7A4C; --good-soft:#E2F1E7; --warn:#A8670F; --warn-ink:#865006; --warn-soft:#FBF0DC; --bad:#B42318; --bad-soft:#FBE6E3;
   --chart-2:#C2410C;
   --f-display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;
   --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -42,12 +42,12 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0F1215; --surface:#171B20; --sunk:#1E242A; --ink:#E8EBEE; --muted:#9AA3AD; --line:#2A3139;
   --accent:#6A9BEA; --accent-soft:#1B2A40; --cta:#F2C744; --cta-ink:#1A1600;
-  --good:#5BC28A; --good-soft:#15291E; --warn:#E3A945; --warn-soft:#2E2412; --bad:#F07167; --bad-soft:#341A18;
+  --good:#5BC28A; --good-soft:#15291E; --warn:#E3A945; --warn-ink:#E3A945; --warn-soft:#2E2412; --bad:#F07167; --bad-soft:#341A18;
   --chart-2:#F0965A; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0F1215; --surface:#171B20; --sunk:#1E242A; --ink:#E8EBEE; --muted:#9AA3AD; --line:#2A3139;
   --accent:#6A9BEA; --accent-soft:#1B2A40; --cta:#F2C744; --cta-ink:#1A1600;
-  --good:#5BC28A; --good-soft:#15291E; --warn:#E3A945; --warn-soft:#2E2412; --bad:#F07167; --bad-soft:#341A18;
+  --good:#5BC28A; --good-soft:#15291E; --warn:#E3A945; --warn-ink:#E3A945; --warn-soft:#2E2412; --bad:#F07167; --bad-soft:#341A18;
   --chart-2:#F0965A; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{background:var(--bg)}
@@ -74,7 +74,7 @@ header.top .wrap{display:flex;align-items:center;gap:12px;padding-block:10px}
 :root[data-theme="dark"] .mark.lt{display:none}:root[data-theme="dark"] .mark.dk{display:block}
 .brand b{display:block;font-family:var(--f-display);font-size:20px;letter-spacing:.2px;line-height:1.1}
 .brand span{font-size:13px;color:var(--muted)}
-.iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;flex:none}
+.iconbtn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;flex:none}
 .iconbtn svg{width:20px;height:20px}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 main .wrap{display:flex;flex-direction:column;gap:14px;padding-block:16px}
@@ -101,6 +101,8 @@ h3{font-size:18px}
 a.btn{text-decoration:none}
 .btn.quiet,.btn.blue.quiet,.btn.primary.quiet{background:var(--surface);color:var(--ink);border-color:var(--line);font-family:var(--f-body);font-size:16px;padding:10px 16px;letter-spacing:0}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--accent);padding-inline:6px}
+.tlink{display:inline-flex;align-items:center;min-height:44px}
+.sets input[hidden]{display:none}
 .btn.danger{color:var(--bad)}
 .btn.block{width:100%}
 .btn:disabled{opacity:.5}
@@ -109,7 +111,7 @@ a.btn{text-decoration:none}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;letter-spacing:.02em}
 .pill.good{background:var(--good-soft);color:var(--good)}
-.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-ink,var(--warn))}
 .pill.bad{background:var(--bad-soft);color:var(--bad)}
 .pill.blue{background:var(--accent-soft);color:var(--accent)}
 .banner{border-radius:12px;padding:12px 14px;font-size:14px;display:flex;gap:10px;align-items:flex-start}
@@ -174,19 +176,21 @@ input[type=range]{width:100%;accent-color:var(--accent);height:36px}
 .logbar .title{flex:1;min-width:0}
 .logbar .title b{font-family:var(--f-display);font-size:18px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .logbar .title span{font-size:13px;color:var(--muted)}
-.savebtn{font-family:var(--f-display);font-size:20px;font-weight:700;background:none;border:0;padding:6px 8px}
+.savebtn{font-family:var(--f-display);font-size:20px;font-weight:700;background:none;border:0;padding:6px 8px;min-height:44px;min-width:44px}
+.togglerow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left}
+.tbl .rowbtn{min-width:44px;min-height:44px;padding:0;font-size:20px}
 .excard{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r);padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px}
 .excard.done{border-left-color:var(--good)}
 .exhead{display:flex;gap:10px;align-items:flex-start}
 .exhead .nm{flex:1;min-width:0}
 .exhead .nm b{font-size:19px;display:block;line-height:1.2}
 .exhead .nm span{font-size:14px;color:var(--muted)}
-.exhead .iconbtn{width:38px;height:38px;color:var(--accent);border-color:transparent;background:var(--accent-soft)}
-.swapbtn{display:inline-flex;align-items:center;gap:6px;color:var(--accent);background:var(--accent-soft);border-color:transparent;padding:8px 12px;flex:none;font-weight:600;min-height:38px}
+.exhead .iconbtn{width:44px;height:44px;color:var(--accent);border-color:transparent;background:var(--accent-soft)}
+.swapbtn{display:inline-flex;align-items:center;gap:6px;color:var(--accent);background:var(--accent-soft);border-color:transparent;padding:8px 12px;flex:none;font-weight:600;min-height:44px}
 .troopmark{height:44px;width:auto;flex:none}
 nav.tabs button svg.troopicon{width:30px}
 .restchip{display:flex;align-items:center;justify-content:space-between;background:var(--sunk);border-radius:999px;padding:6px 6px 6px 14px;color:var(--accent);font-size:14px;font-weight:600}
-.restchip button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;color:var(--accent);font-weight:700;display:flex;gap:6px;align-items:center}
+.restchip button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 14px;min-height:44px;color:var(--accent);font-weight:700;display:flex;gap:6px;align-items:center}
 .sets{display:grid;grid-template-columns:44px minmax(0,1fr) 72px 72px 44px;gap:8px 8px;align-items:center}
 .sets .h{font-weight:700;font-size:14px}
 .sets .lbl{font-weight:600;font-size:15px}
@@ -283,7 +287,7 @@ svg.chart .plan{stroke:var(--ink);stroke-width:2}
 .histitem{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left}
 .histitem:first-of-type{border-top:0}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
-@media (max-width:380px){.sets{grid-template-columns:34px minmax(0,1fr) 62px 62px 40px;gap:6px}.grid3{grid-template-columns:1fr 1fr}}
+@media (max-width:380px){.sets{grid-template-columns:34px minmax(0,1fr) 60px 60px 44px;gap:6px}.grid3{grid-template-columns:1fr 1fr}.grid3>:last-child:nth-child(odd){grid-column:1/-1}}
 /* Gym web app (owner and front desk): wide layout, side menu on big screens */
 .gymapp main .wrap{max-width:1180px}
 .gymapp svg.chart{max-width:720px;max-height:260px}
@@ -1934,7 +1938,7 @@ function viewToday(){
   }
   const cp = cardioPlan(Math.max(1,w), dow);
   const cardioLine = cp[0] ? `<b>Cardio today:</b> ${esc(cp[0])}${cp[1] ? ` · ${cp[1]} min` : ""}` : st.plan ? `<b>Cardio this week:</b> ${st.cardio} of ${st.plan} min` : `<b>Cardio:</b> ${st.cardio} min this week`;
-  out += `<div class="row between small"><span>${I.walk.replace("<svg", '<svg width="18" height="18" style="vertical-align:-4px"')} ${cardioLine}</span><button class="btn ghost" data-act="tab" data-v="cardio">Log</button></div></section>`;
+  out += `<div class="row between small"><span>${I.walk.replace("<svg", '<svg width="18" height="18" style="vertical-align:-4px"')} ${cardioLine}</span><button class="btn ghost" data-act="tab" data-v="cardio" style="min-height:44px;min-width:56px">Log</button></div></section>`;
 
   if (gsShow()){
     // First days: one short list of what to do, instead of quests, rings, points and rank (they come after the first workout)
@@ -2110,10 +2114,10 @@ function viewLog(){
   <div class="title"><b>${esc(D.title)}</b><span id="elapsed">${mins} min · week ${w}</span></div>
   <button class="iconbtn" data-act="timer-open" aria-label="Rest timer">${I.clock}</button>
   <button class="iconbtn" data-act="lognote" aria-label="Workout note">${I.note}</button>
-  <button class="savebtn" data-act="finish">Save</button></div></div>
+  <button class="savebtn" data-act="finish-jump">Finish</button></div></div>
   <main style="padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))"><div class="wrap">
   <div id="logprog">${logProgHTML()}</div>
-  <div class="row between"><span>Auto-fill from last time</span><button class="toggle ${S.ui.autofill?"on":""}" data-act="autofill" aria-pressed="${S.ui.autofill}" aria-label="Auto-fill from last time"></button></div>`;
+  <button class="togglerow" data-act="autofill" aria-pressed="${S.ui.autofill}"><span>Auto-fill from last time</span><span class="toggle ${S.ui.autofill?"on":""}" aria-hidden="true"></span></button>`;
   if (prog().notes && prog().kind === "personal" && D.pre && trackPain() && D.pre.backPain != null && set_().backNormal != null && +D.pre.backPain >= +set_().backNormal + 2)
     out += `<div class="banner bad"><div><b>Back is up today (${D.pre.backPain}/10).</b> Use goblet squats and take 20% off lower-body loads.</div></div>`;
   if (D.banner) out += `<div class="banner info"><div><b>${esc(D.banner.text)}.</b> ${D.banner.undo ? `<button class="btn ghost" data-act="live-undo">Undo</button>` : ""}<button class="btn ghost" data-act="live-ok">OK</button></div></div>`;
@@ -2121,7 +2125,7 @@ function viewLog(){
   if (!D.exercises.length) out += `<div class="empty">No exercises yet. Add your first one below.</div>`;
   let lastGroup = null;
   D.exercises.forEach((x, xi) => {
-    const e = exDef(x); const cols = colsFor(x.type);
+    const e = exDef(x), noKg = x.type === "time" && !x.sets.some(z => +z.kg > 0) && targetKg(e, w) == null, cols = noKg ? [colsFor(x.type)[0], ""] : colsFor(x.type);
     if (e.group && e.group !== lastGroup) out += `<div class="group-head row between" style="margin-inline:0;border-radius:10px;flex-wrap:nowrap">${esc(e.group)}<button class="btn ghost" data-act="wt-open" data-v="${/amrap/i.test(e.group) ? "amrap" : /emom/i.test(e.group) ? "emom" : /tabata/i.test(e.group) ? "tabata" : "fortime"}">Timer</button></div>`;
     lastGroup = e.group || null;
     const prev = previousFor(x.performedAs, D.id);
@@ -2144,7 +2148,7 @@ function viewLog(){
       const lbl = s.label;
       out += `<span class="lbl num" title="${sd && sd.names[s.label[0]] ? esc(sd.names[s.label[0]]) : ""}">${esc(lbl)}</span><span class="prev num">${esc(pText)}</span>
       <input inputmode="numeric" data-in="reps" data-x="${xi}" data-s="${si}" value="${esc(fieldShow(x.type, "reps", s.reps))}" placeholder="${esc(String(fieldShow(x.type, "reps", R0.repsPh)))}" aria-label="${cols[0]} set ${esc(lbl)}" id="r-${xi}-${si}">
-      <input inputmode="decimal" data-in="kg" data-x="${xi}" data-s="${si}" value="${esc(fieldShow(x.type, "kg", s.kg))}" placeholder="${esc(String(fieldShow(x.type, "kg", R0.kgPh)))}" ${x.type==="bw"?"disabled":""} aria-label="${cols[1]} set ${esc(lbl)}" id="k-${xi}-${si}">
+      <input inputmode="decimal" data-in="kg" data-x="${xi}" data-s="${si}" value="${esc(fieldShow(x.type, "kg", s.kg))}" placeholder="${esc(String(fieldShow(x.type, "kg", R0.kgPh)))}" ${x.type==="bw" || noKg ? `disabled hidden` : ""} aria-label="${cols[1]} set ${esc(lbl)}" id="k-${xi}-${si}">${x.type==="bw" || noKg ? "<span></span>" : ""}
       <button class="tick ${s.done?"on":""}" data-act="tick" data-x="${xi}" data-s="${si}" aria-label="Mark set ${esc(lbl)} done" aria-pressed="${s.done}">${I.check}</button>`;
     });
     if (CARDIO_TYPES.includes(x.type)){
@@ -2159,7 +2163,7 @@ function viewLog(){
     ${x.note ? `<div class="cue">Note: ${esc(x.note)}</div>` : ""}</section>`;
   });
   out += `<button class="btn block" data-act="log-add">${I.plus.replace("<svg",'<svg width="18" height="18"')} Add an exercise</button>`;
-  out += `<section class="card"><h3>Finish</h3>
+  out += `<section class="card" id="finish"><h3>Finish</h3>
   ${trackPain() ? `<div><div class="small muted" style="font-weight:600;margin-bottom:6px">Back pain now (0–10)</div><div class="seg">${[...Array(11)].map((_,i)=>`<button data-act="pain" data-v="${i}" class="${D.backPain===i?"on":""}">${i}</button>`).join("")}</div></div>` : ""}
   <label class="f">Workout notes<textarea id="lognotes" data-in="notes">${esc(D.notes)}</textarea></label>
   <button class="btn primary block" data-act="finish">Save workout</button>
@@ -2321,9 +2325,9 @@ function viewConsent(){
   <p class="small" style="margin:0">${staff ? "Your account details, and the data your athletes share with you through the app." : `Your profile and training log, saved ${cloudOK() && Cloud.user ? "to your account (Google Firebase) and " : ""}on this phone.`}</p>
   ${staff ? "" : `<p class="small" style="margin:0">A trainer you connect to sees your training. A gym owner sees summaries only. Buddies and boards see highlights, only if you join them.</p>`}
   <p class="small" style="margin:0">No ads, no tracking, and your data is never sold.</p>
-  <a class="small" href="${PRIVACY_URL}" target="_blank" rel="noopener">Read the full privacy policy</a></section>
+  <a class="small tlink" href="${PRIVACY_URL}" target="_blank" rel="noopener">Read the full privacy policy</a></section>
   ${staff ? "" : C.country ? `<label class="f">Country<select id="cg-country">${countryOptions(L.country)}</select></label>`
-    : `<div class="row small" style="gap:8px">Country: <b>${esc(countryName(L.country))}</b> <span class="muted">(${unitsFor(L.country).w}, ${unitsFor(L.country).d === "mi" ? "miles" : "km"})</span><button class="btn ghost" data-act="cg-country" style="padding:2px 8px;min-height:0">Change</button></div>`}
+    : `<div class="row small" style="gap:8px">Country: <b>${esc(countryName(L.country))}</b> <span class="muted">(${unitsFor(L.country).w}, ${unitsFor(L.country).d === "mi" ? "miles" : "km"})</span><button class="btn ghost" data-act="cg-country" style="padding:2px 10px;min-height:44px">Change</button></div>`}
   ${checkRow("cg-agree", `I've read the privacy policy and agree to Primal Strength using my personal data to run my account${staff ? "" : " and my training"}.`, false)}
   <div class="banner info"><div><b>Not medical advice.</b> ${esc(MED_NOTE)}</div></div>
   <button class="btn primary block" data-act="cg-go">Agree and continue</button>
@@ -2616,7 +2620,7 @@ function viewCardio(){
   S.data.sessions.forEach(ss => { if (ss.event){ const m = sessionCardioMin(ss); if (m >= 1) fromW.push({date: ss.date, ts: ss.ts, type: (EVENT_KINDS[ss.event.kind] || {}).l || "Race", minutes: Math.round(m), detail: eventSummary(ss.event), workout: ss.title, race: true, sid: ss.id}); return; }
     ss.exercises.forEach(e => { const m = exCardioMin(e); if (m >= 1) fromW.push({date: ss.date, ts: ss.ts, type: e.performedAs, minutes: Math.round(m), speed: e.speed, incline: e.incline, avgHr: e.hr, workout: ss.title, sid: ss.id}); }); });
   const rows = [...S.data.cardio, ...fromW].sort(byDateDesc).slice(0, 20);
-  out += `<section class="card"><h3>Recent</h3>${rows.length ? `<div class="tbl"><table><tr><th>Date</th><th>Type</th><th>Min</th><th>Details</th><th>HR</th><th></th></tr>${rows.map(c => `<tr><td>${shortDate(c.date)}</td><td>${esc(c.type)}${c.workout ? `<div class="small muted">${c.race ? "🏁 " : "in "}${esc(c.workout)}</div>` : ""}</td><td>${c.minutes}</td><td class="small">${esc(c.detail != null ? c.detail : c.sid ? [num(c.speed) ? `${fmt(dOut(c.speed))} ${spUnit()}` : "", c.incline ? fmt(c.incline) + "%" : ""].filter(Boolean).join(" · ") : cardioDetail(c)) || "–"}</td><td>${c.avgHr ? c.avgHr + " " + zonePill(c.avgHr) : "–"}</td><td>${c.workout ? `<button class="btn ghost" data-act="viewsession" data-id="${c.sid}" aria-label="Open workout">›</button>` : `<button class="btn ghost danger" data-act="del" data-col="cardio" data-id="${c.id}" aria-label="Delete">×</button>`}</td></tr>`).join("")}</table></div>` : `<div class="empty">Your sessions appear here.</div>`}</section>`;
+  out += `<section class="card"><h3>Recent</h3>${rows.length ? `<div class="tbl"><table><tr><th>Date</th><th>Type</th><th>Min</th><th>Details</th><th>HR</th><th></th></tr>${rows.map(c => `<tr><td>${shortDate(c.date)}</td><td>${esc(c.type)}${c.workout ? `<div class="small muted">${c.race ? "🏁 " : "in "}${esc(c.workout)}</div>` : ""}</td><td>${c.minutes}</td><td class="small">${esc(c.detail != null ? c.detail : c.sid ? [num(c.speed) ? `${fmt(dOut(c.speed))} ${spUnit()}` : "", c.incline ? fmt(c.incline) + "%" : ""].filter(Boolean).join(" · ") : cardioDetail(c)) || "–"}</td><td>${c.avgHr ? c.avgHr + " " + zonePill(c.avgHr) : "–"}</td><td>${c.workout ? `<button class="btn ghost rowbtn" data-act="viewsession" data-id="${c.sid}" aria-label="Open workout">›</button>` : `<button class="btn ghost danger rowbtn" data-act="del" data-col="cardio" data-id="${c.id}" aria-label="Delete">×</button>`}</td></tr>`).join("")}</table></div>` : `<div class="empty">Your sessions appear here.</div>`}</section>`;
   return out;
 }
 function zonePill(hr){
@@ -2640,7 +2644,7 @@ function viewBody(){
   <button class="btn primary block" type="submit">Save check-in</button></form>`;
   const rows = [...S.data.body].filter(b => b.source !== "test").sort(byDateDesc).slice(0, 12);
   out += eventsCard() + testsCard();
-  out += `<section class="card"><h3>Recent check-ins</h3>${rows.length ? `<div class="tbl"><table><tr><th>Date</th><th>${wUnit() === "lb" ? "Lb" : "Kg"}</th><th>Waist</th><th>Sleep</th><th>Rec.</th>${trackPain()?"<th>Back</th>":""}<th></th></tr>${rows.map(b => `<tr><td>${shortDate(b.date)}${b.source==="pre-workout"?` <span class="pill blue">pre-lift</span>`:""}</td><td>${fmt(wOut(b.weight))}</td><td>${fmt(lenOut(b.waist))}</td><td>${fmt(b.sleep)}</td><td>${fmt(b.recovery,0)}</td>${trackPain()?`<td>${fmt(b.backPain,0)}</td>`:""}<td><button class="btn ghost danger" data-act="del" data-col="body" data-id="${b.id}" aria-label="Delete">×</button></td></tr>`).join("")}</table></div>` : `<div class="empty">Check-ins and pre-workout weigh-ins appear here.</div>`}</section>`;
+  out += `<section class="card"><h3>Recent check-ins</h3>${rows.length ? `<div class="tbl"><table><tr><th>Date</th><th>${wUnit() === "lb" ? "Lb" : "Kg"}</th><th>Waist</th><th>Sleep</th><th>Rec.</th>${trackPain()?"<th>Back</th>":""}<th></th></tr>${rows.map(b => `<tr><td>${shortDate(b.date)}${b.source==="pre-workout"?` <span class="pill blue">pre-lift</span>`:""}</td><td>${fmt(wOut(b.weight))}</td><td>${fmt(lenOut(b.waist))}</td><td>${fmt(b.sleep)}</td><td>${fmt(b.recovery,0)}</td>${trackPain()?`<td>${fmt(b.backPain,0)}</td>`:""}<td><button class="btn ghost danger rowbtn" data-act="del" data-col="body" data-id="${b.id}" aria-label="Delete">×</button></td></tr>`).join("")}</table></div>` : `<div class="empty">Check-ins and pre-workout weigh-ins appear here.</div>`}</section>`;
 
   if (!FEAT.dexa) return out + (healthOK() ? viewReports(false) : "");
   if (!healthOK()) return out + `<section class="card"><h3>DEXA scans and health reports</h3><p class="small" style="margin:0">You haven't switched on health data, so the app doesn't store DEXA scans, health reports or pain scores.</p><button class="btn block" data-act="settings">Switch it on in Settings → Privacy</button></section>`;
@@ -3545,6 +3549,8 @@ async function onAppClick(ev, t){
   if (a === "t-stop"){ S.timer = null; const el = document.getElementById("timer"); if (el) el.remove(); return; }
   if (a === "pain"){ S.draft.backPain = +t.dataset.v; t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t)); saveDraft(); return; }
   if (a === "finish") return finishWorkout();
+  // Top "Finish": one place to save, at the bottom with the notes (UX audit, 9 Dec 2026)
+  if (a === "finish-jump"){ const f = document.getElementById("finish"); if (f){ f.scrollIntoView({behavior: "smooth", block: "center"}); const b = f.querySelector('[data-act="finish"]'); if (b) b.focus({preventScroll: true}); } else finishWorkout(); return; }
   if (a === "discard"){ S.sheet = {kind:"confirm", title:"Discard this workout?", text:"Nothing from this session will be saved.", yes:"Discard workout", danger:true, run: () => { clearDraft(); S.timer = null; keepAwake(); S.view = "workouts"; S.sub = null; }}; S.forceRender = true; return render(); }
   if (a === "confirm-yes"){ const run = S.sheet.run; S.sheet = null; if (run) await run(); S.forceRender = true; render(); return; }
   if (a === "sheet-close") return closeSheet();

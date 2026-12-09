@@ -1780,6 +1780,21 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(!PT.w.eval(`memo.load("probe", 60000)`), "kept gym info is wiped (sign-out and account deletion call this)");
   PT.w.close();
 
+  /* ===== UX audit (9 Dec 2026): one save button, finger-sized controls ===== */
+  step = "ux-audit";
+  let UX = await signIn("asha@test.in", "secret2"); await sleep(300);
+  UX.w.eval(`S.draft = newDraft(prog().days[0].id); S.view = "log"; S.forceRender = true; render();`);
+  check(UX.$$('[data-act="finish"]').length === 1 && !!UX.$('[data-act="finish-jump"]'), "the workout has one save button; the top one says Finish and goes to it");
+  await UX.click('[data-act="finish-jump"]', "top Finish button");
+  check(UX.w.document.activeElement && UX.w.document.activeElement.dataset.act === "finish" && !!UX.w.S.draft, "Finish takes you to Save workout without saving yet");
+  const af = UX.w.eval("!!S.ui.autofill"); await UX.click('[data-act="autofill"]', "the whole auto-fill row is the switch");
+  check(UX.w.eval("!!S.ui.autofill") !== af && UX.$('[data-act="autofill"]').classList.contains("togglerow"), "tapping the auto-fill row switches it");
+  UX.w.eval(`S.draft.exercises.push({base: "Side plank", performedAs: "Side plank", type: "time", sets: [{label: "1", reps: "", kg: "", done: false}]}); S.forceRender = true; render();`);
+  const xi = UX.w.eval("S.draft.exercises.length - 1");
+  check(UX.$(`#k-${xi}-0`) && UX.$(`#k-${xi}-0`).hidden, "a plank with no weight has no empty Kg box");
+  UX.w.eval("clearDraft(); S.view = 'today'; S.forceRender = true; render();");
+  UX.w.close();
+
   /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each
      kind of user, and checks something visible happened (screen change, message, sheet, saved record, link or
      file picker, focus). A tap that changes nothing is a dead button. ===== */

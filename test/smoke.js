@@ -1753,8 +1753,9 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await sleep(1700);
   check(/waiting to sync|syncing/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar says it's still on its way");
   const callNow = () => (fb._docs.get("trainers/u_coach/calls/u_asha_" + PT.w.eval("weekKey()")) || {}).outcome || null, cBefore = callNow();
-  t0 = Date.now(); await PT.w.eval(`saveCall("u_asha", "msg")`);
-  check(Date.now() - t0 < 1000 && callNow() !== cBefore, "a call outcome is saved (or cleared) without waiting");
+  const outc = cBefore === "called" ? "lost" : "called";
+  t0 = Date.now(); await PT.w.eval(`saveCall("u_asha", "${outc}")`); await sleep(50);
+  check(Date.now() - t0 < 1000 && callNow() !== cBefore, "a call outcome is saved without waiting" + (callNow() === outc && Date.now() - t0 < 1000 ? "" : ` (took ${Date.now() - t0} ms, before ${cBefore}, now ${callNow()})`));
   SHARED.lag = 0; await sleep(4200);
   check(!/waiting to sync/i.test(PT.$("#sbar") ? PT.$("#sbar").textContent : ""), "the save bar clears once the server answers");
   const nFailed = () => PT.w.eval("sqFailed().length");
@@ -1787,7 +1788,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(UX.$$('[data-act="finish"]').length === 1 && !!UX.$('[data-act="finish-jump"]'), "the workout has one save button; the top one says Finish and goes to it");
   UX.w.Element.prototype.scrollIntoView = function(){ UX.w.__sv = this.id; };
   await UX.click('[data-act="finish-jump"]', "top Finish button");
-  check(UX.w.__sv === "finish" && !!UX.w.S.draft && UX.w.S.view === "log", "Finish takes you to Save workout without saving yet");
+  check(UX.w.__sv === "finish" && UX.w.eval("!!S.draft && S.view === 'log'"), "Finish takes you to Save workout without saving yet");
   const af = UX.w.eval("!!S.ui.autofill"); await UX.click('[data-act="autofill"]', "the whole auto-fill row is the switch");
   check(UX.w.eval("!!S.ui.autofill") !== af && UX.$('[data-act="autofill"]').classList.contains("togglerow"), "tapping the auto-fill row switches it");
   UX.w.eval(`S.draft.exercises.push({base: "Side plank", performedAs: "Side plank", type: "time", sets: [{label: "1", reps: "", kg: "", done: false}]}); S.forceRender = true; render();`);

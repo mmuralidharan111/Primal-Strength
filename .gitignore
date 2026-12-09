@@ -3,3 +3,4 @@ android/
 *.apk
 www/vendor/
 firestore-debug.log
+firebase-debug.log

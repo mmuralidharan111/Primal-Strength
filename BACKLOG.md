@@ -4,11 +4,16 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Next builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; "go" given 7 Dec 2026)
+## Next build (agreed 15 Dec 2026; not started, waiting for Manas's "go")
+- **Next block** (section "Next block" below): repeat as is, repeat with changes (weight +% / +kg / from what they lifted, +1 rep, +1 set, length, deloads, preview), new block from this one, rule-based exercise suggestions, block summary, "Blocks ending" list.
+- **"20 details" 1, 2, 3**: Undo instead of "This can't be undone"; back gesture on iPhone / web closes sheets; swipe down to close sheets.
+- Release needs: probably no database rules change (confirm when building); nothing needed from Manas.
+
+## Earlier builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; "go" given 7 Dec 2026)
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.
 - **Build 11 (trainer money and coaching tools):** RELEASED as build-74 (see Built). Items 1–4 below: session packs; trainer-saved templates; share a workout on WhatsApp; volume trend in the radar. Changes the database rules (published automatically on release).
 
-### "20 details" check (video, 9 Dec 2026) — 1, 2, 3 AGREED for the next build (Manas, 9 Dec 2026); 4–6 not agreed
+### "20 details" check (video, 9 Dec 2026) — 1, 2, 3 AGREED for the next build (Manas, 9 Dec 2026; confirmed 15 Dec 2026); 4–6 not agreed
 Already in the app: optimistic updates (speed pass), stale-while-revalidate (phone cache + memo), bigger tap targets (UX audit), safe-area insets, tabular numbers, balanced headlines, idempotency keys (payment ids, fixed ids for check-ins, points and attendance; receipt numbers in a transaction), password autofill. Not relevant: command menu and shortcut hints (phone app; maybe later for the gym desk PC), pre-rendering (one-page app), one-time-code autofill (no SMS codes), Amazon safe triangle (no hover menus), smooth "squircle" corners (only newest Chrome), interruptible animations (the few animations are CSS and already interruptible).
 Worth doing:
 1. Undo instead of "This can't be undone": deleting a workout, cardio session or check-in happens at once with an Undo button on the message for a few seconds.
@@ -45,7 +50,7 @@ Trainers and gyms upload an athlete's member details, health information, traini
 - Needs from Manas: sample export files from Trainerize and any other app his trainers or gym use, made with a test account (not real members' health data).
 - Database rules change (new holding collection; trainer writes only for their own athletes or gym members; only the athlete accepts).
 
-### Next block: repeat or build on a finished block (Manas, 15 Dec 2026; not agreed for a build yet)
+### Next block: repeat or build on a finished block (Manas, 15 Dec 2026) — AGREED for the next build (15 Dec 2026)
 Today, when a block ends (`phaseOf` → "Block complete") the athlete sees "Ask your trainer for your next block" and the trainer rebuilds in the builder by hand.
 - **Trainer prompt:** "Blocks ending" on the Athletes screen (2 weeks before the end and after it) and a "Next block" button on the athlete's overview, opening a sheet `nextblk`. Self-coached athletes get the same sheet for themselves.
 - **Choices:** (1) Repeat as is; (2) Repeat with changes; (3) New block from this one: copy into the builder (`S.builder`) to add, remove or swap exercises. Start this Monday or next Monday; the old block is kept for comparison.

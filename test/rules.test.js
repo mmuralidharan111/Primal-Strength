@@ -555,6 +555,23 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("a stranger lists another person's workouts", () => getDocs(collection(mallory, "users/asha/sessions")));
   await deny("someone not signed in opens a workout by its id", () => getDoc(doc(anon, "users/asha/sessions/idor1")));
 
+  console.log("Error reports (build 12)");
+  {
+    const { serverTimestamp } = require("firebase/firestore");
+    const er = (x = {}) => ({at: serverTimestamp(), build: 80, where: "today", kind: "error", msg: "TypeError: x is undefined", stack: "at render (index.html:1:1)", client: "Android app", ...x});
+    await allow("signed-in person sends an error report", () => addDoc(collection(asha, "errors"), er()));
+    await deny("signed-out visitor sends an error report", () => addDoc(collection(env.unauthenticatedContext().firestore(), "errors"), er()));
+    await deny("error report with a made-up time", () => addDoc(collection(asha, "errors"), er({at: "2020-01-01"})));
+    await deny("error report with extra fields (e.g. an email)", () => addDoc(collection(asha, "errors"), er({email: "a@b.in"})));
+    await deny("error report with a very long message", () => addDoc(collection(asha, "errors"), er({msg: "x".repeat(301)})));
+    await deny("error report of an unknown kind", () => addDoc(collection(asha, "errors"), er({kind: "note"})));
+    await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), "errors/e1"), {at: new Date(), kind: "error", msg: "old"}); });
+    await deny("anyone reads error reports in the app", () => getDoc(doc(asha, "errors/e1")));
+    await deny("anyone lists error reports in the app", () => getDocs(query(collection(coach, "errors"), limit(5))));
+    await deny("anyone changes an error report", () => updateDoc(doc(asha, "errors/e1"), {msg: "changed"}));
+    await deny("anyone deletes an error report", () => deleteDoc(doc(gita, "errors/e1")));
+  }
+
   console.log("Deleting an account");
   await deny("stranger deletes a client's account", () => deleteDoc(doc(bob, "users/asha")));
   await deny("trainer deletes their client's account", () => deleteDoc(doc(coach, "users/asha")));

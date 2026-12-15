@@ -25,4 +25,4 @@ jobs:
       - name: Smoke test
         run: node test/smoke.js
       - name: Database rules tests (official Firestore emulator)
-        run: npx firebase emulators:exec --only firestore --project demo-primal "node test/rules.test.js"
+        run: npx firebase emulators:exec --only firestore --project demo-primal "node test/rules.test.js && node test/backup.test.js"

@@ -558,6 +558,20 @@ service cloud.firestore {
     }
 
     // Workout-completed alerts for a trainer
+    // Error reports from the app (build 12): technical only, no names, emails or health data. Anyone signed in may add
+    // one in this exact shape (time set by the server); nobody can read, change or delete them from the app. The weekly
+    // backup job (service account) summarises and clears them.
+    match /errors/{eid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['at', 'build', 'where', 'kind', 'msg', 'stack', 'client'])
+        && request.resource.data.keys().hasAll(['at', 'kind', 'msg'])
+        && request.resource.data.at == request.time
+        && request.resource.data.kind in ['error', 'promise', 'save', 'listen']
+        && request.resource.data.get('build', 0) is int
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 300
+        && textUpTo(request.resource.data, 'where', 40) && textUpTo(request.resource.data, 'stack', 600) && textUpTo(request.resource.data, 'client', 60);
+      allow read, update, delete: if false;
+    }
     match /trainers/{tid}/alerts/{aid} {
       allow read, update, delete: if isMe(tid);
       // A client can see and remove the alerts about their own workouts (used when deleting their account)

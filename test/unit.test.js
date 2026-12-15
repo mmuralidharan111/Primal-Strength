@@ -127,5 +127,45 @@ console.log("Database queries need no extra indexes (performance review, 9 Dec 2
   eq("the weekly race job's queries too", needsIndex(fs.readFileSync(__dirname + "/../tools/fetch-races.js", "utf8")), []);
 }
 
+console.log("Next block (build 12)");
+{
+  const prog = {name: "Strength", startDate: "2026-10-05", block: {weeks: 4, deload: [4]}, days: [
+    {id: "A", title: "Day A", ex: [{n: "Back squat", sets: 3, reps: "5", kg: 80, type: "load"}, {n: "Plank", sets: 3, reps: "30s", kg: null, type: "time"}, {n: "Leg extension", sets: 3, reps: "10-12", kg: 30, type: "load"}]}]};
+  const ses = (date, sq, ext) => ({date, day: "A", exercises: [
+    {base: "Back squat", performedAs: "Back squat", type: "load", sets: sq.map(([kg, reps]) => ({kg, reps, done: true}))},
+    {base: "Plank", performedAs: "Plank", type: "time", sets: [{kg: "", reps: "30", done: true}]},
+    ...(ext ? [{base: "Leg extension", performedAs: ext, type: "load", sets: [{kg: 30, reps: 10, done: true}]}] : [])]});
+  const sessions = [ses("2026-10-05", [[80, 5]], "Leg extension"), ses("2026-10-12", [[85, 5]], "Leg curl"), ses("2026-10-19", [[85, 5]]), ses("2026-10-26", [[90, 5], [92.5, 3]], "Leg curl"), ses("2026-11-20", [[200, 5]])];
+  const r = Core.blockReview(prog, sessions, null, "2026-12-15");
+  eq("block window is 4 weeks from the start", [r.from, r.to], ["2026-10-05", "2026-11-02"]);
+  eq("only workouts inside the block count", [r.done, r.planned], [4, 4]);
+  eq("squat: best working set of the last 2 weeks", r.rows[0].top, {kg: 92.5, reps: 3, date: "2026-10-26"});
+  eq("leg extension: swapped twice, skipped once", [r.rows[2].swapped, r.rows[2].skipped, r.rows[2].done], [2, 1, 1]);
+  eq("squat kept improving, so not stalled", r.rows[0].stalled, false);
+  const flat = [0, 7, 14, 21, 28].map(d => ses(Core.addDays("2026-10-05", d), [[80, 5]], "Leg extension"));
+  eq("same weight 5 weeks running: stalled", Core.blockReview({...prog, block: {weeks: 6}}, flat, null, "2026-12-15").rows[0].stalled, true);
+  eq("round weights to 2.5 kg from 20 kg", [Core.roundKg(88), Core.roundKg(86.4), Core.roundKg(13.4)], [87.5, 87.5, 13]);
+  eq("+10% on 80 kg = 87.5 kg", Core.raiseKg(80, 10, 0), 87.5);
+  eq("+2.5% on 20 kg still goes up one step", Core.raiseKg(20, 2.5, 0), 22.5);
+  eq("+2.5 kg on 80 kg", Core.raiseKg(80, 0, 2.5), 82.5);
+  eq("no weight stays no weight", Core.raiseKg(null, 10, 0), null);
+  eq("reps +1: 8 → 9, 10-12 → 11-13, 30s unchanged", [Core.raiseReps("8", 1), Core.raiseReps("10-12", 1), Core.raiseReps("30s", 1)], ["9", "11-13", "30s"]);
+  const n1 = Core.nextBlock(prog, r, {pct: 10, reps: 1, sets: 1, start: "2026-11-02"});
+  eq("next block: squat 80 → 87.5, reps 6, sets 4", [n1.days[0].ex[0].kg, n1.days[0].ex[0].reps, n1.days[0].ex[0].sets], [87.5, "6", 4]);
+  eq("next block: plank keeps no weight, reps unchanged", [n1.days[0].ex[1].kg, n1.days[0].ex[1].reps], [null, "30s"]);
+  eq("next block: name, number, start", [n1.name, n1.blockNo, n1.startDate], ["Strength (block 2)", 2, "2026-11-02"]);
+  eq("next block remembers the last block", [n1.past.length, n1.past[0].done, n1.past[0].ex], [1, 4, ["Back squat", "Plank", "Leg extension"]]);
+  eq("the old program is not changed", prog.days[0].ex[0].kg, 80);
+  const n2 = Core.nextBlock(prog, r, {fromLogs: true, add: 2.5});
+  eq("from what they lifted: 92.5 + 2.5 = 95", n2.days[0].ex[0].kg, 95);
+  const n3 = Core.nextBlock(prog, r, {pct: 10, per: {"A:0": {hold: true}, "A:2": {n: "Leg press", type: "load"}}});
+  eq("held exercise keeps its weight", n3.days[0].ex[0].kg, 80);
+  eq("swapped exercise starts with no weight", [n3.days[0].ex[2].n, n3.days[0].ex[2].kg, n3.days[0].ex[2].swappedFrom], ["Leg press", null, "Leg extension"]);
+  const stall = Core.blockReview({...prog, block: {weeks: 6}}, flat, null, "2026-12-15");
+  eq("a stalled exercise isn't raised unless asked", [Core.nextBlock({...prog, block: {weeks: 6}}, stall, {pct: 10}).days[0].ex[0].kg, Core.nextBlock({...prog, block: {weeks: 6}}, stall, {pct: 10, per: {"A:0": {raise: true}}}).days[0].ex[0].kg], [80, 87.5]);
+  eq("block length and deload weeks", (b => [b.weeks, b.deload])(Core.nextBlock(prog, r, {weeks: 6, deload: [3, 6, 9]}).block), [6, [3, 6]]);
+  eq("blocks in a row", [Core.blocksInARow(n1, "Back squat"), Core.blocksInARow(n1, "Leg press"), Core.blocksInARow(Core.nextBlock(n1, null, {}), "Back squat")], [2, 1, 3]);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

@@ -12,7 +12,8 @@ What runs the app, who controls it, how releases work, and what to do when somet
 | Signing key | Proves new versions come from us, so phones accept updates | Repo secret `ANDROID_KEYSTORE_B64`; Manas holds a backup copy | Manas. **If this key is lost, installed apps can't be updated; everyone must reinstall.** |
 | Website | Web version (also the iPhone option), download page, privacy policy | GitHub Pages: mmuralidharan111.github.io/Primal-Strength | Published by every release |
 | Database rules | Who may read and change what | `firestore.rules` in the repo | Published by every release (see 3) |
-| Rules key | Lets releases publish the rules and the weekly race job add races | Repo secret `FIREBASE_SERVICE_ACCOUNT` | Manas. Not created yet (see 3) |
+| Rules key | Lets releases publish the rules, the weekly backup copy the database (and the race job add races) | Repo secret `FIREBASE_SERVICE_ACCOUNT` | Manas. Set and verified 4 Dec 2026 (see 3) |
+| Backup password | Encrypts the weekly backups; needed to open one | Repo secret `BACKUP_KEY` + Manas's password manager | Manas. Without his copy, backups can't be opened (see 5) |
 
 **Business continuity:** at least one other trusted person should be able to get into GitHub and Firebase (as a second owner, not by sharing passwords), and know where the signing-key backup is. Write their name above.
 
@@ -63,24 +64,28 @@ The same secret switches on the weekly race job.
 
 ## 5. Backups and restore
 
-**Current state (honest):**
-- The free plan has no automatic database backups.
-- The app keeps unsent entries on each phone. Guest (no-login) users can save a backup file from the app.
-- **No restore has been tested yet.**
+**How it works (from build 12, chosen 15 Dec 2026: the free route):**
+- Every week (Monday 02:53 India time) the GitHub job **Weekly backup** (`.github/workflows/backup.yml`) copies every record in the database with `tools/backup.js` (all collections and sub-collections, values exactly as stored).
+- The copy is gzipped and **encrypted with the `BACKUP_KEY` secret** (AES-256), checked that it opens, and kept as the run's artifact for **90 days** (about 13 weekly copies). The repository is public, so the unencrypted copy is never uploaded; the job stops before copying anything if `BACKUP_KEY` isn't set.
+- Needs two repo secrets: `FIREBASE_SERVICE_ACCOUNT` (already set for the rules) and `BACKUP_KEY` (Manas's password; **he keeps a copy in his password manager: without it no backup can be opened**).
+- The run summary shows how many records were copied per collection, and the week's **error reports from phones** (see below).
+- Cost: each backup reads every record once (counts toward the free 50,000 reads a day; fine at today's size, check when the database passes ~30,000 records).
+- **What could be lost:** up to a week of changes. Phones keep unsent entries; guest (no-login) users can save their own backup file in the app.
 
-**Options, to decide:**
-1. **Move to the Blaze plan** for Firebase's daily backups (small cost at this size).
-2. **Weekly encrypted export** through GitHub Actions using `FIREBASE_SERVICE_ACCOUNT`, stored privately.
+**Check it's working (monthly, 2 minutes):** GitHub → Actions → Weekly backup: the last run is green and its summary says "records copied". A red run sends GitHub's failure email.
 
-**Restore test (do once a backup exists, then every 3 months):**
-1. Restore into a separate test Firebase project with made-up data.
-2. Check sign-ins, member balances and payment totals match.
-3. Note how long it took.
+**Restore (a Claude Code session does this; Manas gives the password):**
+1. Download the artifact `primal-backup-YYYY-MM-DD` from the run (GitHub → Actions → Weekly backup → the run → Artifacts) and unzip it.
+2. Decrypt: `BACKUP_KEY='…' openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 -pass env:BACKUP_KEY -in primal-backup-YYYY-MM-DD.json.gz.enc | gunzip > backup.json`
+3. **First restore into the emulator** and look: `npx firebase emulators:start --only firestore --project demo-restore`, then in another terminal `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_PROJECT=demo-restore node tools/backup.js restore backup.json`.
+4. Only then, to the live database: `FIREBASE_SERVICE_ACCOUNT="$(cat key.json)" node tools/backup.js restore backup.json --to-live`. This writes every record from the backup over the live one (records created after the backup are kept, not deleted). Delete `backup.json` and the key afterwards.
 
-A downloaded backup file isn't proof until a restore has worked.
+**Restore test:** automatic. Every build runs `test/backup.test.js` on the emulator with made-up records: export, encrypt, wrong password refused, decrypt, wipe, restore, and every record must come back exactly. A real-data drill (step 3 above with the latest backup) every 3 months is still a good habit.
+
+**Error reports (build 12):** when something breaks on a phone, the app sends a short technical note to the `errors` collection (what went wrong, screen, build, kind of phone; never names, emails, ids or health data; at most 5 a day per phone). Nobody can read them in the app. The weekly backup job lists them in its run summary and deletes those older than 28 days.
 
 **Targets to agree with the gym** (suggestions):
-- **How much recent work could be lost:** up to 1 day.
+- **How much recent work could be lost:** up to 1 week (daily needs the Blaze plan's backups).
 - **How long the app can be down:** up to 1 day. Staff use paper meanwhile.
 
 ## 6. Handing over to another developer

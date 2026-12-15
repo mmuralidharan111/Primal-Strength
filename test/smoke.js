@@ -279,6 +279,51 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await A.click('[data-act="tab"][data-v="squad"]'); check(A.text().includes("need an account"), "Squad explains accounts are needed offline");
   await A.click('[data-act="tab"][data-v="progress"]'); check(A.text().includes("Lifts"), "progress renders after a workout");
   await A.click('[data-act="settings"]', "open settings"); check(A.text().includes("Android app"), "settings explains accounts need the Android app");
+
+  step = "b12-undo";
+  await A.click('[data-act="tab"][data-v="body"]');
+  { const n0 = A.w.eval("S.data.body.length"), del = A.$('[data-act="del"][data-col="body"]');
+    check(n0 > 0 && !!del, "a check-in to delete");
+    await A.click(del, "delete a check-in (no 'can't be undone' question)");
+    check(A.w.eval("S.data.body.length") === n0 - 1 && !A.$(".scrim"), "check-in deleted at once, no confirmation sheet");
+    const tb = A.w.document.querySelector("#toast:not([hidden]) [data-undo]");
+    check(!!tb && /deleted/i.test(A.w.document.getElementById("toast").textContent), "message says it was deleted, with an Undo button");
+    if (tb){ tb.dispatchEvent(new A.w.MouseEvent("click", {bubbles: true})); await sleep(200); }
+    check(A.w.eval("S.data.body.length") === n0, "Undo puts the check-in back");
+    check(!A.w.document.documentElement.innerHTML.includes("This can't be undone"), "no 'This can't be undone' left on the screen"); }
+
+  step = "b12-back";
+  await A.click('[data-act="tab"][data-v="cardio"]');
+  check(A.w.eval("BackG.on"), "a screen away from Today keeps a Back step in the browser history");
+  A.w.history.back(); await sleep(250);
+  check(A.w.eval("S.view") === "today", "browser Back / iPhone swipe back goes to Today instead of leaving the app");
+  await A.click('[data-act="tab"][data-v="workouts"]'); await A.click('[data-act="openday"]', "open a workout overview");
+  await A.click('[data-act="swap-prog"]', "open a sheet"); check(!!A.$(".scrim"), "sheet open");
+  A.w.history.back(); await sleep(250);
+  check(!A.$(".scrim") && A.w.eval("S.sub") != null, "Back closes the sheet first, the overview stays");
+  A.w.history.back(); await sleep(250);
+  check(A.w.eval("S.sub") == null, "Back again leaves the overview");
+  A.w.eval("openSheet({kind: 'info', title: 'Swipe test', text: 'x'})"); await sleep(50);
+  { const sh = A.$(".scrim > .sheet"), T0 = (y) => ({identifier: 1, target: sh, clientX: 100, clientY: y});
+    const fire = (type, y) => { const e = new A.w.Event(type, {bubbles: true, cancelable: true}); e.touches = type === "touchend" ? [] : [T0(y)]; e.changedTouches = [T0(y)]; sh.dispatchEvent(e); };
+    sh.getBoundingClientRect = () => ({top: 300, left: 0, right: 400, bottom: 800, width: 400, height: 500});
+    fire("touchstart", 310); fire("touchmove", 330); fire("touchmove", 420); fire("touchmove", 460); fire("touchend", 460); await sleep(300);
+    check(!A.$(".scrim"), "swiping a sheet down closes it"); }
+
+  step = "b12-next-block-self";
+  A.w.eval("S.profile.program.startDate = addDays(mondayOf(today()), -84); S.profile.settings.startDate = S.profile.program.startDate; S.forceRender = true; render();");
+  await A.click('[data-act="tab"][data-v="workouts"]');
+  check(A.text().includes("Block complete") && !!A.$('[data-act="nb-open"]'), "a self-coached athlete is offered 'Plan my next block' when the block ends");
+  await A.click('[data-act="nb-open"]', "plan my next block");
+  check(A.$(".sheet") && A.$(".sheet").textContent.includes("Workouts done") && A.$(".sheet").textContent.includes("What next?"), "next block sheet shows how the block went and the choices");
+  { const before = A.w.eval("JSON.stringify(prog().days.map(d => d.ex.map(e => e.kg)))");
+    await A.click('[data-act="nb-pct"][data-v="10"]', "+10% weight");
+    await A.click('[data-act="nb-reps"][data-v="1"]', "+1 rep");
+    check(A.$$(".sheet table tr").length > 3, "preview table of old and new targets");
+    await A.click('[data-act="nb-save"]', "start the next block"); await sleep(200);
+    const P = JSON.parse(A.w.eval("JSON.stringify({n: prog().name, no: prog().blockNo, past: (prog().past || []).length, start: prog().startDate})"));
+    check(P.no === 2 && /\(block 2\)$/.test(P.n) && P.past === 1 && P.start >= A.w.eval("mondayOf(today())"), "next block saved: block 2, last block remembered, starts this week or later");
+    check(A.w.eval("JSON.stringify(prog().days.map(d => d.ex.map(e => e.kg)))") !== before || before.indexOf("null") >= 0, "weights changed (or there were none to raise)"); }
   step = "start-over";
   await A.click('[data-act="ask-reset"]', "start over button");
   await A.click('[data-act="confirm-yes"]', "confirm start over"); await sleep(300);
@@ -476,6 +521,31 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   const prog = fb._docs.get("users/u_asha").program;
   check(prog && prog.byTrainer && prog.name === "Asha Block 1" && prog.block.weeks === 6 && prog.block.deload[0] === 4, "program saved with block settings");
   check(prog && prog.days.length === 2 && prog.days[0].ex[0].n === "Back squat" && prog.days[0].ex[0].kg === 60, "program days and targets saved");
+
+  step = "b12-next-block-trainer";
+  await T.click('[data-act="ctab"][data-v="program"]');
+  await T.click('[data-act="nb-open"]', "trainer opens 'Plan the next block'");
+  check(!!T.$(".sheet") && T.$(".sheet").textContent.includes("Back squat"), "next block sheet lists the athlete's exercises");
+  await T.click('[data-act="nb-pct"][data-v="10"]', "+10% for every exercise");
+  check(T.$(".sheet").textContent.includes("65 kg"), "preview: squat 60 kg → 65 kg (+10%, rounded to 2.5 kg)");
+  await T.click('[data-act="nb-hold"][data-k="A:0"]', "hold the squat");
+  check(!T.$(".sheet").textContent.includes("65 kg"), "holding an exercise keeps its weight");
+  await T.click('[data-act="nb-hold"][data-k="A:0"]', "raise it again");
+  await T.click('[data-act="nb-edit"]', "edit in the builder first");
+  check(T.w.eval("S.view") === "builder" && T.w.eval("S.builder.p.days[0].ex[0].kg") === 65 && /\(block 2\)/.test(T.w.eval("S.builder.p.name")), "builder opens with the next block filled in");
+  await T.click('[data-act="b-cancel"]', "leave the builder"); await T.click('[data-act="confirm-yes"]', "without saving");
+  check(fb._docs.get("users/u_asha").program.name === "Asha Block 1", "nothing saved until the trainer saves");
+
+  step = "b12-error-reports";
+  { const n0 = [...fb._docs.keys()].filter(k => k.startsWith("errors/")).length;
+    T.w.eval(`reportError("error", "Missing permission for users/h9ns9qHnc9OvNRqm4W4SI2WCaXR2/sessions (asha@example.com) 9876543210", "at x (https://localhost/index.html:12:3)")`);
+    T.w.eval(`reportError("error", "Missing permission for users/h9ns9qHnc9OvNRqm4W4SI2WCaXR2/sessions (asha@example.com) 9876543210", "")`);
+    await sleep(100);
+    const es = [...fb._docs.entries()].filter(([k]) => k.startsWith("errors/")).map(([, v]) => v);
+    check(es.length === n0 + 1, "an error report is sent once, not repeated");
+    const e = es[es.length - 1] || {};
+    check(e.kind === "error" && e.msg === "Missing permission for users/[id]/sessions ([email]) [n]" && /browser|app/.test(e.client), "the report has no email, account id or number in it");
+    check(Object.keys(e).every(k => ["at", "build", "where", "kind", "msg", "stack", "client"].includes(k)), "the report holds only the allowed fields"); }
 
   step = "templates-and-notes";
   await T.click('[data-act="ctab"][data-v="notes"]', "notes tab");

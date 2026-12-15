@@ -1,0 +1,59 @@
+# Weekly backup of the whole database (build 12). Copies every record with tools/backup.js, then gzips and encrypts
+# the copy with the BACKUP_KEY secret (AES-256, password only Manas holds) and keeps it as a run artifact for 90 days.
+# The repository is public: the copy is only ever uploaded encrypted, and the job stops before copying anything if
+# BACKUP_KEY isn't set. The run summary also lists the error reports phones sent that week (and clears old ones).
+# Restoring: docs/HANDBOOK.md section 5.
+name: Weekly backup
+on:
+  schedule:
+    - cron: "23 21 * * 0"   # Sundays 21:23 UTC = Mondays 02:53 in India
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: Check the secrets are set
+        env:
+          HAS_KEY: ${{ secrets.BACKUP_KEY != '' }}
+          HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "::error title=Backup not made::The BACKUP_KEY secret isn't set (GitHub → Settings → Secrets and variables → Actions). Nothing was copied."; exit 1; fi
+          if [ "$HAS_SA" != "true" ]; then echo "::error title=Backup not made::The FIREBASE_SERVICE_ACCOUNT secret isn't set."; exit 1; fi
+      - name: Copy the database
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          umask 077
+          node tools/backup.js export "$RUNNER_TEMP/backup.json" --clear-errors
+      - name: Encrypt the copy
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          umask 077
+          set -o pipefail
+          D=$(date -u +%Y-%m-%d)
+          mkdir -p "$RUNNER_TEMP/out"
+          gzip -9 -c "$RUNNER_TEMP/backup.json" | openssl enc -aes-256-cbc -pbkdf2 -iter 250000 -salt -pass env:BACKUP_KEY -out "$RUNNER_TEMP/out/primal-backup-$D.json.gz.enc"
+          shred -u "$RUNNER_TEMP/backup.json" || rm -f "$RUNNER_TEMP/backup.json"
+          ( set +o pipefail; openssl enc -d -aes-256-cbc -pbkdf2 -iter 250000 -pass env:BACKUP_KEY -in "$RUNNER_TEMP/out/primal-backup-$D.json.gz.enc" | gunzip | head -c 40 | grep -q '"format":"primal-backup-1"' )
+          echo "Encrypted copy: primal-backup-$D.json.gz.enc ($(du -h "$RUNNER_TEMP/out/primal-backup-$D.json.gz.enc" | cut -f1)), checked it opens with the key." >> "$GITHUB_STEP_SUMMARY"
+          echo "DAY=$D" >> "$GITHUB_ENV"
+      - name: Keep the encrypted copy for 90 days
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: primal-backup-${{ env.DAY }}
+          path: ${{ runner.temp }}/out/*.enc
+          retention-days: 90
+          if-no-files-found: error

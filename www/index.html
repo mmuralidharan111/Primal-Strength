@@ -122,6 +122,10 @@ a.btn{text-decoration:none}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600;min-width:0}
 label.f input,label.f select,label.f textarea{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;font-size:16px;color:var(--ink);width:100%;font-weight:400}
 textarea{resize:vertical;min-height:64px}
+/* iPhone Safari draws date/time boxes natively: ignores padding and width and centres the text. Reset so they match every other box. */
+input[type=date],input[type=time],input[type=month],input[type=datetime-local]{-webkit-appearance:none;appearance:none;box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;min-height:44px;line-height:1.25;text-align:left;font-family:inherit}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=month]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.25em}
+input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{padding:0}
 .seg{display:flex;gap:4px;flex-wrap:wrap}
 .seg button{min-width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:600}
 .seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -254,6 +258,8 @@ nav.tabs button svg.troopicon{width:30px}
 #sbar .sb.good{background:var(--good-soft);border-color:color-mix(in srgb,var(--good) 40%,transparent);justify-content:center}
 #sbar .sb .btn{min-height:0;padding:6px 12px;flex:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:50;font-size:15px;max-width:calc(100% - 32px)}
+.toast.undo{display:flex;align-items:center;gap:14px;padding:4px 6px 4px 18px}.toast.undo[hidden]{display:none}
+.undobtn{min-height:44px;min-width:64px;padding:0 14px;border:0;border-radius:999px;background:var(--cta,#F5C518);color:#1A1600;font-weight:700;font-size:15px}
 /* week strip */
 .strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .strip div{background:var(--sunk);border-radius:10px;padding:6px 2px;text-align:center;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -1700,7 +1706,26 @@ function setHTML(el, html){
 function toast(msg){
   let el = document.getElementById("toast");
   if (!el){ el = document.createElement("div"); el.id = "toast"; el.className = "toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
-  el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2600);
+  el.textContent = msg; el.hidden = false; el.classList.remove("undo"); clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2600);
+}
+// "Deleted · Undo": the delete happens at once; Undo puts it back. `done` runs when the chance to undo has passed (e.g. remove a file for good).
+const UNDO_MS = 6000;
+let undoNow = null;
+function undoToast(msg, undo, done){
+  if (undoNow) undoNow.finish();
+  let el = document.getElementById("toast");
+  if (!el){ el = document.createElement("div"); el.id = "toast"; el.className = "toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
+  const b = document.createElement("button"); b.type = "button"; b.className = "undobtn"; b.textContent = "Undo"; b.dataset.undo = "1";
+  const t = document.createElement("span"); t.textContent = msg;
+  el.replaceChildren(t, b); el.classList.add("undo"); el.hidden = false; clearTimeout(toastT);
+  const u = {over: false, finish(){ if (u.over) return; u.over = true; if (undoNow === u) undoNow = null; try { done && done(); } catch(e){} }};
+  undoNow = u;
+  b.addEventListener("click", async ev => {
+    ev.stopPropagation(); if (u.over) return; u.over = true; undoNow = null; clearTimeout(toastT); el.hidden = true; el.classList.remove("undo");
+    try { await undo(); toast("Put back."); } catch(e){ toast("Couldn't put it back."); }
+    S.forceRender = true; render();
+  });
+  toastT = setTimeout(() => { el.hidden = true; el.classList.remove("undo"); u.finish(); }, UNDO_MS);
 }
 const I = {
   star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
@@ -1811,7 +1836,7 @@ function render(){
   }
   html += timerHTML() + wtHTML() + sheetHTML();
   setHTML(app, html);
-  applyBusy(); oneAccent();
+  applyBusy(); oneAccent(); backGuard(); sheetSwipe();
 }
 /* One accent per screen (Von Restorff): in the main screen and in an open sheet, only the main action keeps its
    colour: the first yellow (primary) button, or, where there is none, the first blue one. Every other coloured
@@ -1832,7 +1857,7 @@ function oneAccent(){
    can't keep data offline at all is told once. */
 const Net = {err: null, noOffline: null};
 const NET_WHAT = {account: "your account", you: "your training log", gym: "the gym's records", athletes: "your athletes"};
-function listenErr(what){ return e => { console.warn("listener", what, e); Net.err = {what, code: (e && e.code) || "error"}; sbarRender(); }; }
+function listenErr(what){ return e => { console.warn("listener", what, e); reportError("listen", `${what} stopped: ${(e && e.code) || "error"}`, "", "listen"); Net.err = {what, code: (e && e.code) || "error"}; sbarRender(); }; }
 function netOk(){ if (Net.err && Net.err.what === "account"){ Net.err = null; sbarRender(); } }
 function netParts(){
   const out = []; if (!Cloud.user) return out;
@@ -2042,7 +2067,7 @@ function viewWorkouts(){
   const st = weekStats(pw), doneIds = st.sessions.map(s => s.day), nw = nextWorkout();
   let out = `<div class="row between" style="align-items:flex-end"><div><span class="eyebrow">${esc(prog().name || "Your program")}</span><h1>Workouts</h1>${trainerManaged() ? `<span class="muted small">Set by ${esc(Cloud.me.trainerName || "your trainer")}</span>` : ""}</div><button class="btn" data-act="wt-open">${I.clock.replace("<svg",'<svg width="18" height="18"')} Timer</button></div>`;
   out += `<button class="btn block" data-act="startday" data-d="+">${I.plus.replace("<svg",'<svg width="18" height="18"')} Start an empty workout</button>`;
-  if (weekOf(today()) > W) out += `<div class="banner info"><div><b>Block complete.</b> You finished all ${W} weeks. ${trainerManaged() ? "Ask your trainer for your next block." : "Start a new plan from Settings → Program, or repeat this one."}</div></div>`;
+  if (weekOf(today()) > W) out += `<div class="banner info"><div><b>Block complete.</b> You finished all ${W} weeks. ${trainerManaged() ? "Your trainer plans your next block." : "Repeat it, raise the weights or change exercises."}</div></div>${trainerManaged() ? "" : `<button class="btn primary block" data-act="nb-open">Plan my next block</button>`}`;
   out += weekNav(pw);
   prog().days.forEach(d => {
     const date = weekDayDate(pw, d);
@@ -2298,7 +2323,7 @@ function runPlaces(){
 }
 
 /* ============ Privacy: consent, age check, email verification, account deletion ============ */
-const CONSENT_V = 1, POLICY_V = "1.10";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
+const CONSENT_V = 1, POLICY_V = "1.11";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
 const SITE = "https://mmuralidharan111.github.io/Primal-Strength/";
 const PRIVACY_URL = SITE + "privacy.html", DELETE_URL = SITE + "delete-account.html";
 const VERIFY_FROM = "2026-11-07";      // accounts created from this date must confirm their email first
@@ -2802,6 +2827,7 @@ function sheetHTML(){
   const k = S.sheet.kind; let body = "";
   if (k === "auth"){ body = authSheet(); }
   else if (k === "pack"){ body = packSheet(); }
+  else if (k === "nextblk"){ body = nextBlockSheet(); }
   else if (k === "selftpl"){
     body = `<h2>Ready-made programs</h2><span class="muted small">General programs, not tailored to you. For a personal plan, use the questionnaire or work with a trainer.</span>
     ${tplOrder().map(t => `${t.head ? `<h3>${esc(t.head)}</h3>` : ""}<button class="wcard" data-act="selftpl-pick" data-v="${t.key}" ${t.head ? `data-head="${esc(t.head)}"` : ""} style="flex-direction:column;align-items:flex-start;gap:4px"><b>${esc(t.name)}</b><span class="small muted">${t.days.length} days a week · ${t.weeks} weeks · ${esc(t.goal)}</span><span class="small">${esc(t.desc)}</span></button>`).join("")}
@@ -2986,12 +3012,21 @@ async function saveRec(col, rec){
   if (isCloudClient()) return cloudSaveRec(col, rec);
   try { await Store.put({...rec, col}); } catch(e){ toast("Couldn't save on this device."); throw e; }
 }
-async function delRec(col, id){
+async function delRec(col, id, keepFile){
   const rec = S.data[col].find(r => r.id === id);
   S.data[col] = S.data[col].filter(r => r.id !== id);
   if (S.hist) S.hist.touch(col, id, true);
-  if (isCloudClient()){ cloudDelRec(col, id); if (rec && rec.fileId) Store.delFile(rec.fileId).catch(()=>{}); return; }
-  try { await Store.del(id); if (rec && rec.fileId) await Store.delFile(rec.fileId); } catch(e){ toast("Couldn't delete on this device."); }
+  const dropFile = () => rec && rec.fileId ? Store.delFile(rec.fileId).catch(()=>{}) : null;
+  if (isCloudClient()){ cloudDelRec(col, id); if (!keepFile) dropFile(); return rec; }
+  try { await Store.del(id); if (!keepFile) await dropFile(); } catch(e){ toast("Couldn't delete on this device."); }
+  return rec;
+}
+// Delete now, offer Undo for a few seconds. Attached files are removed only once Undo is no longer possible.
+const DEL_WORDS = {sessions: "Workout deleted", cardio: "Cardio session deleted", body: "Check-in deleted", dexa: "Scan deleted", reports: "Report deleted"};
+async function delWithUndo(col, id){
+  const rec = await delRec(col, id, true);
+  if (!rec) return;
+  undoToast(DEL_WORDS[col] || "Deleted", () => saveRec(col, rec), () => { if (rec.fileId && !S.data[col].some(r => r.id === id)) Store.delFile(rec.fileId).catch(()=>{}); });
 }
 let wakeLock = null;
 // The screen stays on whenever the app is open and in front. The Android app does this natively; this covers the web version.
@@ -3161,7 +3196,7 @@ async function onAppClick(ev, t){
   if (a === "rep-edit"){ const r = (S.data.reports || []).find(x => x.id === t.dataset.id); return openSheet({kind:"report", id:t.dataset.id, type: r ? r.type : "blood"}); }
   if (a === "rep-addrow"){ reportSheetCollect(); S.sheet.custom.push({name:"", unit:"", value:""}); S.forceRender = true; return render(); }
   if (a === "rep-save") return saveReport();
-  if (a === "rep-del"){ const id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this report?", text:"Its numbers and attached file will be removed.", yes:"Delete report", danger:true, run: () => delRec("reports", id)}; S.forceRender = true; return render(); }
+  if (a === "rep-del"){ const id = t.dataset.id; S.sheet = null; await delWithUndo("reports", id); S.forceRender = true; return render(); }
   if (a === "rep-metric"){ S.ui.rmetric = S.ui.rmetric || {}; S.ui.rmetric[t.dataset.t] = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "rep-file"){
     const r = (S.data.reports || []).find(x => x.id === t.dataset.id); if (!r) return;
@@ -3360,7 +3395,8 @@ async function onAppClick(ev, t){
   }
   if (a === "note-edit"){ S.noteEdit = t.dataset.id; S.forceRender = true; render(); window.scrollTo(0,0); return; }
   if (a === "note-cancel"){ S.noteEdit = null; S.forceRender = true; return render(); }
-  if (a === "note-del"){ const id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this note?", text:"This can't be undone.", yes:"Delete note", danger:true, run: () => notesRef().doc(id).delete().catch(() => toast("Couldn't delete the note."))}; S.forceRender = true; return render(); }
+  if (a === "note-del"){ const id = t.dataset.id, ref = notesRef().doc(id); const sn = await ref.get({source: "cache"}).catch(() => null) || await ref.get().catch(() => null); const data = sn && sn.exists ? sn.data() : null;
+    ref.delete().catch(() => toast("Couldn't delete the note.")); if (data) undoToast("Note deleted", () => { ref.set(data).catch(() => toast("Couldn't put the note back.")); }); S.forceRender = true; return render(); }
   if (a === "b-edit") return withCtx(() => hasProgram() ? startBuilder(prog()) : openSheet({kind:"btpl"}));
   if (a === "b-new") return openSheet({kind:"btpl"});
   if (a === "b-tpl"){
@@ -3371,8 +3407,11 @@ async function onAppClick(ev, t){
     if (v.startsWith("copy:") || mine) p.startDate = mondayOf(addDays(today(), 7));
     return startBuilder(p);
   }
-  if (a === "b-cancel"){ S.sheet = {kind:"confirm", title:"Leave without saving?", text:"Changes to this program will be lost.", yes:"Leave", danger:true, run: () => { const m = S.builder && S.builder.multi, me = S.builder && S.builder.self; S.builder = null; S.view = m ? "clients" : me ? "workouts" : "client"; }}; S.forceRender = true; return render(); }
+  if (a === "b-cancel"){ builderLeaveSheet(); S.forceRender = true; return render(); }
   if (a === "b-save") return saveBuilder();
+  if (a.startsWith("nb-") && a !== "nb-open" && a !== "nb-list") return nbAct(a, t);
+  if (a === "nb-open") return openSheet({kind: "nextblk", c: isTrainer() ? (S.cctx && S.cctx.uid) : null, mode: "change"});
+  if (a === "nb-list"){ S.ctab = "program"; openClient(t.dataset.id); return openSheet({kind: "nextblk", c: t.dataset.id, mode: "change"}); }
   if (a === "b-savetpl") return saveMyTemplate(S.builder.p);
   if (a === "p-savetpl") return withCtx(() => saveMyTemplate(prog()));
   if (a === "wo-share") return;
@@ -3555,12 +3594,12 @@ async function onAppClick(ev, t){
   if (a === "confirm-yes"){ const run = S.sheet.run; S.sheet = null; if (run) await run(); S.forceRender = true; render(); return; }
   if (a === "sheet-close") return closeSheet();
   if (a === "viewsession") return openSheet({kind:"session", id:t.dataset.id});
-  if (a === "ask-del-session"){ const id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this workout?", text:"It will be removed from your history and graphs.", yes:"Delete workout", danger:true, run: () => delRec("sessions", id)}; S.forceRender = true; return render(); }
-  if (a === "del"){ const col = t.dataset.col, id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this entry?", text:"This can't be undone.", yes:"Delete", danger:true, run: () => delRec(col, id)}; S.forceRender = true; return render(); }
+  if (a === "ask-del-session"){ const id = t.dataset.id; S.sheet = null; await delWithUndo("sessions", id); S.forceRender = true; return render(); }
+  if (a === "del"){ const col = t.dataset.col, id = t.dataset.id; if (S.sheet && S.sheet.kind !== "confirm") S.sheet = null; await delWithUndo(col, id); S.forceRender = true; return render(); }
   if (a === "dexa-new") return openSheet({kind:"dexa", id:null});
   if (a === "dexa-edit") return openSheet({kind:"dexa", id:t.dataset.id});
   if (a === "dexa-save") return saveDexa();
-  if (a === "ask-del-dexa"){ const id = t.dataset.id; S.sheet = {kind:"confirm", title:"Delete this scan?", text:"Its numbers and attached report will be removed.", yes:"Delete scan", danger:true, run: () => delRec("dexa", id)}; S.forceRender = true; return render(); }
+  if (a === "ask-del-dexa"){ const id = t.dataset.id; S.sheet = null; await delWithUndo("dexa", id); S.forceRender = true; return render(); }
   if (a === "dexa-file"){
     const d = S.data.dexa.find(x => x.id === t.dataset.id); if (!d) return;
     const blob = await Store.getFile(d.fileId).catch(() => null); if (!blob) return toast("The report file isn't on this device.");
@@ -3613,7 +3652,7 @@ app.addEventListener("click", ev => {
     slow = setTimeout(() => { if (!done) toast("Still working… check your internet connection"); }, 8000);
     stuck = setTimeout(() => { if (!done){ setBusy(key, false); toast("That's taking too long. Check your internet and try again."); } }, 25000);
   }
-  p.catch(e => { console.warn(e); toast("Something went wrong" + (e && e.code ? ` (${e.code})` : "") + ". Please try again."); })
+  p.catch(e => { console.warn(e); reportError("error", (e && (e.code || e.message)) || String(e), (e && e.stack) || "", "tap " + t.dataset.act); toast("Something went wrong" + (e && e.code ? ` (${e.code})` : "") + ". Please try again."); })
    .finally(() => { done = true; clearTimeout(show); clearTimeout(slow); clearTimeout(stuck); if (shown) setBusy(key, false); });
 });
 async function applySwap(v, type, always){
@@ -3730,16 +3769,76 @@ async function saveDexa(){
   S.sheet = null; S.forceRender = true; render(); toast("Scan saved");
 }
 
+function builderLeaveSheet(){ S.sheet = {kind:"confirm", title:"Leave without saving?", text:"Changes to this program will be lost.", yes:"Leave", danger:true, run: () => { const m = S.builder && S.builder.multi, me = S.builder && S.builder.self; S.builder = null; S.view = m ? "clients" : me ? "workouts" : "client"; }}; }
+/* ============ Back: Android's back button, iPhone's swipe back and the browser's Back button ============
+   One rule for all three: close the open sheet, else leave the workout (it stays saved as a draft), else go up
+   one level, else to the role's home screen. Only at home does Back leave the app. */
+const homeView = () => isGymSide() ? (isOwner() ? "owner" : "gcheck") : isTrainer() ? "clients" : "today";
+function signedInScreens(){ return S.ready && !(cloudOK() && (!Cloud.authKnown || !Cloud.user || !Cloud.me)) && !needsConsent() && !(S.view === "onboard" && S.ob); }
+function canGoBack(){
+  if (S.sheet) return true;
+  if (!signedInScreens()) return false;
+  if (isGymSide() && isDesk() && Hub.joined !== true) return false;
+  return S.view === "log" || !!S.sub || S.view !== homeView();
+}
+function appBack(){
+  if (!canGoBack()) return false;
+  if (S.sheet){ closeSheet(); return true; }
+  if (S.view === "log"){ saveDraft(); S.view = "today"; }
+  else if (S.view === "builder" && S.builder){ builderLeaveSheet(); }
+  else if (S.sub) S.sub = null;
+  else if (isTrainer() && S.view === "client") S.view = "clients";
+  else { S.view = homeView(); window.scrollTo(0, 0); }
+  S.forceRender = true; render(); return true;
+}
+/* Web and iPhone: while there is somewhere to go back to, the page keeps one extra history entry ("guard").
+   Swiping back / Back uses up the guard and we do appBack() instead of leaving; render() puts the guard back.
+   Nothing left to go back to: the guard is dropped, so the next Back leaves as usual. */
+const BackG = {on: false, leaving: false};
+function backGuard(){
+  if (NATIVE || !window.history || !history.pushState || BackG.leaving) return;
+  const want = canGoBack();
+  if (want && !BackG.on){ try { history.pushState({psBack: 1}, ""); BackG.on = true; } catch(e){} }
+}
+window.addEventListener("popstate", () => {
+  if (NATIVE || !BackG.on) return;
+  BackG.on = false;
+  if (!appBack()){ BackG.leaving = true; setTimeout(() => { BackG.leaving = false; }, 1500); try { history.back(); } catch(e){} return; }
+  backGuard();
+});
+/* Swipe down to close a sheet: drag from the grab handle or the top of the sheet, or anywhere once the sheet is
+   scrolled to the top. Not from sliders, text boxes or sideways swipes. Past 90 px (or a quick flick) it closes. */
+function sheetSwipe(){
+  const sh = app.querySelector(".scrim > .sheet"); if (!sh || sh.dataset.swipe) return;
+  sh.dataset.swipe = "1";
+  let y0 = 0, x0 = 0, t0 = 0, dy = 0, drag = false, ok = false;
+  sh.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1) { ok = false; return; }
+    const tg = e.target, top = tg.closest(".grab") || (e.touches[0].clientY - sh.getBoundingClientRect().top) < 56;
+    ok = !tg.closest("input, textarea, select, [contenteditable], .noswipe") && (top || sh.scrollTop <= 0);
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); dy = 0; drag = false;
+  }, {passive: true});
+  sh.addEventListener("touchmove", e => {
+    if (!ok) return;
+    const ddy = e.touches[0].clientY - y0, ddx = e.touches[0].clientX - x0;
+    if (!drag){ if (Math.abs(ddx) > Math.abs(ddy) || ddy < 8){ if (Math.abs(ddx) > 10 || ddy < -4) ok = false; return; } if (sh.scrollTop > 0){ ok = false; return; } drag = true; sh.style.transition = "none"; }
+    dy = Math.max(0, ddy); sh.style.transform = `translateY(${dy}px)`;
+    if (e.cancelable) e.preventDefault();
+  }, {passive: false});
+  const end = () => {
+    if (!drag){ ok = false; return; }
+    drag = false; ok = false;
+    const fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.6;
+    sh.style.transition = "transform .18s ease-out";
+    if (dy > 90 || fast){ sh.style.transform = "translateY(100%)"; setTimeout(() => { if (S.sheet) closeSheet(); }, 170); }
+    else sh.style.transform = "";
+  };
+  sh.addEventListener("touchend", end); sh.addEventListener("touchcancel", end);
+}
 /* ============ Android app shell ============ */
 function nativeSetup(){
   const App = NATIVE && NATIVE.Plugins && NATIVE.Plugins.App; if (!App) return;
-  App.addListener("backButton", () => {
-    if (S.sheet) return closeSheet();
-    if (S.view === "log"){ saveDraft(); S.view = "today"; S.forceRender = true; return render(); }
-    if (S.sub){ S.sub = null; S.forceRender = true; return render(); }
-    if (S.view !== "today"){ S.view = "today"; S.forceRender = true; render(); return window.scrollTo(0,0); }
-    App.exitApp();
-  });
+  App.addListener("backButton", () => { if (!appBack()) App.exitApp(); });
 }
 /* ============ Accounts + sync (Firebase) ============ */
 const FB_CONFIG = {
@@ -3881,13 +3980,36 @@ function sqFailed(){
   return SaveQ.failed;
 }
 function sqStore(){ lsSet("ps-failed:" + sqKey(), JSON.stringify(sqFailed().slice(-50))); lsSet("ps-pending:" + sqKey(), String(SaveQ.pending)); }
+/* ============ Error reports (build 12) ============
+   When something breaks on a phone, the app quietly sends a short technical note to the `errors` collection: what
+   went wrong, the screen, the build and the kind of phone. Never names, emails, ids, typed text or health data
+   (scrubErr removes anything that looks like an email, an id or a long number). At most 5 a day per phone, each
+   message once. Nobody can read them in the app; the weekly backup job summarises them for Manas. */
+const ErrLog = {seen: new Set()};
+function errClient(){
+  if (NATIVE) return "Android app";
+  const u = navigator.userAgent || "";
+  return /iPhone|iPad|iPod/.test(u) ? "iPhone or iPad browser" : /Android/.test(u) ? "Android browser" : /Windows/.test(u) ? "Windows browser" : /Mac OS/.test(u) ? "Mac browser" : "Other browser";
+}
+const scrubErr = t => String(t == null ? "" : t).replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, "[email]").replace(/(users|trainers|gyms|public|classes|challenges)\/[^\s/"']+/g, "$1/[id]")
+  .replace(/\b[A-Za-z0-9_-]{20,}\b/g, "[id]").replace(/\d{6,}/g, "[n]").replace(/https?:\/\/[^\s)]+?\/([^\s/)]+\.(?:js|html))/g, "$1");
+function reportError(kind, msg, stack, where){
+  try {
+    if (!cloudOK() || !Cloud.user || !msg) return;
+    const m = scrubErr(msg).slice(0, 300), k = kind + "|" + m; if (ErrLog.seen.has(k)) return; ErrLog.seen.add(k);
+    const day = "ps-errs:" + today(), n = +lsGet(day) || 0; if (n >= 5) return; lsSet(day, String(n + 1));
+    Cloud.db.collection("errors").add({at: ts(), build: APP_BUILD | 0, where: String(where || S.view || "").slice(0, 40), kind, msg: m, stack: scrubErr(stack).slice(0, 600), client: errClient()}).catch(() => {});
+  } catch(e){}
+}
+window.addEventListener("error", e => { if (e && e.message && !/^Script error/.test(e.message)) reportError("error", e.message, (e.error && e.error.stack) || `${e.filename || ""}:${e.lineno || ""}`); });
+window.addEventListener("unhandledrejection", e => { const r = e && e.reason; reportError("promise", (r && (r.code || r.message)) || String(r), (r && r.stack) || ""); });
 function trackSave(p, item){
   SaveQ.pending++; sqStore();
   clearTimeout(SaveQ.timer); SaveQ.timer = setTimeout(() => { if (SaveQ.pending){ SaveQ.shownWaiting = true; sbarRender(); } }, 1500);
   const done = () => { SaveQ.pending = Math.max(0, SaveQ.pending - 1); sqStore();
     if (!SaveQ.pending && SaveQ.shownWaiting){ SaveQ.shownWaiting = false; SaveQ.synced = Date.now(); setTimeout(sbarRender, 3200); } sbarRender(); };
   p.then(() => { if (item.bg) return done(); const f = sqFailed(), i = f.findIndex(x => x.col === item.col && x.id === item.id); if (i >= 0){ f.splice(i, 1); } done(); },
-    e => { if (item.bg){ done(); return; } const f = sqFailed(); if (!f.some(x => x.col === item.col && x.id === item.id && x.op === item.op)) f.push({...item, why: (e && e.code) || "error", at: today()}); done(); });
+    e => { reportError("save", `${item.op} ${item.col || ""} refused: ${(e && e.code) || "error"}`, "", "save"); if (item.bg){ done(); return; } const f = sqFailed(); if (!f.some(x => x.col === item.col && x.id === item.id && x.op === item.op)) f.push({...item, why: (e && e.code) || "error", at: today()}); done(); });
   return p;
 }
 async function retryFailed(){
@@ -3904,7 +4026,7 @@ async function retryFailed(){
    database refuses it Firestore puts the record back and we say so. Payments, receipt numbers, codes and anything
    inside a transaction still wait. */
 function bg(p, what){
-  return trackSave(Promise.resolve(p), {op: "bg", col: "", id: "", bg: true}).catch(e => { toast(`Couldn't save${what ? " " + what : ""}: ` + ((e && e.code) || "error")); throw e; });
+  return trackSave(Promise.resolve(p), {op: "bg", col: String(what || "").slice(0, 40), id: "", bg: true}).catch(e => { toast(`Couldn't save${what ? " " + what : ""}: ` + ((e && e.code) || "error")); throw e; });
 }
 const bgq = (p, what) => { bg(p, what).catch(() => {}); };
 // After a restart, writes queued from last time are still in Firestore's queue: show them until they're confirmed.
@@ -4109,7 +4231,7 @@ function viewClients(){
   ${(S.clients || []).length ? `<button class="btn blue block" data-act="gympick">🖥️ Gym screen — show athletes side by side</button><button class="btn block" data-act="mw-new">Send one workout to several athletes</button>` : ""}`;
   const cl = S.clients || [];
   if (!cl.length) return out + `<div class="empty">No athletes yet. Share your invite code to connect your first athlete.</div>`;
-  out += packRenewCard() + callListCard();
+  out += packRenewCard() + blocksEndingCard() + callListCard();
   out += cl.map(c => {
     const la = lastAlertFor(c.id); const unread = (S.alerts || []).filter(a => a.clientId === c.id && !a.read).length;
     const prog = c.program && c.program.byTrainer ? esc(c.program.name || "Program") : "No program from you yet";
@@ -4175,6 +4297,156 @@ function clientOverview(){
   if (last) out += `<p class="small muted" style="margin:0">Last workout ${shortDate(last.date)}.</p>`;
   return out;
 }
+/* ============ Next block (build 12): repeat a finished block, or build on it ============
+   Opened by the trainer (athlete's Program tab, "Blocks ending" on the Athletes screen) or by a self-coached athlete
+   (Workouts, when the block ends). The rules (what happened, new weights) live in Core.blockReview / Core.nextBlock;
+   this part is the sheet and the suggestions (which need the exercise library). Runs in the athlete's context. */
+const PAIN_MUSCLES = {"Lower back":["Lower back","Hamstrings"], "Upper back":["Upper back","Traps"], "Neck":["Traps"], "Shoulder":["Shoulders","Front shoulders","Side shoulders","Rear shoulders","Chest"],
+  "Elbow or wrist":["Biceps","Triceps","Forearms","Grip"], "Hip":["Glutes","Inner thighs"], "Knee":["Quads"], "Ankle or foot":["Calves"], "Chest":["Chest"]};
+const NB_GROUPS = ["Quads","Hamstrings","Glutes","Chest","Upper back","Lats","Shoulders","Core"];
+const nbStartOf = p => p.startDate || set_().startDate;
+// Weeks left in a trainer-set program from the athlete's record (for the Athletes screen, without opening each athlete)
+function blockEndOf(c){
+  const p = c && c.program; if (!p || !p.byTrainer || !Array.isArray(p.days) || !p.days.length) return null;
+  const start = p.startDate || (c.settings || {}).startDate, weeks = Math.round(+((p.block || {}).weeks) || (p.block && p.block.builtin === false ? 0 : 12));
+  if (!RX_DATE.test(start || "") || !weeks) return null;
+  return addDays(start, weeks * 7);
+}
+function blocksEndingCard(){
+  const rows = (S.clients || []).map(c => ({c, end: blockEndOf(c)})).filter(x => x.end && daysBetween(today(), x.end) <= 14 && daysBetween(x.end, today()) <= 60).sort((a, b) => a.end.localeCompare(b.end));
+  if (!rows.length) return "";
+  return `<section class="card flat"><h3>Blocks ending</h3><span class="small muted">Plan the next block: repeat it, raise the weights or change exercises.</span>
+  ${rows.map(({c, end}) => `<div class="row between" style="border-top:1px solid var(--line);padding-top:8px;flex-wrap:nowrap;gap:8px"><span style="min-width:0"><b>${esc(c.name || c.email || "Athlete")}</b> <span class="small muted">· ${end <= today() ? `ended ${shortDate(end)}` : `ends ${shortDate(end)}`}</span></span><button class="btn rowbtn" data-act="nb-list" data-id="${esc(c.id)}">Next block</button></div>`).join("")}</section>`;
+}
+function nbReview(){
+  const p = prog(), start = nbStartOf(p);
+  return Core.blockReview(p, S.data.sessions, start, today());
+}
+function nbPainAreas(rv){
+  const out = new Set();
+  S.data.sessions.forEach(s => { if (rv && s.date >= rv.from && s.date < rv.to && Array.isArray(s.pain)) s.pain.forEach(x => x && x.area && out.add(x.area)); });
+  return [...out];
+}
+// Why an exercise might change, and what it could change to
+function nbSuggest(rv){
+  const p = prog(), areas = nbPainAreas(rv), out = {};
+  (rv ? rv.rows : []).forEach(r => {
+    const def = (p.days[r.d] || {ex: []}).ex[r.e]; if (!def) return;
+    const why = [], mus = musclesOf(def.n);
+    if (r.stalled) why.push("No progress for 3+ weeks");
+    const hurt = areas.filter(a => (PAIN_MUSCLES[a] || []).some(m => mus.includes(m)));
+    if (hurt.length) why.push(`Pain reported (${hurt.join(", ").toLowerCase()})`);
+    if (r.of >= 3 && (r.swapped + r.skipped) / r.of >= 0.34) why.push(`Swapped or skipped ${r.swapped + r.skipped} of ${r.of} times`);
+    const n = Core.blocksInARow(p, def.n); if (n >= 2) why.push(`In the program ${n} blocks in a row`);
+    if (why.length) out[r.key] = {why, hurt: hurt.length > 0, alts: swapSuggestions(def, def.n, null, false).slice(0, 3)};
+  });
+  // Main muscle groups the program hardly trains (strength programs only)
+  const strength = p.days.flatMap(d => d.ex).filter(e => strengthType(e.type));
+  let add = [];
+  if (strength.length >= 4){
+    const has = new Set(strength.flatMap(e => musclesOf(e.n))), used = strength.map(e => equipClass(e.n));
+    const eq = used.sort((a, b) => used.filter(x => x === b).length - used.filter(x => x === a).length)[0];
+    const pain = new Set(areas.flatMap(a => PAIN_MUSCLES[a] || []));
+    add = NB_GROUPS.filter(g => !has.has(g) && !pain.has(g)).slice(0, 2).map(g => {
+      const c = LIB.filter(x => strengthType(x.type) && sportFits(x) && musclesOf(x.n).includes(g)).sort((a, b) => (equipClass(b.n) === eq) - (equipClass(a.n) === eq))[0];
+      if (!c) return null;
+      const di = p.days.reduce((best, d, i) => d.ex.length < p.days[best].ex.length ? i : best, 0);
+      return {g, n: c.n, type: c.type, d: di};
+    }).filter(Boolean);
+  }
+  return {per: out, add};
+}
+function nbOpts(sh){ return {pct: +sh.pct || 0, add: +sh.addKg || 0, fromLogs: !!sh.fromLogs, reps: +sh.reps || 0, sets: +sh.sets || 0, weeks: sh.weeks, deload: sh.deload, start: sh.start, per: sh.per || {},
+  addEx: (sh.addEx || []).map(a => ({d: a.d, def: {n: a.n, sets: 3, reps: "10", rest: 90, kg: null, type: a.type || "load"}}))}; }
+function nbBuild(sh, rv){
+  const o = nbOpts(sh);
+  if (sh.mode === "repeat") return Core.nextBlock(prog(), rv, {weeks: o.weeks, deload: o.deload, start: o.start, per: Object.fromEntries((rv ? rv.rows : []).map(r => [r.key, {hold: true}]))});
+  return Core.nextBlock(prog(), rv, o);
+}
+function nextBlockSheet(){
+  const sh = S.sheet;
+  if (sh.c && !(S.cctx && S.cctx.uid === sh.c)) return `<h2>Next block</h2><div class="empty">Loading…</div><button class="btn block" data-act="sheet-close">Close</button>`;
+  return withCtx(() => {
+    if (!hasProgram()) return `<h2>Next block</h2><div class="empty">There's no program to build on yet.</div><button class="btn block" data-act="sheet-close">Close</button>`;
+    const p = prog(), rv = nbReview(), win = Core.blockWindow(p, nbStartOf(p));
+    const mon = mondayOf(today()), starts = [...new Set([win && win.to > today() ? win.to : null, mon, addDays(mon, 7)].filter(Boolean))];
+    if (!sh.weeks) sh.weeks = (p.block && p.block.weeks) || 12;
+    if (!sh.deload) sh.deload = [...((p.block && p.block.deload) || [])];
+    if (!sh.start || !starts.includes(sh.start)) sh.start = starts[0];
+    const sug = nbSuggest(rv), np = nbBuild(sh, rv), who = sh.c ? ((clientDoc(sh.c) || {}).name || "your athlete") : "you";
+    const lifts = (rv ? rv.rows : []).filter(r => r.first && r.top && strengthType(r.type) && r.top.date > r.first.date).slice(0, 4);
+    const kgTxt = k => k == null || k === "" ? "–" : W(k);
+    let h = `<h2>Next block</h2><span class="small muted">${esc(p.name || "Program")} · ${blk().weeks} weeks from ${shortDate(nbStartOf(p))}${win ? (win.to <= today() ? `, ended ${shortDate(addDays(win.to, -1))}` : `, ends ${shortDate(addDays(win.to, -1))}`) : ""}</span>`;
+    if (rv) h += `<div class="grid3"><div class="stat"><b class="num">${rv.done}/${rv.planned}</b><span>Workouts done</span></div><div class="stat"><b class="num">${gameStats().pb.events.filter(e => e.date >= rv.from && e.date < rv.to).length}</b><span>Personal bests</span></div><div class="stat"><b class="num">${rv.planned ? Math.round(rv.done / rv.planned * 100) : 0}%</b><span>Of the plan</span></div></div>
+      ${lifts.length ? `<div class="small">${lifts.map(r => `<b>${esc(r.n)}</b> ${kgTxt(r.first.kg)} × ${+r.first.reps} → ${kgTxt(r.top.kg)} × ${+r.top.reps}`).join("<br>")}</div>` : ""}
+      <span class="small muted">From the workouts on this phone.</span>`;
+    const chips = (act, cur, list) => `<div class="chips">${list.map(([v, l]) => `<button class="chip ${String(cur) === String(v) ? "on" : ""}" data-act="${act}" data-v="${esc(String(v))}">${esc(l)}</button>`).join("")}</div>`;
+    h += `<div><div class="small muted" style="font-weight:600;margin-bottom:6px">What next?</div>${chips("nb-mode", sh.mode, [["repeat", "Repeat as is"], ["change", "Repeat with changes"], ["new", "New block from this one"]])}</div>`;
+    if (sh.mode !== "repeat"){
+      h += `<div><div class="small muted" style="font-weight:600;margin-bottom:6px">Weight, every exercise</div>${chips("nb-pct", sh.pct || 0, [[0, "Same"], [2.5, "+2.5%"], [5, "+5%"], [10, "+10%"]])}
+        ${chips("nb-kg", sh.addKg || 0, [[0, "+0 kg"], [1, "+1 kg"], [2.5, "+2.5 kg"], [5, "+5 kg"]])}
+        <label class="togglerow"><input type="checkbox" data-act="nb-logs" ${sh.fromLogs ? "checked" : ""}> <span class="small">Start from what ${sh.c ? "they" : "you"} actually lifted in the last 2 weeks</span></label></div>
+        <div class="grid2"><div><div class="small muted" style="font-weight:600;margin-bottom:6px">Reps</div>${chips("nb-reps", sh.reps || 0, [[0, "Same"], [1, "+1"], [2, "+2"]])}</div><div><div class="small muted" style="font-weight:600;margin-bottom:6px">Sets</div>${chips("nb-sets", sh.sets || 0, [[0, "Same"], [1, "+1"]])}</div></div>`;
+    }
+    h += `<div class="grid2"><div><div class="small muted" style="font-weight:600;margin-bottom:6px">Length</div>${chips("nb-weeks", sh.weeks, [...new Set([sh.weeks, 4, 6, 8, 12])].sort((a, b) => a - b).map(w => [w, w + " wk"]))}</div>
+      <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Starts</div>${chips("nb-start", sh.start, starts.map(d => [d, d === mon ? "This Monday" : d === addDays(mon, 7) ? "Next Monday" : shortDate(d)]))}</div></div>
+      <span class="small muted">Deload weeks: ${np.block.deload.length ? np.block.deload.join(", ") : "none"} (change them in the builder).</span>`;
+    // Preview, old → new, with suggestions
+    h += `<div class="tbl"><table><tr><th>Exercise</th><th>Now</th><th>Next</th><th></th></tr>`;
+    p.days.forEach((d, di) => {
+      h += `<tr><td colspan="4"><b>${esc(d.title || "Day " + d.id)}</b></td></tr>`;
+      d.ex.forEach((e, ei) => {
+        const key = d.id + ":" + ei, ne = np.days[di].ex[ei] || e, s = sug.per[key], x = (sh.per || {})[key] || {}, rr = (rv ? rv.rows : []).find(r => r.key === key) || {};
+        const held = sh.mode !== "repeat" && (x.hold || (rr.stalled && !x.raise)) && !x.n;
+        const show = z => `${z.sets}×${esc(z.reps)}${z.kg != null && z.kg !== "" ? " · " + kgTxt(z.kg) : ""}`;
+        h += `<tr><td style="white-space:normal">${esc(ne.n)}${x.n ? `<div class="small muted">was ${esc(e.n)}</div>` : ""}</td><td class="num">${show(e)}</td><td class="num">${show(ne)}</td>
+          <td>${sh.mode === "repeat" ? "" : x.n ? `<button class="btn rowbtn" data-act="nb-swap" data-k="${key}" data-n="">Undo</button>` : `<button class="btn rowbtn" data-act="nb-hold" data-k="${key}">${held ? "Raise" : "Hold"}</button>`}</td></tr>`;
+        if (s && sh.mode !== "repeat" && !x.n) h += `<tr><td colspan="4" style="white-space:normal"><span class="small"><b>${esc(s.why.join(" · "))}</b>${s.alts.length ? ". Try:" : ""}</span>${s.alts.length ? `<div class="chips" style="margin-top:4px">${s.alts.map(a => `<button class="chip" data-act="nb-swap" data-k="${key}" data-n="${esc(a.n)}">${esc(a.n)}</button>`).join("")}</div>` : ""}</td></tr>`;
+      });
+      (sh.addEx || []).filter(a => a.d === di).forEach(a => { h += `<tr><td>${esc(a.n)} <span class="pill good">New</span></td><td></td><td class="num">3×10</td><td><button class="btn rowbtn" data-act="nb-addex" data-n="${esc(a.n)}" data-d="${di}">Remove</button></td></tr>`; });
+    });
+    h += `</table></div>`;
+    const addLeft = sug.add.filter(a => !(sh.addEx || []).some(x => x.n === a.n));
+    if (sh.mode !== "repeat" && addLeft.length) h += `<div class="small"><b>Hardly trained:</b> ${addLeft.map(a => `${esc(a.g.toLowerCase())}`).join(", ")}. Add:</div><div class="chips">${addLeft.map(a => `<button class="chip" data-act="nb-addex" data-n="${esc(a.n)}" data-d="${a.d}" data-type="${esc(a.type)}">+ ${esc(a.n)} (${esc(p.days[a.d].title || "Day " + p.days[a.d].id)})</button>`).join("")}</div>`;
+    if (sh.mode !== "repeat") h += `<span class="small muted">Exercises with no progress are held at the same weight unless you tap Raise. A swapped exercise starts with no set weight: the first week finds it.</span>`;
+    h += sh.mode === "new" ? `<button class="btn primary block" data-act="nb-edit">Open in the program builder</button>` : `<button class="btn primary block" data-act="nb-save">Start the next block</button><button class="btn block" data-act="nb-edit">Edit in the builder first</button>`;
+    return h + `<button class="btn block" data-act="sheet-close">Cancel</button>`;
+  });
+}
+async function nbAct(a, t){
+  const sh = S.sheet; if (!sh || sh.kind !== "nextblk") return;
+  const v = t.dataset.v;
+  if (a === "nb-mode") sh.mode = v;
+  else if (a === "nb-pct") sh.pct = +v;
+  else if (a === "nb-kg") sh.addKg = +v;
+  else if (a === "nb-logs") sh.fromLogs = !sh.fromLogs;
+  else if (a === "nb-reps") sh.reps = +v;
+  else if (a === "nb-sets") sh.sets = +v;
+  else if (a === "nb-weeks") sh.weeks = +v;
+  else if (a === "nb-start") sh.start = v;
+  else if (a === "nb-hold"){ const k = t.dataset.k, x = (sh.per = sh.per || {})[k] = {...(sh.per[k] || {})}; const rr = withCtx(() => (nbReview() || {rows: []}).rows.find(r => r.key === k)) || {}; const held = x.hold || (rr.stalled && !x.raise); if (held){ x.hold = false; x.raise = true; } else { x.hold = true; x.raise = false; } }
+  else if (a === "nb-swap"){ const k = t.dataset.k, n = t.dataset.n; sh.per = sh.per || {}; sh.per[k] = {...(sh.per[k] || {}), n: n || null, type: n && LIBMAP[n] ? LIBMAP[n].type : undefined}; if (!n) delete sh.per[k].n; }
+  else if (a === "nb-addex"){ const n = t.dataset.n, d = +t.dataset.d; sh.addEx = sh.addEx || []; const i = sh.addEx.findIndex(x => x.n === n && x.d === d); if (i >= 0) sh.addEx.splice(i, 1); else sh.addEx.push({n, d, type: t.dataset.type || (LIBMAP[n] || {}).type || "load"}); }
+  else if (a === "nb-save" || a === "nb-edit"){
+    const np = withCtx(() => { const rv = nbReview(); return nbBuild(sh, rv); });
+    np.startDate = mondayOf(np.startDate || today());
+    if (a === "nb-edit"){
+      if (sh.c){ S.sheet = null; S.builder = {clientId: sh.c, p: {...np, byTrainer: true}}; }
+      else { S.sheet = null; S.builder = {self: true, p: {...np, byTrainer: false}}; }
+      S.view = "builder"; S.forceRender = true; render(); window.scrollTo(0, 0); return;
+    }
+    if (sh.c){
+      np.byTrainer = true;
+      bg(uref(sh.c).update({program: clean(np), programUpdatedAt: ts()}), "the next block");
+      S.sheet = null; S.ctab = "program"; S.forceRender = true; render();
+      return toast(`Next block saved: starts ${shortDate(np.startDate)}`);
+    }
+    np.byTrainer = false; S.profile.program = clean(np); Object.assign(S.profile.settings, {programChosen: true, startDate: np.startDate});
+    await persistProfile(); S.sheet = null; S.sub = null; S.forceRender = true; render();
+    return toast(`Your next block starts ${shortDate(np.startDate)}`);
+  }
+  S.forceRender = true; render();
+}
 function clientRetentionCard(){
   const c = clientDoc(S.cctx.uid) || {}, pub = (Social.tBoard || []).find(x => x.id === S.cctx.uid), r = pub ? riskOf(pub) : null;
   const pz = curPause(pauseList()), cb = comebackInfo(), ph = (c.settings || {}).phone, call = lastCall(Social.calls, S.cctx.uid);
@@ -4197,7 +4469,9 @@ function clientProgramView(){
   if (!hasProgram()) return `<section class="card"><span class="eyebrow">Program</span><h2>No program yet</h2><p class="small muted" style="margin:0">Build this athlete's first program from a template or from scratch.</p><button class="btn blue block" data-act="b-new">Create a program</button></section>`;
   let out = `<section class="card"><div class="row between"><div><span class="eyebrow">${mine ? "Set by you" : "Client's own program"}</span><h2>${esc(p.name || "Program")}</h2></div></div>
   <span class="muted small">${blk().weeks} weeks${(blk().deload||[]).length ? ` · deload week ${blk().deload.join(", ")}` : ""} · starts ${shortDate(startDate())}${p.cardioWeekly ? ` · ${p.cardioWeekly} cardio min/week` : ""}</span>
+  ${mine && weekOf(today()) >= blk().weeks - 1 ? `<div class="banner info"><div><b>${weekOf(today()) > blk().weeks ? "Block complete." : "Last weeks of the block."}</b> Plan what comes next: repeat it, raise the weights or change exercises.</div></div><button class="btn primary block" data-act="nb-open">Next block</button>` : ""}
   <div class="grid2"><button class="btn blue" data-act="b-edit">${mine ? "Edit program" : "Edit this program"}</button><button class="btn" data-act="b-new">New program</button></div>
+  ${mine && weekOf(today()) < blk().weeks - 1 ? `<button class="btn ghost" data-act="nb-open">Plan the next block</button>` : ""}
   <button class="btn ghost" data-act="p-savetpl">Save as my template</button></section>`;
   const cdoc = clientDoc(S.cctx.uid) || {}, cfirst = String(cdoc.name || "").split(/\s+/)[0];
   const oo = oneoffs().filter(o => o.date >= addDays(today(), -14)).sort((a, b) => a.date.localeCompare(b.date));

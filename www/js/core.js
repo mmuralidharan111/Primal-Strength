@@ -185,6 +185,102 @@
     return {pct: Math.round((recent - before) / before * 100), recent, before};
   };
 
+  /* ---- Next block (build 12). A program = {name, startDate, block:{weeks, deload}, days:[{id, title, ex:[{n, sets, reps, kg, kgInc, type}]}]}.
+     Sessions = logged workouts {date, day, exercises:[{base, performedAs, type, sets:[{kg, reps, done}]}]}. ---- */
+  const LOADED = t => !["cardio", "run", "dist", "bw", "time"].includes(t);
+  const e1 = (kg, reps) => kg > 0 && reps > 0 && reps <= 12 ? kg * (1 + reps / 30) : null;
+  Core.blockWindow = (program, start) => {
+    const weeks = Math.max(1, Math.round(+((program || {}).block || {}).weeks || 12)), from = start || (program || {}).startDate;
+    return Core.isDate(from) ? {from, to: Core.addDays(from, weeks * 7), weeks} : null;
+  };
+  /* What happened in the block, per exercise of the program: how often it was done, swapped or skipped, the best
+     working set of the last 2 weeks of training, and whether it stalled (no better estimated max in the last 3 weeks
+     trained than in the weeks before, needs 4+ weeks with data). */
+  Core.blockReview = (program, sessions, start, today) => {
+    const win = Core.blockWindow(program, start), days = (program && program.days) || [];
+    if (!win) return null;
+    const end = today && today < win.to ? Core.addDays(today, 1) : win.to;
+    const ids = new Set(days.map(d => d.id));
+    const ss = (sessions || []).filter(s => s && Core.isDate(s.date) && s.date >= win.from && s.date < end && ids.has(s.day)).sort((a, b) => a.date.localeCompare(b.date));
+    const planned = days.length * win.weeks, last = ss.length ? ss[ss.length - 1].date : null;
+    const rows = [];
+    days.forEach((d, di) => (d.ex || []).forEach((e, ei) => {
+      const mine = ss.filter(s => s.day === d.id), r = {d: di, e: ei, key: d.id + ":" + ei, n: e.n, type: e.type, of: mine.length, done: 0, swapped: 0, skipped: 0, first: null, top: null, stalled: false, weeks: 0};
+      const wk = {};
+      mine.forEach(s => {
+        const x = (s.exercises || []).find(z => z && (z.base === e.n || z.performedAs === e.n));
+        const sets = x ? (x.sets || []).filter(z => z && z.done) : [];
+        if (!x || !sets.length){ r.skipped++; return; }
+        if (x.performedAs && x.performedAs !== e.n){ r.swapped++; return; }
+        r.done++;
+        const w = Math.floor(Core.daysBetween(win.from, s.date) / 7);
+        if (!r.first) sets.forEach(z => { const kg = +z.kg, reps = parseInt(z.reps, 10); if (kg > 0 && reps > 0 && (!r.first || kg > r.first.kg)) r.first = {kg, reps, date: s.date}; });
+        sets.forEach(z => {
+          const kg = +z.kg, reps = parseInt(z.reps, 10);
+          const v = e1(kg, reps); if (v && (!wk[w] || v > wk[w])) wk[w] = v;
+          if (last && Core.daysBetween(s.date, last) < 14 && kg > 0 && reps > 0 && (!r.top || kg > r.top.kg || (kg === r.top.kg && reps > r.top.reps))) r.top = {kg, reps, date: s.date};
+        });
+      });
+      const ws = Object.keys(wk).map(Number).sort((a, b) => a - b); r.weeks = ws.length;
+      if (LOADED(e.type) && ws.length >= 4){
+        const lastW = ws.slice(-3), early = ws.slice(0, -3);
+        r.stalled = Math.max(...lastW.map(w => wk[w])) <= Math.max(...early.map(w => wk[w])) + 0.01;
+      }
+      rows.push(r);
+    }));
+    return {from: win.from, to: win.to, weeks: win.weeks, planned, done: ss.length, rows};
+  };
+  // Round a weight to what's on a gym floor: 2.5 kg steps from 20 kg up, 1 kg below (dumbbells, light cables).
+  Core.roundKg = kg => { const st = kg >= 20 ? 2.5 : 1; return Math.round(Math.round(kg / st) * st * 100) / 100; };
+  Core.raiseKg = (base, pct, add) => {
+    if (!(base > 0)) return base == null ? null : base;
+    const raw = base * (1 + (+pct || 0) / 100) + (+add || 0);
+    let k = Core.roundKg(raw);
+    if ((+pct > 0 || +add > 0) && k <= base) k = Core.roundKg(base + (base >= 20 ? 2.5 : 1));
+    return Math.max(0, k);
+  };
+  // "8" → "9", "8-10" → "9-11"; anything else (time, "AMRAP", "max") stays as it is.
+  Core.raiseReps = (reps, n) => {
+    const s = String(reps == null ? "" : reps).trim(); if (!(+n)) return s;
+    return /^\d+(\s*[-–]\s*\d+)?$/.test(s) ? s.replace(/\d+/g, x => String(Math.max(1, +x + +n))) : s;
+  };
+  /* The next block. o = {pct, add, fromLogs, reps, sets, weeks, deload: [weeks], start, hold: [keys not raised],
+     per: {key: {n, type, hold, raise}}, add: [{d, def}]}. Exercises that stalled are held unless per[key].raise.
+     A swapped exercise starts without a weight (the trainer or the first week finds it). Returns the new program. */
+  Core.nextBlock = (program, review, o) => {
+    o = o || {};
+    const p = JSON.parse(JSON.stringify(program || {})), rows = (review && review.rows) || [], byKey = {};
+    rows.forEach(r => { byKey[r.key] = r; });
+    const per = o.per || {};
+    (p.days || []).forEach((d, di) => {
+      d.ex = (d.ex || []).map((e, ei) => {
+        const key = d.id + ":" + ei, r = byKey[key] || {}, x = per[key] || {};
+        if (x.n && x.n !== e.n){ const sw = {...e, n: x.n, type: x.type || e.type, kg: null, kgInc: e.kgInc || null, alts: [], swappedFrom: e.n}; delete sw.main; delete sw.side; return sw; }
+        const held = x.hold || (r.stalled && !x.raise);
+        const base = o.fromLogs && r.top && LOADED(e.type) ? r.top.kg : (e.kg == null || e.kg === "" ? null : +e.kg);
+        const out = {...e};
+        out.kg = base == null ? null : held ? base : Core.raiseKg(base, o.pct, o.add);
+        if (!held && o.reps) out.reps = Core.raiseReps(e.reps, o.reps);
+        if (!held && o.sets) out.sets = Math.max(1, Math.round((+e.sets || 1) + +o.sets));
+        return JSON.parse(JSON.stringify(out));
+      });
+    });
+    (o.addEx || []).forEach(a => { const d = (p.days || [])[a.d]; if (d && a.def) d.ex.push({...a.def}); });
+    const weeks = Math.max(1, Math.min(52, Math.round(+o.weeks || +((p.block || {}).weeks) || 12)));
+    p.block = {...(p.block || {}), weeks, builtin: false, deload: (o.deload || ((p.block || {}).deload) || []).filter(w => w >= 1 && w <= weeks), extra: ((p.block || {}).extra || []).filter(w => w <= weeks)};
+    if (p.block.peak != null && p.block.peak > weeks) delete p.block.peak;
+    const no = (+p.blockNo || 1) + 1, nm = String(p.name || "Program").replace(/\s*\(block \d+\)$/, "");
+    p.blockNo = no; p.name = `${nm} (block ${no})`;
+    const was = program || {};
+    p.past = [...(Array.isArray(was.past) ? was.past : []).slice(-3), {name: String(was.name || "Program").slice(0, 80), start: (review && review.from) || was.startDate || null,
+      weeks: (review && review.weeks) || null, done: review ? review.done : null, planned: review ? review.planned : null, ex: [...new Set((was.days || []).flatMap(d => (d.ex || []).map(e => e.n)))].slice(0, 40)}];
+    p.adjust = {};
+    if (o.start) p.startDate = o.start;
+    return p;
+  };
+  // How many blocks in a row an exercise has been in the program (this one counts as 1).
+  Core.blocksInARow = (program, name) => { let n = 1; const past = Array.isArray((program || {}).past) ? program.past : []; for (let i = past.length - 1; i >= 0 && (past[i].ex || []).includes(name); i--) n++; return n; };
+
   root.Core = Core;
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
 })(typeof window !== "undefined" ? window : globalThis);

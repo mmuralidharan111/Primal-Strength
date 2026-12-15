@@ -43,7 +43,7 @@ jobs:
         run: node test/smoke.js
 
       - name: Database rules tests (official Firestore emulator)
-        run: npx firebase emulators:exec --only firestore --project demo-primal "node test/rules.test.js"
+        run: npx firebase emulators:exec --only firestore --project demo-primal "node test/rules.test.js && node test/backup.test.js"
 
       - name: Welcome-screen pictures of the current app (made-up demo people; keeps the committed ones if this fails)
         run: node tools/screens.js

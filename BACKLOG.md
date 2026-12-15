@@ -7,7 +7,10 @@ Requested features, not yet built.
 ## Next build (agreed 15 Dec 2026; not started, waiting for Manas's "go")
 - **Next block** (section "Next block" below): repeat as is, repeat with changes (weight +% / +kg / from what they lifted, +1 rep, +1 set, length, deloads, preview), new block from this one, rule-based exercise suggestions, block summary, "Blocks ending" list.
 - **"20 details" 1, 2, 3**: Undo instead of "This can't be undone"; back gesture on iPhone / web closes sheets; swipe down to close sheets.
-- Release needs: probably no database rules change (confirm when building); nothing needed from Manas.
+- **iPhone date boxes** (Tester feedback): one shared style so every date box lines up with the other boxes on iPhone Safari.
+- **Backups** (Nine weak spots 1), proposed free route: a weekly GitHub Actions job (`FIREBASE_SERVICE_ACCOUNT`) exports every collection, encrypts it with a passphrase only Manas holds (new repo secret `BACKUP_KEY`) and keeps it as a run artifact (90 days); the repo is public, so never unencrypted. Restore script + a test restore into the emulator with made-up data; handbook section 5. Reads: one read per record per backup, within the free 50,000/day for now.
+- **Error tracking** (Nine weak spots 2), proposed free route: the app records errors (message, screen, build, phone type; no names, emails or health data) in a capped `errors` collection (create-only, shape-checked by the rules, at most a few per phone per day); the weekly job summarises them in its run summary and deletes old ones. Crashlytics not used (Android only, needs the native plugin).
+- Release needs: database rules change (`errors` collection); the last release's rules job said "published and checked", so publishing works. Manas: approve the two free routes, and add the `BACKUP_KEY` secret (steps given 15 Dec 2026).
 
 ## Earlier builds (agreed 4–7 Dec 2026): split into two releases (Manas, 7 Dec 2026; "go" given 7 Dec 2026)
 - **Build 10 (quick wins on the new screens):** RELEASED as build-73 (see Built). Items 5–10 below: hide race calendar / city board / DEXA; progress bars that never start empty; welcome screen showing the real app; one yellow button per screen; "You're all set" moment after sign-up.

@@ -36,6 +36,15 @@ Automatic checks on a phone-sized screen (375 px, light and dark) plus a look at
 - "Change 42 to 43" check (security video, 9 Dec 2026): every private record is locked to its owner by the database rules, not only by sign-in. New rules test section: a signed-in stranger opens and changes 16 kinds of private record by id (workouts, body, reports, live workout, gym members, payments, enquiries, check-ins, points, packs, notes, calls, alerts, templates, attendance, transfers): all refused. Access codes now use the secure random generator.
 - Fix found on the way: deleting a trainer account now also deletes their session packs, templates and attendance records.
 
+### Bring members' data over from other apps (Manas, 15 Dec 2026; not agreed for a build yet)
+Trainers and gyms upload an athlete's member details, health information, training history and progress from another app (Trainerize and others).
+- How: export from the old app (CSV / Excel) → upload on the trainer's Athletes screen or the gym web app → the app recognises the columns (like the member import, `Core.mapColumns`), with ready-made layouts for apps whose export file we have seen → preview ("Priya: 212 workouts, 18 body check-ins, 2 health notes") → import. Read on the phone or PC, so no Firebase Storage or Blaze plan.
+- What comes in: details (name, phone, email, start date) · workouts (date, exercise, sets, reps, weight, time/distance; exercise names matched to `LIB`, unknown ones kept as custom) · progress (weight, waist, body fat, measurements, test results) · health (injuries, conditions, notes) · maybe the current program later.
+- Privacy (proposed): the history belongs to the athlete. The upload waits in a holding area; when the athlete joins or opens the app they see "Ravi brought over your history from Trainerize: keep it?" and accept, and health information only comes in if they agree to health data (`healthOK`). Decision for Manas: may the trainer see the training history before the athlete accepts? Privacy policy update (data now also comes from a trainer or gym); probably a new `CONSENT_V`.
+- Free plan: imports are written in a few large holding records; workouts are copied into the account on accepting. A whole gym's history at once can use a big share of the 20,000 writes a day, so big imports go in over a few days.
+- Needs from Manas: sample export files from Trainerize and any other app his trainers or gym use, made with a test account (not real members' health data).
+- Database rules change (new holding collection; trainer writes only for their own athletes or gym members; only the athlete accepts).
+
 ### Tester feedback (7 Dec 2026, not agreed for a build yet)
 - **Body check-in: the date box doesn't line up with the weight box on iPhone** (Safari screenshot: date box shorter and wider, overlapping the weight box). Cause: iPhone Safari ignores the padding and width on date boxes. Fix once in the shared style, so every date box in the app (check-in, pauses, membership end, packs, payments…) matches the other boxes.
 - **Tell people to update when a new build is out** (Manas, 7 Dec 2026). Already there since build-65: the Android app checks once a day and shows a small bar "A new version of the app is ready · Update · Later". Proposed improvements: check every time the app opens; a clear pop-up once per new build with 2–3 lines of what's new and step-by-step update instructions (Update → download → open → Install; if the phone says "App not installed", uninstall and install again, records are safe in the account; on-device-only users back up first); "App version · Check for updates" in Settings; a "New version, tap to refresh" bar on the web/iPhone version; a ready-to-send WhatsApp message from Claude after every release.
@@ -200,7 +209,7 @@ Builds in order. Each groups items that share setup; later builds depend on earl
 - Class booking: members book classes in the app with spaces and a waitlist; trainers see who's coming; no-shows tracked.
 - Later (paid services or bigger work): automatic WhatsApp/SMS/email campaigns, selling products at the desk (supplements, merchandise) with stock, staff payroll and trainer commissions, several branches with one pass, a member app in the gym's own name, diet and meal plans, PT and physio appointments, EMI.
 
-**8. Class booking and more gamification — BUILT 1 Dec 2026, waiting to release (see Built, classes and trainer points build)**
+**8. Class booking and more gamification — BUILT 1 Dec 2026, released as build-65 (see Built, classes and trainer points build)**
 - Class booking (below).
 - Team battles (gamification idea 6): troops compete inside the gym with team points, a captain and team badges.
 - Weekly quests (idea 7): small weekly goals set by the trainer or picked automatically ("3 workouts, 1 mobility, 1 class"), with bonus points.

@@ -3991,7 +3991,7 @@ function errClient(){
   const u = navigator.userAgent || "";
   return /iPhone|iPad|iPod/.test(u) ? "iPhone or iPad browser" : /Android/.test(u) ? "Android browser" : /Windows/.test(u) ? "Windows browser" : /Mac OS/.test(u) ? "Mac browser" : "Other browser";
 }
-const scrubErr = t => String(t == null ? "" : t).replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, "[email]").replace(/(users|trainers|gyms|public|classes|challenges)\/[^\s/"']+/g, "$1/[id]")
+const scrubErr = t => String(t == null ? "" : t).replace(/[^\s@"'<>()\[\],;:]+@[^\s@"'<>()\[\],;:]+/g, "[email]").replace(/(users|trainers|gyms|public|classes|challenges)\/[^\s/"']+/g, "$1/[id]")
   .replace(/\b[A-Za-z0-9_-]{20,}\b/g, "[id]").replace(/\d{6,}/g, "[n]").replace(/https?:\/\/[^\s)]+?\/([^\s/)]+\.(?:js|html))/g, "$1");
 function reportError(kind, msg, stack, where){
   try {

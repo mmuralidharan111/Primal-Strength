@@ -290,7 +290,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
     check(!!tb && /deleted/i.test(A.w.document.getElementById("toast").textContent), "message says it was deleted, with an Undo button");
     if (tb){ tb.dispatchEvent(new A.w.MouseEvent("click", {bubbles: true})); await sleep(200); }
     check(A.w.eval("S.data.body.length") === n0, "Undo puts the check-in back");
-    check(!A.w.document.documentElement.innerHTML.includes("This can't be undone"), "no 'This can't be undone' left on the screen"); }
+    check(!A.text().includes("This can't be undone"), "no 'This can't be undone' left on the screen"); }
 
   step = "b12-back";
   await A.click('[data-act="tab"][data-v="cardio"]');
@@ -324,6 +324,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
     const P = JSON.parse(A.w.eval("JSON.stringify({n: prog().name, no: prog().blockNo, past: (prog().past || []).length, start: prog().startDate})"));
     check(P.no === 2 && /\(block 2\)$/.test(P.n) && P.past === 1 && P.start >= A.w.eval("mondayOf(today())"), "next block saved: block 2, last block remembered, starts this week or later");
     check(A.w.eval("JSON.stringify(prog().days.map(d => d.ex.map(e => e.kg)))") !== before || before.indexOf("null") >= 0, "weights changed (or there were none to raise)"); }
+  await A.click('[data-act="tab"][data-v="today"]'); await A.click('[data-act="settings"]', "back to settings");
   step = "start-over";
   await A.click('[data-act="ask-reset"]', "start over button");
   await A.click('[data-act="confirm-yes"]', "confirm start over"); await sleep(300);

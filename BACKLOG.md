@@ -409,6 +409,13 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Memberships: monthly, quarterly, 6-monthly and yearly.
 - Payments in the app with invoices for clients and gyms; tax (GST) calculated for accounting.
 
+## White label: the app in a gym's own name (Manas, 15 Dec 2026; future, not in a build)
+- Sell the app to gyms (or chains) under their own brand: their name, logo, colours, app icon and splash, welcome pictures, web address (e.g. app.theirgym.in) and their own Android app listing (and iPhone once that exists). Same features and code underneath.
+- How (to work out): one code base with a per-gym brand file (name, colours, logo, links) picked at build time; CI builds one APK per brand with its own app ID (each white-label app needs its own ID, signing key and store listing; the main app keeps `com.strengthlog.app`). Web: one address per brand, or the same app reading the brand from the address.
+- Data: either the shared Firebase project (simplest; the brand is just a gym id) or a separate Firebase project per big customer (data kept apart; more work and cost for each).
+- Pricing: a set-up fee plus a higher monthly fee than the standard gym plan.
+- Needs from Manas: decide shared vs separate data, Play Console developer account (and Apple account for iPhone), a first gym to pilot it.
+
 ## Later
 - **Progress over years (history older than 6 months).** Since the security audit (Nov 2026) the app loads the last 6 months by default to keep database reads low; older history loads with "Load older history" on Progress and then stays on that phone. Make long-term progress work without that tap: multi-year charts, all-time PBs, and points/ranks/badges that keep counting workouts older than 6 months (today they're worked out from the records loaded, so an account older than 6 months would see its totals drop until older history is loaded). Likely approach: keep running lifetime totals and monthly summaries in the database, updated as records are saved.
 - Email verification for new accounts: built, then switched off (Nov 2026) because Firebase's confirmation emails weren't arriving. Before switching it back on, send Firebase's emails through your own Gmail (Authentication → Templates → SMTP settings) or a custom domain, and show Firebase's error code if sending fails.

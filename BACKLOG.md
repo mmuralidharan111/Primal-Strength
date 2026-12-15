@@ -4,6 +4,12 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
+## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; not "go" yet)
+1. **Gym web address:** its own link (e.g. `…/gym`) that opens straight to the gym sign-in (owner and front desk), with its own name and icon so it can be pinned / installed on the front-desk PC or tablet like an app. Same app and data underneath; athletes and trainers keep the normal link.
+2. **Owner on a phone: 5 tabs** (Dashboard, Members, Check-in, Payments, More; the rest under More). The wide computer layout keeps its side menu. (Moved from "Later".)
+3. **Reports:** revenue by month, by payment method (cash/UPI/card…) and by plan; GST summary for a chosen period (taxable value, GST, total, with GSTIN); daily cash total for the desk at closing time (by person who took it); download as Excel/CSV. Built from the payments already recorded (no new data). Owner sees all; front desk sees the daily total only (to confirm).
+Release needs: probably no rules change (reads existing records); nothing from Manas except the decisions in the build questions.
+
 ## Next build = build 12 (agreed 15 Dec 2026; "go" 15 Dec 2026) — released 15 Dec 2026
 - **Next block** (section "Next block" below): repeat as is, repeat with changes (weight +% / +kg / from what they lifted, +1 rep, +1 set, length, deloads, preview), new block from this one, rule-based exercise suggestions, block summary, "Blocks ending" list.
 - **"20 details" 1, 2, 3**: Undo instead of "This can't be undone"; back gesture on iPhone / web closes sheets; swipe down to close sheets.
@@ -97,7 +103,7 @@ To do:
 
 ### Later (from the "UX laws" video, 7 Dec 2026; check with testers first: they change navigation people know)
 - Athlete tab bar from 6 tabs to 5 (Jakob's law): merge Cardio into Workouts as one "Train" tab (strength + cardio).
-- Gym owner on a phone: 5 tabs (Dashboard, Members, Check-in, Payments, More), the rest under More; the wide computer layout keeps its side menu.
+- Gym owner on a phone: 5 tabs — moved to build 13 (15 Dec 2026).
 - Progress screen (about 3 phone screens, 7 buttons; Hick's law): split into its sections (Stats, Trophies, Lifts) as tabs at the top, one obvious action per view.
 Later (needs the paid Firebase plan, keys or verification): AI-drafted nudges, Razorpay payment links with automatic "paid", WhatsApp channel for members without the app, pricing tiers. Dropped: fingerprint check-in, the weekly race search (job's schedule switched off 4 Dec 2026), deeper billing (payroll, more GST features).
 

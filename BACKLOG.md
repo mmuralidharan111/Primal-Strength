@@ -4,7 +4,7 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Next build = build 12 (agreed 15 Dec 2026; "go" 15 Dec 2026) — BUILT 15 Dec 2026, not released yet
+## Next build = build 12 (agreed 15 Dec 2026; "go" 15 Dec 2026) — released 15 Dec 2026
 - **Next block** (section "Next block" below): repeat as is, repeat with changes (weight +% / +kg / from what they lifted, +1 rep, +1 set, length, deloads, preview), new block from this one, rule-based exercise suggestions, block summary, "Blocks ending" list.
 - **"20 details" 1, 2, 3**: Undo instead of "This can't be undone"; back gesture on iPhone / web closes sheets; swipe down to close sheets.
 - **iPhone date boxes** (Tester feedback): one shared style so every date box lines up with the other boxes on iPhone Safari.

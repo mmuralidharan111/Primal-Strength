@@ -89,9 +89,10 @@ Open `www/index.html` in a browser for a quick look: without `www/vendor/` Fireb
 - After a release: give the APK link, say what changed, and say whether the database rules changed. If they changed and the rules job didn't say "published and checked", give the full rules to paste.
 - He prefers metric units and India context (₹, GST, Indian cities).
 
-## Current state (7 Dec 2026)
+## Current state (15 Dec 2026)
 
-- Latest release: build-79 (9 Dec 2026) = speed pass (optimistic saves, parallel calls, on-phone cache, no-index test, lazy images), security open-by-id rules tests + secure random codes, UX audit fixes 1/3/4/6. Rules file unchanged (tests only); the rules job said "published and checked". Build 12 (Next block, Undo, Back gesture, swipe to close, iPhone date boxes, weekly encrypted backups, error reports) built 15 Dec 2026 on the branch; not released yet. Needs the `BACKUP_KEY` secret from Manas. Also in the backlog, not agreed: importing members' data from other apps (needs sample export files from Manas).
+- Latest release: build 12, released 15 Dec 2026 (see the run number in GitHub releases) = Next block, Undo, Back gesture, swipe to close, iPhone date boxes, weekly encrypted backups, error reports. Rules changed (`errors` collection). Privacy policy 1.11 (no new consent). `BACKUP_KEY` secret added by Manas 15 Dec 2026.
+- Previous: build-79 (9 Dec 2026) = speed pass (optimistic saves, parallel calls, on-phone cache, no-index test, lazy images), security open-by-id rules tests + secure random codes, UX audit fixes 1/3/4/6. Rules file unchanged (tests only); the rules job said "published and checked". Also in the backlog, not agreed: importing members' data from other apps (needs sample export files from Manas).
 - Previous: build-74 (7 Dec 2026) = build 11 (session packs, trainer templates, WhatsApp workout share, training-volume trend). Rules changed (packs, templates); published by the release's rules job. Privacy policy 1.10 (no new consent).
 - Previous: build-73 (7 Dec 2026) = build 10 (race calendar / city board / DEXA hidden, progress bars, real-app welcome pictures, one yellow button, "You're all set"). Rules unchanged.
 - Next: nothing agreed yet; see BACKLOG.md "Later" (tab bar 6→5, owner phone tabs, Progress split) and the paid-plan items. Dropped: fingerprint, weekly race search.

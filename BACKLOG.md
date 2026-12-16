@@ -16,6 +16,14 @@ Requested features, not yet built.
 Not in build 13: bringing data over from other apps (still needs sample files).
 Release needs: rules change for item 8 (new settings on the gym and trainer records); the rest probably reads existing records only.
 
+## New add and swap exercise screens (Manas, 16 Dec 2026: "I am not happy about how the add and swap exercises work"; chose "Mix 6 and 8"; not agreed for a build yet)
+Designs: https://claude.ai/artifact/HCFgMtzYtuNC4iSSiPhKbC (screens 6 and 8). Replaces today's picker and swap sheets (`pickerHTML/pickResults/pickExercise`, swap sheet in `sheetHTML`); same library, `swapSuggestions()` and `setRef()` weights, no new data.
+- **Add = "just type it" (screen 6):** one search box that forgives short forms and typos ("db row" → One-arm DB row); the best match on top as a card with set chips (3×8, 3×10, 3×12, 4×6, preselected from the program) and one "Add 3 × 10 to today" button; other matches below with the matching words in bold, one tap each; before typing: recent and suggested exercises; nothing found → "Add "…" as your own". Works for the workout, the builder and the trainer's add.
+- **Swap = one menu for every change (screen 8):** tapping an exercise opens one short sheet: name, today's sets and muscles; "Swap for today" = 3 cards with a suggested weight each; then a list: More swaps (full search as above), Change it for good (program, trainer or self-coached), Skip today, Move up or down, Watch how it's done, Remove from today (red, with Undo).
+- Keeps the existing behaviour underneath: `added` / `D.changes`, trainer alerts, pain-area hints, equipment filter, live workout commands.
+- Smoke test: button crawl covers the new sheets; tests for search short forms, set chips and each menu action.
+Release needs: no rules change expected.
+
 ## Next build = build 12 (agreed 15 Dec 2026; "go" 15 Dec 2026) — released 15 Dec 2026
 - **Next block** (section "Next block" below): repeat as is, repeat with changes (weight +% / +kg / from what they lifted, +1 rep, +1 set, length, deloads, preview), new block from this one, rule-based exercise suggestions, block summary, "Blocks ending" list.
 - **"20 details" 1, 2, 3**: Undo instead of "This can't be undone"; back gesture on iPhone / web closes sheets; swipe down to close sheets.

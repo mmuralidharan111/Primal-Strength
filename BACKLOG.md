@@ -4,7 +4,7 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; list agreed 15 Dec 2026; NOT "go" yet: don't build until Manas says go)
+## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; list agreed 15 Dec 2026; "go" 16 Dec 2026: "Start build 13") — BUILT on the branch 16 Dec 2026, not released yet
 1. **Gym web address:** its own link (e.g. `…/gym`) that opens straight to the gym sign-in (owner and front desk), with its own name and icon so it can be pinned / installed on the front-desk PC or tablet like an app. Same app and data underneath; athletes and trainers keep the normal link.
 2. **Owner on a phone: 5 tabs** (Dashboard, Members, Check-in, Payments, More; the rest under More). The wide computer layout keeps its side menu. (Moved from "Later".)
 3. **Reports:** revenue by month, by payment method (cash/UPI/card…) and by plan; GST summary for a chosen period (taxable value, GST, total, with GSTIN); daily cash total for the desk at closing time (by person who took it); download as Excel/CSV. Built from the payments already recorded (no new data). Owner sees all; front desk sees the daily total only (confirmed 15 Dec 2026).
@@ -444,6 +444,18 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Privacy documents: terms for gyms using the app, a data-breach response plan (72-hour reporting), a data-retention rule for inactive accounts.
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
+
+## Built (16 Dec 2026, build 13: gym web app, own points, new add and swap) — on the branch, not released yet
+
+1. **Gym web address:** `…/Primal-Strength/gym/` opens the gym sign-in, with its own name ("Primal Strength Gym") and icon when added to a home screen or desktop.
+2. **Owner on a phone:** 4 tabs + More (Reports, Rewards, Settings…); computers keep the full side menu.
+3. **Reports:** revenue by month, payment method, plan and person; GST by rate (CGST/SGST split); periods this/last month, quarter, financial year (from 1 April) or custom; CSV downloads. Front desk sees only today's cash by method.
+4. **Update pop-up:** checks on every open; first time a pop-up with what's new and how to update, then a bar every open; "Later" only until the next open. Release notes come from `version.json` `notes`.
+5. **Badge names on theme:** First Roar, Troop Regular, … (Silverback and Primal unchanged).
+6. **Clear dashboard numbers:** every tile says what it counts; "check-in" instead of "visit".
+7. **Smooth screens:** screen fade, sheet slide (off when the phone asks for reduced motion), grey loading placeholders instead of "Loading…".
+8. **Own points and badges:** gym owner sets member points, trainer points (0 = off) and rank levels, and renames, re-numbers or switches off badges; trainers do the same for badges for their athletes. Trainer wins, then gym, then the app. Earned badges are kept. Rules changed: `gympub.game`, `trainers/{tid}/game/settings`, trainer point values checked against the gym's settings.
+9. **New add and swap screens (designs 6 + 8):** tapping an exercise opens one menu: 3 quick swaps with your last weight, more swaps, change it for good, skip (with Undo), move up/down, video, note. Search understands short forms and small typos, shows a Best match with set choices (add), other matches in bold, and "+ Add as your own".
 
 ## Built (December 2026, build 11: trainer money and coaching tools) — released as build-74 (7 Dec 2026)
 - Session packs: the trainer starts a pack on the athlete's overview (sessions, ₹ price, valid days, start date, whether no-shows and late cancels use a session, their UPI ID); marks each session Attended / No-show / Late cancel with Undo; sees sessions left, the no-show rate for the last 30 days and a "Time to renew" note at 2 sessions left or 7 days to go, with a ready WhatsApp message. The Athletes screen lists packs to renew and shows sessions left and high no-show rates. The athlete sees their pack on Today and, when it's time to renew, a UPI QR to pay the trainer directly.

@@ -31,9 +31,11 @@ What runs the app, who controls it, how releases work, and what to do when somet
    - **Database rules:** published and read back to confirm the live rules match the tested file.
 4. Check the run on GitHub → Actions. The run's summary says whether the rules were published.
 
-**Version numbers:** each build is numbered by GitHub (`build-N`). The website publishes `version.json` (`latest` = N). The Android app checks it once a day:
-- **Newer version out:** a "new version ready" notice that can be put off.
+**Version numbers:** each build is numbered by GitHub (`build-N`). The website publishes `version.json` (`latest` = N). The Android app checks it every time it opens (and after 30 minutes in the background); offline it remembers the last answer:
+- **Newer version out:** the first time, a pop-up with "What's new" and how to update; after that a slim bar on every open. "Later" hides it only until the next open.
 - **Too old:** a "please update" notice that stays.
+
+**Release notes:** before each release, edit `"notes"` in `www/version.json` by hand (up to 3 short lines in plain English, about 60 characters each). They show in the update pop-up. CI keeps them when it stamps the build number.
 
 **Making old apps update:** set `"min"` in `www/version.json` to the oldest build allowed and release. Use this when a change would break older apps, for example a rules change they can't follow. The notice only reaches apps from build 8 onwards; older ones have no notice code.
 

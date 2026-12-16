@@ -206,5 +206,20 @@ console.log("Custom points, ranks and badges");
   eq("nothing set: the app's defaults", [Core.gameFor().xp.workout, Core.gameFor().ranks[4], Core.gameFor().tp.lead, Core.gameFor().tpCap], [100, 25000, 100, 100]);
 }
 
+console.log("Exercise search (build 13)");
+{
+  const L = [["One-arm DB row", "lats upper back dumbbell"], ["Barbell row", "lats upper back barbell"], ["DB bench press", "chest triceps dumbbell"], ["Romanian deadlift", "hamstrings glutes barbell"],
+    ["Back squat", "quads glutes barbell"], ["Seated cable row", "lats upper back cable"], ["Pull-up", "lats biceps bodyweight"]];
+  const top = q => L.map(([n, m]) => [n, Core.matchScore(q, n, m)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  eq("'db row' finds the dumbbell row first", top("db row")[0], "One-arm DB row");
+  eq("'rdl' finds Romanian deadlift", top("rdl")[0], "Romanian deadlift");
+  eq("a typo still works: 'sqaut'", top("sqaut")[0], "Back squat");
+  eq("a typo still works: 'romainan'", top("romainan")[0], "Romanian deadlift");
+  eq("muscles count too: 'hamstrings'", top("hamstrings"), ["Romanian deadlift"]);
+  eq("'pullup' without a hyphen", top("pullup")[0], "Pull-up");
+  eq("no match", top("zzz"), []);
+  eq("words to show in bold", Core.matchSpans("db row", "One-arm DB row"), [[8, 10], [11, 14]]);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

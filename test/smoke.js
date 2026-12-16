@@ -107,8 +107,8 @@ function makeFirebase(){
 }
 
 /* ---------- harness ---------- */
-async function load(fb){
-  const dom = new JSDOM(html, {runScripts: "dangerously", pretendToBeVisual: true, url: "https://localhost/",
+async function load(fb, o = {}){
+  const dom = new JSDOM(html, {runScripts: "dangerously", pretendToBeVisual: true, url: "https://localhost/" + (o.url || ""),
     beforeParse(w){
       if (fb) w.firebase = fb;
       if (!w.crypto || !w.crypto.subtle) Object.defineProperty(w, "crypto", {value: require("crypto").webcrypto, configurable: true});
@@ -263,10 +263,12 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(!!A.$("#timer"), "rest timer appears");
   check(!!A.$("#logprog .meter") && /Exercise \d+ of \d+/.test(A.$("#logprog").textContent), "workout shows a progress bar (exercise x of y)");
   check(A.w.eval(`[...document.querySelectorAll("main")].every(m => [...m.querySelectorAll(".btn.primary, .btn.blue")].filter(b => !b.closest(".sheet") && !b.classList.contains("quiet")).length <= 1)`), "only one highlighted button on the screen");
-  await A.click('[data-act="swap"][data-x="1"]', "swap during workout");
+  await A.click('[data-act="swap"][data-x="1"]', "open the exercise menu during a workout");
+  check(!!A.$(".swapgrid") && A.$$('[data-act="exm-swap"]').length >= 1 && !!A.$('[data-act="exm-more"]') && !!A.$('[data-act="exm-rm"]') && !!A.$('[data-act="exm-move"]'), "one menu: quick swaps, more swaps, skip, move");
+  await A.click('[data-act="exm-more"]', "more swaps");
   await A.type("#xp-q", "chest press");
-  check(A.$$('#xp-res [data-act="xp-pick"]').length < 15 && !!A.$('[data-act="xp-pick"][data-v="Machine chest press"]'), "search narrows the list as you type");
-  await A.click('[data-act="xp-pick"][data-v="Machine chest press"]', "apply swap");
+  check(A.$$('#xp-res [data-act="xp-pick"]').length < 15 && !!A.$('#xp-res [data-v="Machine chest press"]'), "search narrows the list as you type");
+  await A.click('#xp-res [data-v="Machine chest press"]', "apply swap");
   check(A.text().includes("Machine chest press"), "swapped exercise shown");
   await A.click('[data-act="finish"]', "save workout");
   check(A.text().includes("points") && A.text().includes("Workout complete"), "celebration shows points after a workout");
@@ -425,7 +427,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   step = "sport-exercises";
   await A.click('[data-act="tab"][data-v="workouts"]'); await A.click('[data-act="openday"][data-d="B"]');
   await A.click('[data-act="swap-prog"]', "swap in a triathlete's program");
-  const opts = () => A.$$('#xp-res [data-act="xp-pick"]').map(b => b.dataset.v);
+  const opts = () => A.$$('#xp-res [data-act="xp-pick"], #xp-res [data-act="xp-best"]').map(b => b.dataset.v);
   check(!opts().includes("Back squat") && opts().includes("Swim intervals") && opts().includes("Goblet squat"), "triathlete's exercise list leaves out back squats");
   check(!A.$$('[data-act="swap-pick"]').some(b => b.dataset.v === "Back squat"), "swap suggestions fit the sport");
   await A.type("#xp-q", "back squat");
@@ -515,7 +517,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await T.type('[data-bp="block.weeks"]', "6"); await T.type('[data-bp="block.deloadText"]', "4");
   await T.type('[data-bp="days.0.title"]', "Lower");
   await T.click('[data-act="b-pickex"][data-d="0"][data-e="0"]', "open the exercise picker"); await T.type("#xp-q", "back squ");
-  await T.click('[data-act="xp-pick"][data-v="Back squat"]', "pick Back squat from search");
+  await T.click('#xp-res [data-v="Back squat"]', "pick Back squat from search");
   await T.type('[data-bp="days.0.ex.0.sets"]', "4"); await T.type('[data-bp="days.0.ex.0.reps"]', "5"); await T.type('[data-bp="days.0.ex.0.kg"]', "60"); await T.type('[data-bp="days.0.ex.0.kgInc"]', "2.5");
   await T.click('[data-act="b-addday"]', "add day"); await T.click('[data-act="b-addex"][data-d="1"]', "add exercise to day B");
   await T.click('[data-act="b-save"]', "save program"); await sleep(400);
@@ -740,7 +742,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await T.click('[data-act="mw-new"]', "send one workout to several clients");
   check(T.text().includes("One workout, many athletes") && !T.$('[data-act="b-addday"]'), "multi-client builder opens");
   await T.type('[data-bp="days.0.title"]', "Saturday WOD");
-  await T.click('[data-act="b-pickex"][data-d="0"][data-e="0"]'); await T.type("#xp-q", "back squat"); await T.click('[data-act="xp-pick"][data-v="Back squat"]', "pick from search");
+  await T.click('[data-act="b-pickex"][data-d="0"][data-e="0"]'); await T.type("#xp-q", "back squat"); await T.click('#xp-res [data-v="Back squat"]', "pick from search");
   await T.type('[data-bp="days.0.ex.0.reps"]', "5");
   await T.click('[data-act="b-save"]', "next: choose clients");
   check(T.text().includes("Send to athletes"), "athlete picker shown");
@@ -1035,7 +1037,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await T.click('[data-act="ttab"][data-v="clients"]'); await T.click('[data-act="open-client"][data-id="u_asha"]'); await sleep(300);
   await T.click('[data-act="ctab"][data-v="program"]');
   await T.click('[data-act="tadd-plan"][data-d="A"]', "trainer adds an exercise to an upcoming workout");
-  await T.type("#xp-q", "goblet"); await T.click('[data-act="xp-pick"][data-v="Goblet squat"]', "pick Goblet squat");
+  await T.type("#xp-q", "goblet"); await T.click('#xp-res [data-v="Goblet squat"]', "pick Goblet squat");
   check(T.text().includes("Just this session") && T.text().includes("Every week from now"), "trainer chooses: just this session or every week");
   await T.click('[data-act="tscope-go"][data-v="once"]', "just this session"); await sleep(300);
   const adjK = Object.keys(progA().adjust || {}).find(k => k.startsWith("A@"));
@@ -1045,7 +1047,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await T.click(`[data-act="trm-plan"][data-d="A"][data-n="${skipN}"]`, "trainer removes an exercise");
   await T.click('[data-act="tscope-go"][data-v="once"]'); await sleep(300);
   check(progA().adjust[adjK].remove.includes(skipN) && progA().days[0].ex.some(e => e.n === skipN), "exercise skipped for one session only");
-  await T.click('[data-act="tadd-plan"][data-d="A"]'); await T.type("#xp-q", "lat pull"); await T.click('[data-act="xp-pick"][data-v="Lat pulldown"]');
+  await T.click('[data-act="tadd-plan"][data-d="A"]'); await T.type("#xp-q", "lat pull"); await T.click('#xp-res [data-v="Lat pulldown"]');
   await T.click('[data-act="tscope-go"][data-v="always"]', "every week from now"); await sleep(300);
   check(progA().days[0].ex.some(e => e.n === "Lat pulldown"), "every-week change updates the program");
   await sleep(300);
@@ -1072,15 +1074,15 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await C.click('[data-act="startday"][data-d="+"]', "start an empty workout"); await C.click('[data-act="precheck-skip"]'); await sleep(200);
   check(C.text().includes("Extra workout") && C.text().includes("No exercises yet"), "empty workout opens");
   await C.click('[data-act="log-add"]', "add an exercise");
-  await C.type("#xp-q", "goblet"); await C.click('[data-act="xp-pick"][data-v="Goblet squat"]', "pick from search");
-  await C.click('[data-act="log-add"]'); await C.type("#xp-q", "lat"); await C.click('[data-act="xp-pick"][data-v="Lat pulldown"]');
+  await C.type("#xp-q", "goblet"); await C.click('#xp-res [data-v="Goblet squat"]', "pick from search");
+  await C.click('[data-act="log-add"]'); await C.type("#xp-q", "lat"); await C.click('#xp-res [data-v="Lat pulldown"]');
   check(C.w.eval("S.draft.exercises.length") === 2 && C.text().includes("Lat pulldown"), "client added two exercises");
   await C.click('[data-act="exinfo"][data-x="1"]'); await C.click('[data-act="x-rm"]', "remove an exercise"); await sleep(150);
   check(C.w.eval("S.draft.exercises.length") === 1 && !C.w.eval("S.draft.exercises.some(x => x.performedAs === 'Lat pulldown')"), "exercise removed from today's workout");
   await C.click('[data-act="log-add"]'); await C.click('[data-act="xp-cat"][data-v="Core"]', "filter by type"); await sleep(100);
   check(C.$$('#xp-res [data-act="xp-pick"]').every(b => (C.w.eval(`libCat(${JSON.stringify(b.dataset.v)})`)) === "Core"), "type filter shows only that type");
   await C.type("#xp-q", "Farmer's crawl"); await sleep(50);
-  check(C.text().includes("Nothing matches"), "no match offers your own exercise");
+  check(!!C.$('#xp-res [data-act="xp-own"]') && !!C.$("#xp-name"), "no exact match offers your own exercise");
   C.$("#xp-name").value = "Sled drag"; await C.click('[data-act="xp-custom"]', "add own exercise");
   check(C.text().includes("Sled drag"), "own exercise added");
   await C.type('[data-in="reps"][data-x="0"][data-s="0"]', "10"); await C.type('[data-in="kg"][data-x="0"][data-s="0"]', "16");
@@ -1093,18 +1095,18 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
 
   step = "b4-live";
   await C.click('[data-act="tab"][data-v="workouts"]'); await C.click('[data-act="startday"][data-d="+"]'); await C.click('[data-act="precheck-skip"]');
-  await C.click('[data-act="log-add"]'); await C.type("#xp-q", "goblet"); await C.click('[data-act="xp-pick"][data-v="Goblet squat"]');
+  await C.click('[data-act="log-add"]'); await C.type("#xp-q", "goblet"); await C.click('#xp-res [data-v="Goblet squat"]');
   await sleep(2000);
   check(fb._docs.get("users/u_asha/live/now") && fb._docs.get("users/u_asha/live/now").active && fb._docs.get("users/u_asha/live/now").ex.length === 1, "workout in progress is shared with the trainer");
   await T.click('[data-act="ctab"][data-v="overview"]'); await sleep(300);
   check(T.text().includes("Training now") && T.text().includes("Goblet squat"), "trainer sees the live workout");
-  await T.click('[data-act="live-add"]', "trainer adds an exercise live"); await T.type("#xp-q", "lat"); await T.click('[data-act="xp-pick"][data-v="Lat pulldown"]'); await sleep(500);
+  await T.click('[data-act="live-add"]', "trainer adds an exercise live"); await T.type("#xp-q", "lat"); await T.click('#xp-res [data-v="Lat pulldown"]'); await sleep(500);
   check(C.w.eval("S.draft.exercises.some(x => x.performedAs === 'Lat pulldown' && x.added === 'coach')") && /added Lat pulldown/.test(C.text()), "client's phone shows the coach's added exercise with a notice");
   await C.click('[data-act="live-undo"]', "client undoes it"); await sleep(200);
   check(!C.w.eval("S.draft.exercises.some(x => x.performedAs === 'Lat pulldown')"), "undo removes it");
   await sleep(1800);
-  await T.click('[data-act="live-add"]'); await T.type("#xp-q", "dead bug"); const db1 = T.$('[data-act="xp-pick"][data-v="Dead bug"]');
-  if (db1) await T.click('[data-act="xp-pick"][data-v="Dead bug"]'); else { await T.type("#xp-q", "plank"); await T.click('#xp-res [data-act="xp-pick"]'); }
+  await T.click('[data-act="live-add"]'); await T.type("#xp-q", "dead bug"); const db1 = T.$('#xp-res [data-v="Dead bug"]');
+  if (db1) await T.click('#xp-res [data-v="Dead bug"]'); else { await T.type("#xp-q", "plank"); await T.click('#xp-res [data-act="xp-pick"]'); }
   await sleep(2000);
   const addedN = C.w.eval("(S.draft.exercises.find(x => x.added === 'coach') || {}).performedAs");
   check(!!addedN, "second live add arrives");
@@ -1878,6 +1880,74 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   /* ===== Every button does something: taps every button on every main screen and on the main sheets, for each
      kind of user, and checks something visible happened (screen change, message, sheet, saved record, link or
      file picker, focus). A tap that changes nothing is a dead button. ===== */
+  /* ===== Build 13 ===== */
+  step = "b13-gym-address";
+  { const GW = await load(makeFirebase(), {url: "?gym=1"}).catch(() => null);
+    if (GW){ check(GW.w.GYM_ENTRY === true && GW.text().includes("Run your front desk") && !!GW.$('[data-act="w-gym"][data-v="desk"]') && GW.w.document.title === "Primal Strength Gym", "the gym web address opens the gym sign-in with its own name");
+      check(!!GW.w.document.querySelector('link[rel="manifest"][href="gym.webmanifest"]'), "the gym address has its own app name and icon for pinning");
+      await GW.click('[data-act="w-gym"][data-v="owner"]', "new gym"); check(GW.text().includes("gym owner account") && !!GW.$("#a-gym"), "first time: create a gym owner account");
+      GW.w.close(); } }
+
+  step = "b13-reports";
+  let R13 = await signIn("gita@test.in", "secret4"); await sleep(600);
+  R13.w.eval(`S.view = "gmore"; S.forceRender = true; render();`); await sleep(100);
+  check(R13.text().includes("Reports") && R13.text().includes("Follow-ups") && !!R13.$('nav.gymnav [data-v="gmore"]') && R13.$$('nav.gymnav button:not(.wideonly)').length === 5, "owner on a phone: 4 tabs + More, the rest listed on More");
+  await R13.click('.morerow[data-v="greports"]', "open reports"); await sleep(300);
+  check(R13.text().includes("Money received") && R13.text().includes("GST summary") && R13.text().includes("By payment method") && R13.text().includes("Cash in the drawer"), "reports: received, methods, GST, day's cash");
+  R13.w.eval(`window.__dl = null; downloadText = (n, t) => { window.__dl = [n, t]; };`);
+  await R13.click('[data-act="g-repcsv"][data-v="summary"]', "download the summary"); await sleep(100);
+  check(R13.w.__dl && /^report-/.test(R13.w.__dl[0]) && R13.w.__dl[1].includes("GST rate %") && R13.w.__dl[1].includes("Money received"), "summary downloads as a spreadsheet file");
+  await R13.click('[data-act="g-rep"][data-v="fy"]', "this financial year"); await sleep(400);
+  check(/0?1 Apr/.test(R13.text()) || R13.text().includes("Apr"), "financial year starts in April");
+  await R13.click('nav.gymnav [data-v="owner"]', "back to the dashboard"); await sleep(200);
+  check(R13.text().includes("Plan paid and running today"), "dashboard numbers say what they count");
+
+  step = "b13-custom-points";
+  await R13.click('nav.gymnav [data-v="grewards"]'); await sleep(200);
+  await R13.click('[data-act="gc-open"]', "open points, ranks and badges"); await sleep(150);
+  check(!!R13.$("#gc-xp-workout") && !!R13.$("#gc-rk-1") && !!R13.$("#gc-tp-approve") && !!R13.$("#gc-bn-w10"), "owner can change app points, ranks, trainer points and badges");
+  await R13.type("#gc-xp-workout", "200"); await R13.type("#gc-bn-w10", "3"); await R13.type("#gc-bname-w10", "Gym Ten");
+  R13.$("#gc-bon-km42").checked = false;
+  await R13.click('[data-act="gc-save"]', "save"); await sleep(700);
+  const pg = (fb._docs.get("gympub/u_gita") || {}).game || {};
+  check(pg.xp && pg.xp.workout === 200 && pg.badges && pg.badges.w10 && pg.badges.w10.n === 3 && pg.badges.w10.name === "Gym Ten" && pg.badges.km42 && pg.badges.km42.off, "saved and published for the gym's athletes and trainers");
+  R13.w.close();
+  let A13 = await signIn("asha@test.in", "secret2"); await sleep(400);
+  A13.w.eval("gymFxLoad(true)"); await sleep(700);
+  check(A13.w.eval("myGame().xp.workout") === 200, "athlete's app uses the gym's points");
+  A13.w.eval(`S.view = "progress"; S.ui.ptab = "trophies"; S.forceRender = true; render();`); await sleep(150);
+  check(A13.text().includes("Gym Ten") && !A13.text().includes("Great Migration"), "badges show the gym's name and hide switched-off ones");
+
+  step = "b13-add-swap";
+  A13.w.eval(`S.draft = null; S.view = "workouts"; S.forceRender = true; render();`); await sleep(100);
+  await A13.click('[data-act="startday"][data-d="+"]'); if (A13.$('[data-act="precheck-skip"]')) await A13.click('[data-act="precheck-skip"]'); await sleep(200);
+  await A13.click('[data-act="log-add"]', "add an exercise"); await sleep(100);
+  check(A13.w.document.activeElement && A13.w.document.activeElement.id === "xp-q", "the search box is ready for typing");
+  await A13.type("#xp-q", "db row"); await sleep(50);
+  const best = A13.$('#xp-res [data-act="xp-best"]');
+  check(best && /row/i.test(best.dataset.v) && /DB|dumbbell/i.test(best.dataset.v) && !!A13.$('#xp-res [data-act="xp-sets"]'), "short forms work: 'db row' finds a dumbbell row as the best match, with set choices");
+  await A13.click('#xp-res [data-act="xp-sets"][data-v="4 × 6"]', "choose 4 × 6");
+  await A13.click('#xp-res [data-act="xp-best"]', "add the best match"); await sleep(100);
+  check(A13.w.eval("S.draft.exercises.length === 1 && S.draft.exercises[0].sets.length === 4 && S.draft.exercises[0].def.reps === '6'"), "added with the chosen 4 × 6");
+  await A13.click('[data-act="log-add"]'); await A13.type("#xp-q", "sqaut"); await sleep(50);
+  check(/squat/i.test((A13.$('#xp-res [data-act="xp-best"]') || {dataset: {}}).dataset.v || ""), "a typo still finds squats");
+  check(!!A13.$('#xp-res [data-act="xp-own"]'), "and offers to add it as your own");
+  await A13.click('#xp-res [data-act="xp-best"]'); await sleep(100);
+  await A13.click('[data-act="swap"][data-x="0"]', "tap the exercise"); await sleep(100);
+  const quick = A13.$('[data-act="exm-swap"]');
+  check(!!quick && A13.text().includes("Swap for today") && A13.text().includes("More swaps") && A13.text().includes("Change it for good") === !A13.w.eval("trainerManaged()"), "one menu with quick swaps (change for good only when no trainer runs the plan)");
+  const to = quick && quick.dataset.v; if (quick) await A13.click('[data-act="exm-swap"]', "one-tap swap"); await sleep(100);
+  check(A13.w.eval(`S.draft.exercises[0].performedAs`) === to, "swapped in one tap");
+  await A13.click('[data-act="swap"][data-x="0"]'); await A13.click('[data-act="exm-move"][data-v="1"]', "move down"); await sleep(100);
+  check(A13.w.eval(`S.draft.exercises[1].performedAs`) === to, "moved down");
+  A13.w.eval(`S.sheet = {kind: "exmenu", x: 1}; S.forceRender = true; render();`); await sleep(50);
+  await A13.click('[data-act="exm-rm"]', "skip it"); await sleep(100);
+  check(A13.w.eval("S.draft.exercises.length") === 1, "removed from today");
+  await A13.click('#toast .undobtn', "undo"); await sleep(100);
+  check(A13.w.eval("S.draft.exercises.length") === 2, "Undo brings it back");
+  A13.w.eval(`clearDraft(); S.view = "today"; S.forceRender = true; render();`);
+  A13.w.close();
+
   step = "button-crawl";
   let W = 0; { const ds = fb._docs.set.bind(fb._docs), dd = fb._docs.delete.bind(fb._docs); fb._docs.set = (k, v) => { W++; return ds(k, v); }; fb._docs.delete = k => { W++; return dd(k); }; }
   const SKIP = new Set(["signout", "confirm-yes", "delacct-go", "scrim", "copy-code"]);
@@ -1916,15 +1986,20 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   let KA = await signIn("asha@test.in", "secret2"); await sleep(600);
   await crawl(KA, "athlete", [["today", view(KA, "today")], ["workouts", view(KA, "workouts")], ["cardio", view(KA, "cardio")], ["body", view(KA, "body")],
     ["progress", view(KA, "progress", "S.ui.ptab = 'stats';")], ["trophies", view(KA, "progress", "S.ui.ptab = 'trophies';")], ["troop", view(KA, "squad")], ["races", view(KA, "races")],
-    ["settings sheet", open(KA, "today", '[data-act="settings"]')]]);
+    ["settings sheet", open(KA, "today", '[data-act="settings"]')],
+    ["exercise menu", async () => { KA.w.eval(`S.draft = {id: "crawl", day: "+", title: "Extra workout", date: today(), week: 1, startedAt: Date.now(), exercises: [draftEx("Goblet squat", "load"), draftEx("Lat pulldown", "load")], free: true}; S.view = "log"; S.sheet = {kind: "exmenu", x: 0}; S.forceRender = true; render();`); }],
+    ["add exercise", async () => { KA.w.eval(`S.draft = {id: "crawl", day: "+", title: "Extra workout", date: today(), week: 1, startedAt: Date.now(), exercises: [], free: true}; S.view = "log"; S.sheet = {kind: "expick", for: "add", pk: {q: "db row"}}; S.forceRender = true; render();`); }]]);
+  KA.w.eval(`S.draft = null; S.view = "today"; S.forceRender = true; render();`);
   KA.w.close();
   let KT = await signIn("coach@test.in", "secret1"); await sleep(600);
   await crawl(KT, "trainer", [["athletes", view(KT, "clients")], ["classes", view(KT, "tclasses")], ["troops", view(KT, "tsquad")], ["alerts", view(KT, "alerts")], ["account", view(KT, "account")],
-    ["retention", view(KT, "tretention")], ["videos", view(KT, "tvideos")], ["athlete overview", open(KT, "clients", '[data-act="open-client"]')]]);
+    ["retention", view(KT, "tretention")], ["videos", view(KT, "tvideos")], ["athlete overview", open(KT, "clients", '[data-act="open-client"]')],
+    ["badge settings", open(KT, "account", '[data-act="gc-open"]')]]);
   KT.w.close();
   let KO = await signIn("gita@test.in", "secret4"); await sleep(800);
   await crawl(KO, "owner", [["dashboard", view(KO, "owner")], ["members", view(KO, "gmembers")], ["check-in", view(KO, "gcheck")], ["follow-ups", view(KO, "gfollow")], ["payments", view(KO, "gpay")],
-    ["rewards", view(KO, "grewards")], ["retention", view(KO, "oretention")], ["settings", view(KO, "gsettings")],
+    ["rewards", view(KO, "grewards")], ["retention", view(KO, "oretention")], ["settings", view(KO, "gsettings")], ["reports", view(KO, "greports")], ["more", view(KO, "gmore")],
+    ["points and badges sheet", open(KO, "grewards", '[data-act="gc-open"]')],
     ["member sheet", open(KO, "gmembers", '[data-act="g-mopen"]')], ["payment sheet", open(KO, "gpay", '[data-act="g-payopen"]')], ["import sheet", open(KO, "gmembers", '[data-act="g-import"]')]]);
   KO.w.close();
   let KG = await load(null); await sleep(400);

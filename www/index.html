@@ -351,6 +351,17 @@ nav.gymnav .wideonly{display:none}
 }
 
 /* Exercise picker */
+.swapgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.swapcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 10px;min-height:96px;color:var(--ink);font:inherit;cursor:pointer}
+.swapcard b{font-size:14px;line-height:1.25}.swapcard .num{font-weight:700;color:var(--accent)}
+.swapcard:active{transform:scale(.98)}
+@media (max-width:360px){.swapgrid{grid-template-columns:1fr 1fr}}
+.pickbest{display:flex;flex-direction:column;gap:8px;padding:14px;border-bottom:1px solid var(--line);background:var(--accent-soft)}
+.pickbest .chips{flex-wrap:wrap}
+.pickrow .pn{font-size:15px;color:var(--ink)}.pickrow .pn b{font-weight:700}
+.pickown .pn{color:var(--accent);font-weight:600}
+.pickfilter summary{cursor:pointer;color:var(--accent);min-height:32px;display:flex;align-items:center}
+.pickfilter[open]{display:flex;flex-direction:column;gap:8px}
 .pickq{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:17px;background:var(--surface);color:var(--ink)}
 .pickchips{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
 .pickchips .chip{flex:none}
@@ -1888,7 +1899,9 @@ let lastScreen = "", lastSheet = "";
 function screenMotion(){
   const key = [S.view, S.sub || "", S.ui && S.ui.ttab || "", Cloud.user ? 1 : 0].join("|"), sh = S.sheet ? String(S.sheet.kind || "sheet") : "";
   if (key !== lastScreen && lastScreen){ const m = app.querySelector("main"); if (m) m.classList.add("enter"); }
-  if (sh && sh !== lastSheet){ const el = app.querySelector(".sheet"); if (el) el.classList.add("enter"); }
+  if (sh && sh !== lastSheet){ const el = app.querySelector(".sheet"); if (el) el.classList.add("enter");
+    // "Just type it": the add-exercise search is ready for typing as soon as it opens
+    if (sh === "expick"){ const q = document.getElementById("xp-q"); if (q && !q.value) try { q.focus({preventScroll: true}); } catch(e){} } }
   lastScreen = key; lastSheet = sh;
 }
 /* Loading placeholders (build 13): grey shapes where the content will appear, instead of "Loading…". */
@@ -2912,6 +2925,7 @@ function sheetHTML(){
   else if (k === "pack"){ body = packSheet(); }
   else if (k === "nextblk"){ body = nextBlockSheet(); }
   else if (k === "gamecfg"){ body = gameCfgSheet(); }
+  else if (k === "exmenu"){ body = exMenuSheet(); }
   else if (k === "selftpl"){
     body = `<h2>Ready-made programs</h2><span class="muted small">General programs, not tailored to you. For a personal plan, use the questionnaire or work with a trainer.</span>
     ${tplOrder().map(t => `${t.head ? `<h3>${esc(t.head)}</h3>` : ""}<button class="wcard" data-act="selftpl-pick" data-v="${t.key}" ${t.head ? `data-head="${esc(t.head)}"` : ""} style="flex-direction:column;align-items:flex-start;gap:4px"><b>${esc(t.name)}</b><span class="small muted">${t.days.length} days a week · ${t.weeks} weeks · ${esc(t.goal)}</span><span class="small">${esc(t.desc)}</span></button>`).join("")}
@@ -3356,6 +3370,9 @@ async function onAppClick(ev, t){
     if (r === "client"){ S.guest = true; lsSet("ps-guest", "1"); S.view = "onboard"; S.ob = null; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
     S.authPage = {kind: "auth", stage: "form", mode: "up", role: r, fixed: true}; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
   if (a === "xp-pick") return pickExercise(t.dataset.v);
+  if (a === "xp-best") return pickExercise(t.dataset.v, null, true);
+  if (a === "xp-sets"){ const P = S.sheet.pk || (S.sheet.pk = {}); P.sets = t.dataset.v; const r = document.getElementById("xp-res"); if (r){ const y = r.scrollTop; setHTML(r, pickResults(P)); r.scrollTop = y; } return; }
+  if (a === "xp-own"){ const P = S.sheet.pk || (S.sheet.pk = {}); P.custom = true; const d = document.getElementById("xp-customd"), nm = document.getElementById("xp-name"); if (d) d.open = true; if (nm){ nm.value = P.q || ""; nm.scrollIntoView && nm.scrollIntoView({block: "center"}); } const ty = document.getElementById("xp-type"); if (ty) ty.focus(); return toast("Choose how it's logged, then tap Use this exercise"); }
   if (a === "xp-custom") return pickExercise(val("xp-name"), val("xp-type") || "load");
   if (a === "xp-cat" || a === "xp-eq" || a === "xp-all"){ const P = S.sheet.pk || (S.sheet.pk = {}); const q = document.getElementById("xp-q"); if (q) P.q = q.value;
     if (a === "xp-cat") P.cat = t.dataset.v || null; else if (a === "xp-eq") P.eq = t.dataset.v || null; else P.all = !P.all; return rerenderLogKeepScroll(); }
@@ -3659,7 +3676,17 @@ async function onAppClick(ev, t){
   if (a === "addset"){ const x = S.draft.exercises[+t.dataset.x]; const last = x.sets[x.sets.length-1]; const lab = /^[LR]\d+$/.test(last.label) ? last.label[0] + (+last.label.slice(1) + 1) : String(x.sets.length + 1); x.sets.push({label:lab, reps:"", kg:"", done:false}); saveDraft(); return rerenderLogKeepScroll(); }
   if (a === "rmset"){ const x = S.draft.exercises[+t.dataset.x]; x.sets.pop(); saveDraft(); return rerenderLogKeepScroll(); }
   if (a === "restcycle"){ const x = S.draft.exercises[+t.dataset.x]; const steps = [30,45,60,90,120,150,180,240]; const i = steps.indexOf(x.rest); x.rest = steps[(i+1) % steps.length]; saveDraft(); return rerenderLogKeepScroll(); }
-  if (a === "swap") return openSheet({kind:"swap", x:+t.dataset.x});
+  if (a === "swap") return openSheet({kind:"exmenu", x:+t.dataset.x});
+  if (a === "exm-swap"){ const v = t.dataset.v, xi = S.sheet.x; S.sheet = {kind: "swap", x: xi, always: false}; return applySwap(v, LIBMAP[v] ? LIBMAP[v].type : "load", false); }
+  if (a === "exm-more") return openSheet({kind: "swap", x: +t.dataset.x, always: false});
+  if (a === "exm-always") return openSheet({kind: "swap", x: +t.dataset.x, always: true});
+  if (a === "exm-video") return openSheet({kind: "video", n: t.dataset.v});
+  if (a === "exm-move"){ const D = S.draft, i = +t.dataset.x, j = i + (+t.dataset.v); if (!D || j < 0 || j >= D.exercises.length) return;
+    const [x] = D.exercises.splice(i, 1); D.exercises.splice(j, 0, x); saveDraft(); S.sheet = {kind: "exmenu", x: j}; rerenderLogKeepScroll(); return toast(`${x.performedAs} moved ${+t.dataset.v < 0 ? "up" : "down"}`); }
+  if (a === "exm-rm"){ const D = S.draft, xi = +t.dataset.x, x = D && D.exercises[xi]; if (!x) return;
+    const before = JSON.parse(JSON.stringify(D.changes || {added: [], removed: []}));
+    removeFromDraft(xi); S.sheet = null; rerenderLogKeepScroll();
+    return undoToast(`${x.performedAs} ${x.added ? "removed" : "skipped"} today`, () => { if (!S.draft) return; S.draft.exercises.splice(Math.min(xi, S.draft.exercises.length), 0, x); S.draft.changes = before; saveDraft(); liveSync(); rerenderLogKeepScroll(); }); }
   if (a === "swap-prog") return openSheet({kind:"swap", day:t.dataset.d, key:+t.dataset.k});
   if (a === "swap-scope"){ S.sheet.always = t.dataset.v === "1"; S.forceRender = true; return render(); }
   if (a === "swap-eq"){ S.sheet.eq = t.dataset.v || null; const y = document.querySelector(".sheet") ? document.querySelector(".sheet").scrollTop : 0; S.forceRender = true; render(); const sh = document.querySelector(".sheet"); if (sh) sh.scrollTop = y; return; }
@@ -3748,6 +3775,35 @@ app.addEventListener("click", ev => {
   p.catch(e => { console.warn(e); reportError("error", (e && (e.code || e.message)) || String(e), (e && e.stack) || "", "tap " + t.dataset.act); toast("Something went wrong" + (e && e.code ? ` (${e.code})` : "") + ". Please try again."); })
    .finally(() => { done = true; clearTimeout(show); clearTimeout(slow); clearTimeout(stuck); if (shown) setBusy(key, false); });
 });
+/* One menu for every change to an exercise in today's workout (build 13, design 8): three quick swaps with a
+   suggested weight, then more swaps, change it for good, skip/remove, move, how-to video and a note. */
+function lastWeightFor(n){
+  const p = previousFor(n, S.draft && S.draft.id); if (!p) return null;
+  const top = p.sets.filter(z => z.done && +z.kg > 0).sort((a, b) => +b.kg - +a.kg)[0];
+  return top ? {kg: +top.kg, reps: top.reps, date: p.date} : {kg: null, date: p.date};
+}
+function exMenuSheet(){
+  const xi = S.sheet.x, D = S.draft, x = D && D.exercises[xi]; if (!x) return `<h2>Exercise</h2><div class="empty">This exercise isn't in today's workout any more.</div><button class="btn block" data-act="sheet-close">Close</button>`;
+  const e = exDef(x), w = Math.max(1, D.week || weekOf(today())), cur = x.performedAs, mus = musclesOf(LIBMAP[cur] ? cur : e.n);
+  const eqp = ((set_().intake) || {}).equipment, eq = eqp === "bodyweight" ? "Bodyweight" : null;
+  const sugg = swapSuggestions({...e, n: LIBMAP[cur] ? cur : e.n, type: x.type, alts: [e.n, ...(e.alts || [])]}, cur, eq, false).slice(0, 3);
+  const canAlways = !trainerManaged(), added = !!x.added, done = x.sets.some(z => z.done);
+  const meta = [x.def && !x.def.reps ? `${x.sets.length} set${x.sets.length === 1 ? "" : "s"}` : targetText(e, x.key, w), mus.slice(0, 2).join(", ")].filter(Boolean).join(" · ");
+  const row = (act, ic, label, sub, extra) => `<button class="morerow" data-act="${act}" data-x="${xi}" ${extra || ""}><span class="moreic">${ic}</span><span style="flex:1;text-align:left"><b>${label}</b>${sub ? `<span class="small muted" style="display:block">${sub}</span>` : ""}</span></button>`;
+  return `<h2 style="margin-bottom:-6px">${esc(cur)}</h2><span class="small muted">${esc(meta)}${cur !== x.base ? ` · swapped from ${esc(x.base)}` : ""}</span>
+  ${sugg.length ? `<div><div class="pickhead" style="padding:0 0 8px">Swap for today</div><div class="swapgrid">${sugg.map(o => { const lw = lastWeightFor(o.n);
+    return `<button class="swapcard" data-act="exm-swap" data-v="${esc(o.n)}"><b>${esc(o.n)}</b><span class="num">${lw && lw.kg ? esc(W(lw.kg)) : "New for you"}</span><span class="small muted">${esc(o.cls || o.equip || "")}</span></button>`; }).join("")}</div></div>` : ""}
+  <section class="card flat" style="padding:4px 0">
+    ${row("exm-more", I.swap, "More swaps", "Search every exercise, filter by equipment")}
+    ${canAlways ? row("exm-always", I.star, "Change it for good", "Use another exercise in your plan from now on") : ""}
+    ${row("exm-rm", I.back.replace("<svg", '<svg style="transform:rotate(180deg)"'), added ? "Remove from today" : "Skip today", done ? "The sets you've logged for it won't be saved" : added ? "Take it out of this workout" : "Leave it out of this workout only", 'style="color:var(--bad)"')}
+    <div class="morerow" style="cursor:default"><span class="moreic">${I.sort}</span><span style="flex:1;text-align:left"><b>Move</b><span class="small muted" style="display:block">Change the order</span></span>
+      <button class="btn" data-act="exm-move" data-x="${xi}" data-v="-1" ${xi === 0 ? "disabled" : ""} aria-label="Move up">↑ Up</button><button class="btn" data-act="exm-move" data-x="${xi}" data-v="1" ${xi === D.exercises.length - 1 ? "disabled" : ""} aria-label="Move down">↓ Down</button></div>
+    ${row("exm-video", I.info, "Watch how it's done", "A short demo video", `data-v="${esc(cur)}"`)}
+    ${row("exinfo", I.note, x.note ? "Edit your note" : "Add a note", x.note ? esc(x.note).slice(0, 80) : "Something to remember next time")}
+  </section>
+  <button class="btn block" data-act="sheet-close">Close</button>`;
+}
 async function applySwap(v, type, always){
   const sh = S.sheet;
   if (sh.x != null){
@@ -6801,7 +6857,7 @@ function gameCfgSheet(){
     <section class="card flat"><h3>Trainer points</h3><span class="small muted">0 switches one off.</span>${Object.keys(D.tp).map(k => row(esc(TP_LABEL[k] || k), num("gc-tp-" + k, (mine.tp || {})[k], D.tp[k]))).join("")}${row("Most points a month per athlete (progress kinds)", num("gc-tpcap", mine.tpCap, D.tpCap))}</section>`;
   }
   h += `<section class="card flat"><h3>Badges</h3><span class="small muted">Rename a badge, change its number, or untick it to hide it.</span>
-    ${BADGE_IDS.filter(id => FEAT.dexa || id !== "dexa2").map(id => { const b = BADGES.find(x => x[0] === id), ms = Core.BADGE_MS.find(m => m[0] === id), o = mine.badges[id] || {}, bo = base.badges[id] || {};
+    ${BADGE_IDS.filter(id => FEAT.dexa || id !== "dexa2").map(id => { const b = BADGES.find(x => x[0] === id), ms = Core.BADGE_MS.find(m => m[0] === id), o = (mine.badges || {})[id] || {}, bo = (base.badges || {})[id] || {};
       const shown = o.off ? false : o.on ? true : !bo.off, defN = Core.badgeN(base, id);
       return `<div class="cfgbadge"><label class="cfgshow"><input type="checkbox" id="gc-bon-${id}" ${shown ? "checked" : ""} aria-label="Show ${esc(b[2])}"><span style="font-size:22px">${b[1]}</span></label>
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><input id="gc-bname-${id}" value="${esc(o.name || "")}" placeholder="${esc(bo.name || b[2])}" maxlength="40" aria-label="Name">
@@ -6822,7 +6878,7 @@ function gameCfgRead(gym){
   }
   BADGE_IDS.forEach(id => { const o = {}, n = v("gc-bn-" + id), nm = v("gc-bname-" + id), cb = document.getElementById("gc-bon-" + id);
     if (n !== "") o.n = n; if (nm) o.name = nm;
-    if (cb){ const baseOff = !!(base.badges[id] || {}).off; if (!cb.checked && !baseOff) o.off = true; else if (cb.checked && baseOff) o.on = true; }
+    if (cb){ const baseOff = !!((base.badges || {})[id] || {}).off; if (!cb.checked && !baseOff) o.off = true; else if (cb.checked && baseOff) o.on = true; }
     if (Object.keys(o).length) raw.badges[id] = o; });
   if (gym){ const r = raw.ranks.map(Number); if (r.some((x, i) => i && !(x > r[i - 1]))) return {err: "Each rank needs more points than the one before."}; }
   return gym ? {game: Core.cleanGame(raw, BADGE_IDS)} : {badges: Core.cleanBadges(raw.badges, BADGE_IDS)};
@@ -8523,7 +8579,7 @@ function viewGymSide(){
   if (!allowed.includes(S.view)) S.view = allowed[0];
   const v = S.view;
   return v === "otrainer" ? viewOwnerTrainer() : v === "oretention" ? viewOwnerRetention() : v === "gmembers" ? viewMembers() : v === "gcheck" ? viewCheckin()
-    : v === "gpay" ? viewPayments() : v === "grewards" ? viewRewards() : v === "gfollow" ? viewFollowups() : v === "gfame" ? viewFameScreen() : v === "gsettings" ? viewGymSettings() : v === "gaccount" ? viewDeskAccount() : v === "greports" ? viewReports() : v === "gmore" ? viewGymMore() : viewOwner();
+    : v === "gpay" ? viewPayments() : v === "grewards" ? viewRewards() : v === "gfollow" ? viewFollowups() : v === "gfame" ? viewFameScreen() : v === "gsettings" ? viewGymSettings() : v === "gaccount" ? viewDeskAccount() : v === "greports" ? viewGymReports() : v === "gmore" ? viewGymMore() : viewOwner();
 }
 
 /* ---- front desk: joining a gym ---- */
@@ -8889,7 +8945,7 @@ function dayCashCard(day){
 }
 const repBars = (obj, label) => { const E = Object.entries(obj).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...E.map(e => e[1]));
   return E.length ? `<div class="repbars">${E.map(([k, v]) => `<div class="repbar"><span>${esc(label ? label(k) : k)}</span><div class="meter"><i style="width:${Math.max(2, Math.round(v / max * 100))}%"></i></div><b class="num">${rupee(v)}</b></div>`).join("")}</div>` : `<div class="empty">Nothing in this period.</div>`; };
-function viewReports(){
+function viewGymReports(){
   const day = S.ui.repDay && S.ui.repDay >= monthStart(prevMonth()) && S.ui.repDay <= today() ? S.ui.repDay : today();
   if (!isOwner()) return `<div><span class="eyebrow">${esc(gymName())}</span><h1>Today's cash</h1></div>${dayCashCard(today())}`;
   const kind = S.ui.repKind || "month", R = Core.reportRange(kind, today(), S.ui.repFrom, S.ui.repTo), L = repData(R.from, R.to);
@@ -9064,39 +9120,72 @@ function recentEx(){ try { return JSON.parse(localStorage.getItem(RECENT_KEY) ||
 function noteRecent(n){ try { localStorage.setItem(RECENT_KEY, JSON.stringify([n, ...recentEx().filter(x => x !== n)].slice(0, 8))); } catch(e){} }
 const PICK_TYPES = [["load", "Reps and weight"], ["bw", "Reps only"], ["time", "Seconds (and optional weight)"], ["carry", "Metres and weight"], ["run", "Distance (km) and minutes"], ["cardio", "Minutes"]];
 const pickText = e => (e.n + " " + e.cat + " " + e.equip + " " + musclesOf(e.n).join(" ")).toLowerCase();
+const pickMore = e => musclesOf(e.n).join(" ") + " " + e.cat + " " + e.equip;
+// Search forgives short forms ("db row") and small typos (Core.matchScore); best match first.
 function pickHits(P){
-  const words = (P.q || "").toLowerCase().split(/[\s,]+/).filter(Boolean);
-  const limit = !words.length && !P.all && !isTrainer() && S.profile && curSport().k !== "general";
-  const hits = LIB.filter(e => (!P.cat || e.cat === P.cat) && (!P.eq || equipClass(e.n) === P.eq) && (!limit || sportFits(e)) && words.every(w => pickText(e).includes(w)));
-  if (words.length) hits.sort((a, b) => (b.n.toLowerCase().startsWith(words[0]) - a.n.toLowerCase().startsWith(words[0])) || (b.n.toLowerCase().includes(words.join(" ")) - a.n.toLowerCase().includes(words.join(" "))) || a.n.localeCompare(b.n));
-  return hits;
+  const q = (P.q || "").trim();
+  const limit = !q && !P.all && !isTrainer() && S.profile && curSport().k !== "general";
+  const base = LIB.filter(e => (!P.cat || e.cat === P.cat) && (!P.eq || equipClass(e.n) === P.eq) && (!limit || sportFits(e)));
+  if (!q) return base;
+  const rec = new Set(recentEx());
+  return base.map(e => [e, Core.matchScore(q, e.n, pickMore(e)) + (rec.has(e.n) ? 1.5 : 0) + (sportFits(e) ? 0.5 : 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || a[0].n.localeCompare(b[0].n)).map(x => x[0]);
 }
-function pickRow(e, extra){
+const hlName = (q, n) => { const sp = Core.matchSpans(q || "", n); if (!sp.length) return esc(n); let h = "", i = 0; sp.forEach(([a, b]) => { h += esc(n.slice(i, a)) + `<b>${esc(n.slice(a, b))}</b>`; i = b; }); return h + esc(n.slice(i)); };
+function pickRow(e, extra, q){
   const m = musclesOf(e.n);
-  return `<button class="pickrow" data-act="xp-pick" data-v="${esc(e.n)}"><b>${esc(e.n)}</b><span>${esc([m.slice(0, 3).join(", "), e.equip, extra].filter(Boolean).join(" · "))}</span></button>`;
+  return `<button class="pickrow" data-act="xp-pick" data-v="${esc(e.n)}"><span class="pn">${q ? hlName(q, e.n) : `<b>${esc(e.n)}</b>`}</span><span>${esc([m.slice(0, 3).join(", "), e.equip, extra].filter(Boolean).join(" · "))}</span></button>`;
+}
+// Set and rep choices for the best match: [label, sets, reps]
+function setChoices(type){
+  if (type === "time") return [["3 × 30 s", 3, "30s"], ["3 × 45 s", 3, "45s"], ["3 × 60 s", 3, "60s"]];
+  if (type === "bw") return [["3 × 8", 3, "8"], ["3 × 10", 3, "10"], ["3 × 12", 3, "12"], ["3 × 15", 3, "15"]];
+  if (["run", "cardio", "dist"].includes(type)) return [];
+  return [["3 × 8", 3, "8"], ["3 × 10", 3, "10"], ["3 × 12", 3, "12"], ["4 × 6", 4, "6"]];
+}
+const pickSetFor = (P, type) => { const C = setChoices(type); return C.find(c => c[0] === P.sets) || C[1] || C[0] || null; };
+function pickBest(e, P){
+  const sh = S.sheet || {}, C = setChoices(e.type), cur = pickSetFor(P, e.type), m = musclesOf(e.n);
+  const go = sh.kind === "swap" ? `Swap to ${e.n}` : sh.for === "add" ? `Add ${cur ? cur[0] + " " : ""}to today` : sh.for === "tadd" ? `Add ${e.n}` : `Use ${e.n}`;
+  return `<div class="pickbest"><span class="pickhead" style="padding:0">Best match</span><b style="font-size:18px">${esc(e.n)}</b><span class="small muted">${esc([m.slice(0, 3).join(", "), e.equip].filter(Boolean).join(" · "))}</span>
+    ${C.length && (sh.for === "add" || sh.for === "tadd") ? `<div class="chips" role="group" aria-label="Sets and reps">${C.map(c => `<button class="chip ${cur && cur[0] === c[0] ? "on" : ""}" data-act="xp-sets" data-v="${esc(c[0])}" aria-pressed="${cur && cur[0] === c[0]}">${esc(c[0])}</button>`).join("")}</div>` : ""}
+    <button class="btn primary block" data-act="xp-best" data-v="${esc(e.n)}">${esc(go)}</button></div>`;
+}
+function planSuggestions(){
+  if (!S.draft || !S.profile || !hasProgram()) return [];
+  const have = new Set(S.draft.exercises.map(x => x.performedAs));
+  return [...new Set(prog().days.flatMap(d => (d.ex || []).map(e => e.n)))].filter(n => LIBMAP[n] && !have.has(n)).slice(0, 5);
 }
 function pickResults(P){
-  const hits = pickHits(P), browsing = !P.q && !P.cat && !P.eq;
+  const q = (P.q || "").trim(), hits = pickHits(P);
   let h = "";
-  if (browsing){
-    if ((P.sugg || []).length) h += `<div class="pickhead">Suggested swaps</div>` + P.sugg.map(o => pickRow(LIBMAP[o.n] || {n: o.n, equip: o.equip || ""}, o.why)).join("");
-    const rec = recentEx().filter(n => LIBMAP[n] && n !== P.current).slice(0, 5);
+  if (!q){
+    if ((P.sugg || []).length && !P.cat && !P.eq) h += `<div class="pickhead">Suggested swaps</div>` + P.sugg.map(o => pickRow(LIBMAP[o.n] || {n: o.n, equip: o.equip || ""}, o.why)).join("");
+    const fits = n => LIBMAP[n] && (!P.cat || LIBMAP[n].cat === P.cat) && (!P.eq || equipClass(n) === P.eq);   // the filters apply to every list
+    const rec = recentEx().filter(n => fits(n) && n !== P.current).slice(0, 5);
     if (rec.length) h += `<div class="pickhead">Recently used</div>` + rec.map(n => pickRow(LIBMAP[n])).join("");
+    const plan = S.sheet && S.sheet.for === "add" ? planSuggestions().filter(n => fits(n) && !rec.includes(n)) : [];
+    if (plan.length) h += `<div class="pickhead">From your plan</div>` + plan.map(n => pickRow(LIBMAP[n])).join("");
     h += `<div class="pickhead">All exercises</div>`;
+    let last = null;
+    hits.forEach(e => { if (e.cat !== last){ h += `<div class="pickcat">${esc(e.cat)}</div>`; last = e.cat; } h += pickRow(e); });
+    return h || `<div class="empty">No exercises with these filters.</div>`;
   }
-  if (!hits.length) return h + `<div class="empty">Nothing matches "${esc(P.q || "")}". Add it as your own exercise below.</div>`;
-  let last = null;
-  hits.forEach(e => { if (!P.q && e.cat !== last){ h += `<div class="pickcat">${esc(e.cat)}</div>`; last = e.cat; } h += pickRow(e); });
+  if (hits.length) h += pickBest(hits[0], P);
+  if (hits.length > 1) h += `<div class="pickhead">Other matches</div>` + hits.slice(1, 13).map(e => pickRow(e, "", q)).join("");
+  if (hits.length > 13) h += `<div class="small muted pickmore">${hits.length - 13} more. Type a little more to narrow it down.</div>`;
+  if (!hits.length) h += `<div class="empty">Nothing matches "${esc(q)}".</div>`;
+  h += `<button class="pickrow pickown" data-act="xp-own"><span class="pn">+ Add "${esc(q)}" as your own exercise</span><span>For anything not in the list</span></button>`;
   return h;
 }
 function pickerHTML(P){
-  const cats = [...new Set(LIB.map(e => e.cat))];
-  return `<input id="xp-q" type="search" value="${esc(P.q || "")}" placeholder="Search: squat, lat, dumbbell, core…" autocomplete="off" enterkeyhint="search" class="pickq" aria-label="Search exercises">
+  const cats = [...new Set(LIB.map(e => e.cat))], filt = [P.cat, P.eq].filter(Boolean);
+  return `<input id="xp-q" type="search" value="${esc(P.q || "")}" placeholder="Type an exercise: db row, squat, lat…" autocomplete="off" autocapitalize="off" enterkeyhint="search" class="pickq" aria-label="Search exercises">
+  <details class="pickfilter" ${filt.length ? "open" : ""}><summary class="small">${filt.length ? `Filters: ${esc(filt.join(" · "))}` : "Filter by type or equipment"}</summary>
   <div class="chips pickchips"><button class="chip ${!P.cat ? "on" : ""}" data-act="xp-cat" data-v="">All types</button>${cats.map(c => `<button class="chip ${P.cat === c ? "on" : ""}" data-act="xp-cat" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <div class="chips pickchips"><button class="chip ${!P.eq ? "on" : ""}" data-act="xp-eq" data-v="">Any equipment</button>${EQ_CLASSES.map(c => `<button class="chip ${P.eq === c ? "on" : ""}" data-act="xp-eq" data-v="${c}">${c}</button>`).join("")}</div>
-  ${!isTrainer() && S.profile && curSport().k !== "general" ? `<button class="btn ghost" data-act="xp-all" style="align-self:flex-start;padding:0">${P.all ? "Show only exercises for my sport" : "Show exercises for every sport"}</button>` : ""}
+  ${!isTrainer() && S.profile && curSport().k !== "general" ? `<button class="btn ghost" data-act="xp-all" style="align-self:flex-start;padding:0">${P.all ? "Show only exercises for my sport" : "Show exercises for every sport"}</button>` : ""}</details>
   <div id="xp-res" class="picklist">${pickResults(P)}</div>
-  <details class="pickcustom" ${P.custom ? "open" : ""}><summary class="small">Not in the list? Add your own exercise</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+  <details class="pickcustom" id="xp-customd" ${P.custom ? "open" : ""}><summary class="small">Not in the list? Add your own exercise</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
   <label class="f">Exercise name<input id="xp-name" value="${esc(P.q || "")}" maxlength="80"></label>
   <label class="f">Logged as<select id="xp-type">${PICK_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
   <button class="btn block" data-act="xp-custom">Use this exercise</button></div></details>`;
@@ -9107,17 +9196,19 @@ function pickSheet(){
   const title = S.sheet.for === "builder" ? "Choose an exercise" : S.sheet.for === "tadd" ? `Add an exercise for ${esc(who)}` : "Add an exercise";
   return `<h2>${title}</h2>${pickerHTML(P)}<button class="btn block" data-act="sheet-close">Cancel</button>`;
 }
-async function pickExercise(n, type){
+async function pickExercise(n, type, best){
   const sh = S.sheet; if (!sh) return;
   n = String(n || "").trim().slice(0, 80); if (!n) return toast("Type the exercise name first.");
   type = type || (LIBMAP[n] ? LIBMAP[n].type : "load"); noteRecent(n);
   if (sh.kind === "swap") return applySwap(n, type, sh.x == null || !!sh.always);
+  const ch = best ? pickSetFor(sh.pk || {}, type) : null;   // sets and reps chosen on the best match
   if (sh.for === "builder"){
     const ex = S.builder.p.days[sh.d].ex[sh.e]; ex.n = n; ex.type = type; delete ex.side; delete ex.main; ex.alts = [];
+    if (ch){ ex.sets = ch[1]; ex.reps = ch[2]; }
     if (["run", "cardio"].includes(type) && +ex.sets > 2) ex.sets = 1;
     S.sheet = null; return rerenderLogKeepScroll();
   }
-  if (sh.for === "add") return addToDraft(n, type);
+  if (sh.for === "add") return addToDraft(n, type, ch ? {sets: ch[1], reps: ch[2]} : null);
   if (sh.for === "tadd") return trainerAddExercise(sh, n, type);
 }
 

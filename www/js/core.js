@@ -372,6 +372,47 @@
   // A badge's number for this athlete
   Core.badgeN = (game, id) => { const ms = Core.BADGE_MS.find(m => m[0] === id); const o = (game && game.badges && game.badges[id]) || {}; return o.n != null ? o.n : ms ? ms[1] : null; };
 
+  /* ---------- exercise search that forgives short forms and small typos (build 13) ---------- */
+  Core.SHORT = {db: ["db", "dumbbell"], dbs: ["db", "dumbbell"], bb: ["barbell"], kb: ["kettlebell"], kbs: ["kettlebell"], ohp: ["overhead press"], rdl: ["romanian deadlift"],
+    dl: ["deadlift"], sq: ["squat"], bp: ["bench press"], bw: ["bodyweight"], pu: ["pull-up", "push-up"], chin: ["chin-up"], lat: ["lat"], tri: ["tricep"], bi: ["bicep", "curl"],
+    abs: ["core", "ab"], hams: ["hamstring"], quad: ["quad"], quads: ["quad"], glute: ["glute"], glutes: ["glute"], cable: ["cable"], mach: ["machine"], ez: ["ez"], trx: ["trx", "suspension"],
+    pullup: ["pull-up"], pushup: ["push-up"], chinup: ["chin-up"], situp: ["sit-up"], erg: ["erg", "row"], row: ["row"], hiit: ["interval", "conditioning"]};
+  const edit1 = (a, b) => {   // true when a and b differ by at most one letter (added, missing, changed or two swapped)
+    if (a === b) return true; const la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+    let i = 0; while (i < la && i < lb && a[i] === b[i]) i++;
+    if (la === lb) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+    return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  };
+  const words = t => String(t || "").toLowerCase().replace(/[^a-z0-9\- ]+/g, " ").split(/[\s]+/).filter(Boolean);
+  // How well one exercise matches what was typed: 0 = no match. name = the exercise's name, more = muscles, equipment, type.
+  Core.matchScore = (q, name, more) => {
+    const qs = words(q); if (!qs.length) return 0;
+    const nm = String(name || "").toLowerCase(), nw = words(nm), all = nm + " " + String(more || "").toLowerCase(), aw = words(all);
+    let score = 0;
+    for (const w of qs){
+      const alts = Core.SHORT[w] ? [w, ...Core.SHORT[w]] : [w];
+      let best = 0;
+      for (const a of alts){
+        if (nw.some(x => x === a)) best = Math.max(best, 10);
+        else if (nw.some(x => x.startsWith(a)) || (a.includes(" ") && nm.includes(a))) best = Math.max(best, 8);
+        else if (nm.includes(a)) best = Math.max(best, 6);
+        else if (aw.some(x => x.startsWith(a)) || all.includes(a)) best = Math.max(best, 4);
+        else if (a.length >= 4 && nw.some(x => edit1(a, x) || (x.length > a.length && edit1(a, x.slice(0, a.length))))) best = Math.max(best, 5);
+        else if (a.length >= 4 && aw.some(x => edit1(a, x))) best = Math.max(best, 3);
+      }
+      if (!best) return 0;
+      score += best;
+    }
+    if (nm.startsWith(qs[0]) || (Core.SHORT[qs[0]] || []).some(a => nm.startsWith(a))) score += 4;
+    return score - nm.length / 100;
+  };
+  // Which typed words appear in a name, for showing them in bold: [[start, end], …]
+  Core.matchSpans = (q, name) => {
+    const nm = String(name || "").toLowerCase(), out = [];
+    words(q).forEach(w => (Core.SHORT[w] ? [w, ...Core.SHORT[w]] : [w]).forEach(a => { const i = nm.indexOf(a); if (i >= 0 && (i === 0 || /[^a-z0-9]/.test(nm[i - 1]))) out.push([i, i + a.length]); }));
+    return out.sort((a, b) => a[0] - b[0]).reduce((m, r) => { const l = m[m.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else m.push(r); return m; }, []);
+  };
+
   root.Core = Core;
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
 })(typeof window !== "undefined" ? window : globalThis);

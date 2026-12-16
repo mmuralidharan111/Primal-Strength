@@ -1970,18 +1970,24 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
       for (const b of list){
         if (SKIP.has(b.act) || b.chosen) continue;
         const k = `${who}|${b.act}|${b.label}`; if (seen.has(k)) continue; seen.add(k);
-        for (let w = 0; w < 60 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);   // let the last tap finish first
-        reset(); await go(); await sleep(30);
-        const all = [...X.w.document.querySelectorAll("#app [data-act]")];
-        const el = all[b.i] && all[b.i].dataset.act === b.act && lab(all[b.i]) === b.label ? all[b.i] : all.find(x => x.dataset.act === b.act && lab(x) === b.label);
-        if (!el || el.disabled || chosen(el)) continue;
-        const before = snap();
-        el.click(); await sleep(120);
-        for (let w = 0; w < 20 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);
-        if (snap() === before){
-          dead.push(`${who} · ${name} · ${b.act} "${b.label}"`);
-          console.log("  dead tap detail:", JSON.stringify({prev: crawl.prev, connected: el.isConnected, inApp: X.$("#app").contains(el), state: X.w.eval("JSON.stringify({view: S.view, sheet: S.sheet && S.sheet.kind, taps: Taps.n, busy: [...Busy.keys()], gym: Cloud.me && Cloud.me.gymId, ae: document.activeElement && document.activeElement.tagName})")}));
+        // Tap once; if nothing changed, settle and try once more (a slow test machine can let an earlier
+        // tap's leftovers land in between). Only a button that does nothing both times counts as dead.
+        let ok = false, el = null, info = "";
+        for (let tryN = 0; tryN < 2 && !ok; tryN++){
+          for (let w = 0; w < 60 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);   // let the last tap finish first
+          if (tryN) await sleep(400);
+          reset(); await go(); await sleep(tryN ? 300 : 30);
+          const all = [...X.w.document.querySelectorAll("#app [data-act]")];
+          el = all[b.i] && all[b.i].dataset.act === b.act && lab(all[b.i]) === b.label ? all[b.i] : all.find(x => x.dataset.act === b.act && lab(x) === b.label);
+          if (!el || el.disabled || chosen(el)){ ok = true; break; }
+          const before = snap();
+          el.click(); await sleep(120);
+          for (let w = 0; w < 20 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);
+          ok = snap() !== before;
+          if (!ok) info = JSON.stringify({try: tryN + 1, prev: crawl.prev, connected: el.isConnected, state: X.w.eval("JSON.stringify({view: S.view, sheet: S.sheet && S.sheet.kind, taps: Taps.n, busy: [...Busy.keys()]})")});
+          if (!ok && !tryN) console.log("  tap did nothing the first time, trying again:", `${who} · ${name} · ${b.act}`, info);
         }
+        if (!ok){ dead.push(`${who} · ${name} · ${b.act} "${b.label}"`); console.log("  dead tap detail:", info); }
         crawl.prev = b.act;
       }
     }

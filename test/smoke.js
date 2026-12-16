@@ -1978,7 +1978,11 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
         const before = snap();
         el.click(); await sleep(120);
         for (let w = 0; w < 20 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);
-        if (snap() === before) dead.push(`${who} · ${name} · ${b.act} "${b.label}"`);
+        if (snap() === before){
+          dead.push(`${who} · ${name} · ${b.act} "${b.label}"`);
+          console.log("  dead tap detail:", JSON.stringify({prev: crawl.prev, connected: el.isConnected, inApp: X.$("#app").contains(el), state: X.w.eval("JSON.stringify({view: S.view, sheet: S.sheet && S.sheet.kind, taps: Taps.n, busy: [...Busy.keys()], gym: Cloud.me && Cloud.me.gymId, ae: document.activeElement && document.activeElement.tagName})")}));
+        }
+        crawl.prev = b.act;
       }
     }
     reset();

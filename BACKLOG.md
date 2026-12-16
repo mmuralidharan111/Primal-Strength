@@ -4,7 +4,7 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; list agreed 15 Dec 2026; "go" 16 Dec 2026: "Start build 13") — BUILT on the branch 16 Dec 2026, not released yet
+## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; list agreed 15 Dec 2026; "go" 16 Dec 2026: "Start build 13") — RELEASED as build-88 (16 Dec 2026)
 1. **Gym web address:** its own link (e.g. `…/gym`) that opens straight to the gym sign-in (owner and front desk), with its own name and icon so it can be pinned / installed on the front-desk PC or tablet like an app. Same app and data underneath; athletes and trainers keep the normal link.
 2. **Owner on a phone: 5 tabs** (Dashboard, Members, Check-in, Payments, More; the rest under More). The wide computer layout keeps its side menu. (Moved from "Later".)
 3. **Reports:** revenue by month, by payment method (cash/UPI/card…) and by plan; GST summary for a chosen period (taxable value, GST, total, with GSTIN); daily cash total for the desk at closing time (by person who took it); download as Excel/CSV. Built from the payments already recorded (no new data). Owner sees all; front desk sees the daily total only (confirmed 15 Dec 2026).
@@ -445,7 +445,7 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Health report files on all devices: files uploaded to Firebase Storage so they appear on every signed-in device; trainer sees a file only when the report is shared. Needs Firebase's Blaze plan.
 - Push notifications for trainer alerts and buddy high-fives (needs Firebase Cloud Messaging).
 
-## Built (16 Dec 2026, build 13: gym web app, own points, new add and swap) — on the branch, not released yet
+## Built (16 Dec 2026, build 13: gym web app, own points, new add and swap) — released as build-88 (16 Dec 2026)
 
 1. **Gym web address:** `…/Primal-Strength/gym/` opens the gym sign-in, with its own name ("Primal Strength Gym") and icon when added to a home screen or desktop.
 2. **Owner on a phone:** 4 tabs + More (Reports, Rewards, Settings…); computers keep the full side menu.

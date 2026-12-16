@@ -3751,7 +3751,7 @@ async function onAppClick(ev, t){
    shows a spinner and can't be tapped twice; the spinner survives screen redraws (Busy keys re-applied in
    render()). If the action fails, the person is told; if it takes very long, they're told to check the
    internet, and the button is freed again so it can never stay stuck. Taps on a busy button say "Working…". */
-const Busy = new Map();
+const Busy = new Map(), Taps = window.Taps = {n: 0};
 const busyKey = t => [t.dataset.act, t.dataset.id || "", t.dataset.v || "", t.dataset.x || ""].join("|");
 function applyBusy(){
   if (!Busy.size) return;
@@ -3768,6 +3768,7 @@ app.addEventListener("click", ev => {
   let done = false, slow = null, stuck = null, shown = false;
   // Called straight away (not later), so copy, share, file pickers and links still count as the person's own tap
   let p; try { p = onAppClick(ev, t); } catch(e){ p = Promise.reject(e); }
+  Taps.n++;   // taps still running (the smoke test waits for 0 between taps)
   // Only actions that take a moment get the spinner, so quick taps don't flicker
   const show = setTimeout(() => { if (!done && t.tagName === "BUTTON"){ shown = true; setBusy(key, true); } }, 150);
   // Some actions are long on purpose (deleting an account, a confirmed clean-up): spinner only, no warnings
@@ -3777,7 +3778,7 @@ app.addEventListener("click", ev => {
     stuck = setTimeout(() => { if (!done){ setBusy(key, false); toast("That's taking too long. Check your internet and try again."); } }, 25000);
   }
   p.catch(e => { console.warn(e); reportError("error", (e && (e.code || e.message)) || String(e), (e && e.stack) || "", "tap " + t.dataset.act); toast("Something went wrong" + (e && e.code ? ` (${e.code})` : "") + ". Please try again."); })
-   .finally(() => { done = true; clearTimeout(show); clearTimeout(slow); clearTimeout(stuck); if (shown) setBusy(key, false); });
+   .finally(() => { Taps.n--; done = true; clearTimeout(show); clearTimeout(slow); clearTimeout(stuck); if (shown) setBusy(key, false); });
 });
 /* One menu for every change to an exercise in today's workout (build 13, design 8): three quick swaps with a
    suggested weight, then more swaps, change it for good, skip/remove, move, how-to video and a note. */

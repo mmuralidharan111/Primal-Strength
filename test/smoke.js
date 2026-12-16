@@ -1970,12 +1970,14 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
       for (const b of list){
         if (SKIP.has(b.act) || b.chosen) continue;
         const k = `${who}|${b.act}|${b.label}`; if (seen.has(k)) continue; seen.add(k);
+        for (let w = 0; w < 60 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);   // let the last tap finish first
         reset(); await go(); await sleep(30);
         const all = [...X.w.document.querySelectorAll("#app [data-act]")];
         const el = all[b.i] && all[b.i].dataset.act === b.act && lab(all[b.i]) === b.label ? all[b.i] : all.find(x => x.dataset.act === b.act && lab(x) === b.label);
         if (!el || el.disabled || chosen(el)) continue;
         const before = snap();
         el.click(); await sleep(120);
+        for (let w = 0; w < 20 && X.w.Taps && X.w.Taps.n > 0; w++) await sleep(50);
         if (snap() === before) dead.push(`${who} · ${name} · ${b.act} "${b.label}"`);
       }
     }

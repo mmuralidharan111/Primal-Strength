@@ -3555,7 +3555,11 @@ async function onAppClick(ev, t){
   if (a === "gl-del"){ const id = S.sheet.id; bgq(gref("leads").doc(id).delete(), "the deletion"); S.sheet = null; S.forceRender = true; render(); return toast("Enquiry deleted"); }
   if (a === "tl-done") return tlDone(t.dataset.k);
   if (a === "my-qr"){ S.sheet = {kind: "myqr"}; S.forceRender = true; return render(); }
-  if (a === "gc-open"){ if (isTrainer()) await trainerGymLoad(false).catch(() => null); return openSheet({kind: "gamecfg", who: isOwner() ? "gym" : "trainer"}); }
+  if (a === "gc-open"){   // open at once; a trainer's sheet fills in the gym's numbers when they arrive
+    openSheet({kind: "gamecfg", who: isOwner() ? "gym" : "trainer"});
+    if (isTrainer() && !TG.pub) trainerGymLoad(false).then(() => { if (S.sheet && S.sheet.kind === "gamecfg"){ S.forceRender = true; render(); } }).catch(() => null);
+    return;
+  }
   if (a === "gc-save") return gameCfgSave(false);
   if (a === "gc-reset") return gameCfgSave(true);
   if (a === "gp-save"){ const v = Math.round(+val("gp-visit")), r = Math.round(+val("gp-ref")); if (!(v >= 1 && v <= 50)) return toast("Points per visit: 1 to 50."); if (!(r >= 0 && r <= 1000)) return toast("Points for a friend: 0 to 1,000."); bgq(gref().update({visitPts: v, refPts: r})); return toast("Points saved"); }

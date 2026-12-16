@@ -167,5 +167,44 @@ console.log("Next block (build 12)");
   eq("blocks in a row", [Core.blocksInARow(n1, "Back squat"), Core.blocksInARow(n1, "Leg press"), Core.blocksInARow(Core.nextBlock(n1, null, {}), "Back squat")], [2, 1, 3]);
 }
 
+console.log("Gym reports");
+{
+  const P = [
+    {date: "2026-11-30", kind: "plan", planName: "Monthly", base: 1000, gst: 180, total: 1180, gstRate: 18, paid: 1180, mode: "upi", byName: "Asha"},
+    {date: "2026-12-01", kind: "plan", planName: "Quarterly", base: 2500, gst: 450, total: 2950, gstRate: 18, paid: 2000, mode: "cash", byName: "Asha"},
+    {date: "2026-12-05", kind: "dues", planName: "Balance payment", base: 0, gst: 0, total: 950, gstRate: 0, paid: 950, mode: "cash", byName: "Ravi"},
+    {date: "2026-12-05", kind: "plan", planName: "Monthly", base: 1000, gst: 0, total: 1000, gstRate: 0, paid: 1000, mode: "card", byName: "Ravi"}];
+  const r = Core.payReport(P, "2026-12-01", "2026-12-31");
+  eq("received in December, 3 payments", [r.received, r.count], [3950, 3]);
+  eq("by method", r.byMode, {cash: 2950, card: 1000});
+  eq("by plan; balance payments on their own", r.byPlan, {Quarterly: 2000, "Balance payments": 950, Monthly: 1000});
+  eq("GST: only receipts with a plan count as invoices", [r.gst.invoices, r.gst.taxable, r.gst.gst, r.gst.total], [2, 3500, 450, 3950]);
+  eq("GST split by rate", Object.keys(r.gst.byRate).sort(), ["0", "18"]);
+  eq("by month across a period", Core.payReport(P, "2026-11-01", "2026-12-31").byMonth, {"2026-11": 1180, "2026-12": 3950});
+  const d = Core.dayCash(P, "2026-12-05");
+  eq("day's cash: total, cash only, by person", [d.total, d.cash, d.people[0].name, d.people[0].modes], [1950, 950, "Ravi", {cash: 950, card: 1000}]);
+  eq("periods: this month, last month (January → December)", [Core.reportRange("month", "2026-12-16"), Core.reportRange("lastmonth", "2027-01-10")], [{from: "2026-12-01", to: "2026-12-16"}, {from: "2026-12-01", to: "2026-12-31"}]);
+  eq("financial year starts in April", [Core.reportRange("fy", "2027-02-01").from, Core.reportRange("fy", "2026-04-01").from, Core.reportRange("lastfy", "2026-12-16")], ["2026-04-01", "2026-04-01", {from: "2025-04-01", to: "2026-03-31"}]);
+  eq("last 3 months over a year end; custom dates the wrong way round", [Core.reportRange("3m", "2027-01-20").from, Core.reportRange("custom", "2026-12-16", "2026-12-31", "2026-12-01")], ["2026-11-01", {from: "2026-12-01", to: "2026-12-31"}]);
+}
+
+console.log("Custom points, ranks and badges");
+{
+  const ids = ["w10", "km5", "km10", "first"];
+  const g = Core.cleanGame({xp: {workout: "150", set: 2, bad: 5}, ranks: [0, 1000, 3000, 8000, 20000], tp: {approve: 5, lead: 0}, tpCap: 100,
+    badges: {w10: {n: 15, name: "Ten <b>"}, km5: {off: true}, km10: {off: true}, zz: {n: 1}, first: {n: 3}}}, ids);
+  eq("only changed values are kept", [g.xp, g.tp, g.tpCap], [{workout: 150}, {approve: 5, lead: 0}, undefined]);
+  eq("ranks kept when each is higher than the last", g.ranks, [0, 1000, 3000, 8000, 20000]);
+  eq("ranks that go down are ignored", Core.cleanGame({ranks: [0, 5000, 3000, 8000, 20000]}).ranks, undefined);
+  eq("badges: unknown ids dropped, text cleaned, no number for 'first'", g.badges, {w10: {n: 15, name: "Ten b"}, km5: {off: true}, km10: {off: true}});
+  eq("numbers kept in range", Core.cleanBadges({w10: {n: 0}, km5: {n: 99999}}).w10, {n: 2});
+  const t = {badges: Core.cleanBadges({w10: {n: 12}, km5: {on: true}}, ids)};
+  const m = Core.gameFor(g, t);
+  eq("trainer wins for badges, gym for the rest", [m.badges.w10, m.xp.workout, m.xp.checkin, m.ranks[1], m.tp.approve, m.tp.class], [{n: 12, name: "Ten b"}, 150, 20, 1000, 5, 2]);
+  eq("trainer can bring back a badge the gym hid; others stay hidden", [m.badges.km5, m.badges.km10], [{}, {off: true}]);
+  eq("badge numbers: trainer's, gym's, app's", [Core.badgeN(m, "w10"), Core.badgeN(Core.gameFor(g), "w10"), Core.badgeN(Core.gameFor(), "w10"), Core.badgeN(m, "first")], [12, 15, 10, null]);
+  eq("nothing set: the app's defaults", [Core.gameFor().xp.workout, Core.gameFor().ranks[4], Core.gameFor().tp.lead, Core.gameFor().tpCap], [100, 25000, 100, 100]);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

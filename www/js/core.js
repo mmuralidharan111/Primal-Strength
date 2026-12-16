@@ -281,6 +281,97 @@
   // How many blocks in a row an exercise has been in the program (this one counts as 1).
   Core.blocksInARow = (program, name) => { let n = 1; const past = Array.isArray((program || {}).past) ? program.past : []; for (let i = past.length - 1; i >= 0 && (past[i].ex || []).includes(name); i--) n++; return n; };
 
+  /* ---------- gym reports (from recorded payments; nothing new is stored) ---------- */
+  // Money received in a period, by month, payment method, plan and person; plus the GST summary of the
+  // receipts (tax invoices) dated in the period. A balance payment is money received but not a new invoice:
+  // its GST was on the original receipt, so it only counts in "received".
+  Core.payReport = (pays, from, to) => {
+    const r2 = n => Math.round((+n || 0) * 100) / 100, add = (o, k, v) => { o[k] = r2((o[k] || 0) + v); };
+    const L = (pays || []).filter(p => p && typeof p.date === "string" && p.date >= from && p.date <= to);
+    const out = {from, to, count: L.length, received: 0, byMonth: {}, byMode: {}, byPlan: {}, byPerson: {}, gst: {invoices: 0, taxable: 0, gst: 0, total: 0, byRate: {}}};
+    L.forEach(p => {
+      const paid = +p.paid || 0; out.received = r2(out.received + paid);
+      add(out.byMonth, p.date.slice(0, 7), paid); add(out.byMode, p.mode || "other", paid);
+      add(out.byPlan, p.kind === "dues" ? "Balance payments" : String(p.planName || "Other").slice(0, 80), paid); add(out.byPerson, String(p.byName || "Unknown").slice(0, 80), paid);
+      if (p.kind !== "dues"){
+        const g = out.gst, base = +p.base || 0, gst = +p.gst || 0, tot = +p.total || base + gst, rate = String(+p.gstRate || 0);
+        g.invoices++; g.taxable = r2(g.taxable + base); g.gst = r2(g.gst + gst); g.total = r2(g.total + tot);
+        const b = g.byRate[rate] || (g.byRate[rate] = {invoices: 0, taxable: 0, gst: 0}); b.invoices++; b.taxable = r2(b.taxable + base); b.gst = r2(b.gst + gst);
+      }
+    });
+    return out;
+  };
+  // The desk's closing count for one day: each person's total, split by method.
+  Core.dayCash = (pays, day) => {
+    const by = {}; let total = 0, cash = 0;
+    (pays || []).filter(p => p && p.date === day).forEach(p => { const n = String(p.byName || "Unknown").slice(0, 80), v = +p.paid || 0, b = by[n] || (by[n] = {total: 0, n: 0, modes: {}});
+      b.total = Math.round((b.total + v) * 100) / 100; b.n++; b.modes[p.mode || "other"] = Math.round(((b.modes[p.mode || "other"] || 0) + v) * 100) / 100; total += v; if (p.mode === "cash") cash += v; });
+    return {day, total: Math.round(total * 100) / 100, cash: Math.round(cash * 100) / 100, people: Object.entries(by).map(([name, b]) => ({name, ...b})).sort((a, b) => b.total - a.total)};
+  };
+  // Report periods. Indian financial year starts 1 April.
+  Core.reportRange = (kind, today, from, to) => {
+    const y = +today.slice(0, 4), m = +today.slice(5, 7), pad = n => String(n).padStart(2, "0");
+    const mEnd = (yy, mm) => { const d = new Date(Date.UTC(yy, mm, 0)); return `${yy}-${pad(mm)}-${pad(d.getUTCDate())}`; };
+    if (kind === "lastmonth"){ const yy = m === 1 ? y - 1 : y, mm = m === 1 ? 12 : m - 1; return {from: `${yy}-${pad(mm)}-01`, to: mEnd(yy, mm)}; }
+    if (kind === "3m"){ let yy = y, mm = m - 2; if (mm < 1){ mm += 12; yy--; } return {from: `${yy}-${pad(mm)}-01`, to: today}; }
+    if (kind === "fy"){ const fy = m >= 4 ? y : y - 1; return {from: `${fy}-04-01`, to: today}; }
+    if (kind === "lastfy"){ const fy = (m >= 4 ? y : y - 1) - 1; return {from: `${fy}-04-01`, to: `${fy + 1}-03-31`}; }
+    if (kind === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(from || "") && /^\d{4}-\d{2}-\d{2}$/.test(to || "")) return from <= to ? {from, to} : {from: to, to: from};
+    return {from: `${y}-${pad(m)}-01`, to: today};
+  };
+
+  /* ---------- custom points, ranks and badge milestones (build 13) ----------
+     A gym can change the app's points (XP), rank levels, its trainer points and the badges; a trainer can change the
+     badges for their own athletes. Who wins: the trainer (badges), then the gym, then these defaults. */
+  Core.GAME_DEF = {
+    xp: {workout: 100, set: 2, setMax: 60, pb: 50, cardioMax: 90, checkin: 20, quest: 100, fullweek: 150},
+    ranks: [0, 1500, 5000, 12000, 25000],
+    tp: {approve: 2, class: 2, followup: 5, back: 25, r90: 50, r180: 100, fame: 20, lead: 100, progress: 15, consistent: 20, classes8: 10, race: 20, challenge: 10},
+    tpCap: 100
+  };
+  // Badges whose number can be changed: [id, default, unit, lowest, highest]
+  Core.BADGE_MS = [["w10", 10, "workouts", 2, 1000], ["w25", 25, "workouts", 2, 1000], ["w50", 50, "workouts", 2, 2000], ["w100", 100, "workouts", 2, 5000],
+    ["streak4", 4, "weeks", 2, 104], ["streak12", 12, "weeks", 2, 104], ["pb25", 25, "PBs", 2, 500], ["checkin4", 4, "weeks", 2, 52],
+    ["t10", 10, "tonnes", 1, 10000], ["t100", 100, "tonnes", 1, 10000], ["km5", 5, "km", 1, 100], ["km10", 10, "km", 1, 100], ["km21", 21.1, "km", 1, 200],
+    ["km42", 42.2, "km", 1, 300], ["run100", 100, "km", 1, 20000], ["m3", 3, "months", 1, 120], ["m6", 6, "months", 1, 120], ["m12", 12, "months", 1, 240]];
+  const clampNum = (v, lo, hi, dec) => { const n = +v; if (!isFinite(n) || v === "" || v == null) return null; const f = Math.pow(10, dec || 0); return Math.max(lo, Math.min(hi, Math.round(n * f) / f)); };
+  const cleanText = (v, n) => typeof v === "string" ? v.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n) : "";
+  // Badge settings: {id: {n, name, off}} for known badge ids only
+  Core.cleanBadges = (b, ids) => {
+    const out = {}; if (!b || typeof b !== "object") return out;
+    Object.keys(b).slice(0, 60).forEach(id => {
+      if (!/^[a-z0-9]{1,12}$/.test(id) || (ids && !ids.includes(id))) return;
+      const x = b[id] || {}, ms = Core.BADGE_MS.find(m => m[0] === id), o = {};
+      if (ms){ const n = clampNum(x.n, ms[3], ms[4], 1); if (n != null && n !== ms[1]) o.n = n; }
+      const nm = cleanText(x.name, 40); if (nm) o.name = nm;
+      if (x.off === true) o.off = true; else if (x.on === true) o.on = true;   // "on" lets a trainer bring back a badge the gym switched off
+      if (Object.keys(o).length) out[id] = o;
+    });
+    return out;
+  };
+  // A gym's settings, kept to sensible ranges. Anything missing or unchanged is left out (the default applies).
+  Core.cleanGame = (g, ids) => {
+    const out = {}; if (!g || typeof g !== "object") return out;
+    const D = Core.GAME_DEF;
+    if (g.xp && typeof g.xp === "object"){ const x = {}; Object.keys(D.xp).forEach(k => { const v = clampNum(g.xp[k], 0, 1000); if (v != null && v !== D.xp[k]) x[k] = v; }); if (Object.keys(x).length) out.xp = x; }
+    if (Array.isArray(g.ranks) && g.ranks.length === D.ranks.length){
+      const r = g.ranks.map((v, i) => i === 0 ? 0 : clampNum(v, 1, 10000000)); if (r.every((v, i) => v != null && (i === 0 || v > r[i - 1])) && r.some((v, i) => v !== D.ranks[i])) out.ranks = r;
+    }
+    if (g.tp && typeof g.tp === "object"){ const t = {}; Object.keys(D.tp).forEach(k => { const v = clampNum(g.tp[k], 0, 500); if (v != null && v !== D.tp[k]) t[k] = v; }); if (Object.keys(t).length) out.tp = t; }
+    const cap = clampNum(g.tpCap, 0, 1000); if (cap != null && cap !== D.tpCap) out.tpCap = cap;
+    const b = Core.cleanBadges(g.badges, ids); if (Object.keys(b).length) out.badges = b;
+    return out;
+  };
+  // What applies to one athlete: the app defaults, then their gym's settings, then (badges only) their trainer's.
+  Core.gameFor = (gym, trainer) => {
+    const D = Core.GAME_DEF, g = gym || {}, t = trainer || {}, badges = {};
+    [g.badges || {}, t.badges || {}].forEach(src => Object.entries(src).forEach(([id, o]) => { const m = {...(badges[id] || {}), ...o}; if (o.on){ delete m.off; } delete m.on; badges[id] = m; }));
+    return {xp: {...D.xp, ...(g.xp || {})}, ranks: g.ranks || D.ranks, tp: {...D.tp, ...(g.tp || {})}, tpCap: g.tpCap != null ? g.tpCap : D.tpCap, badges,
+      from: {gym: !!(g.xp || g.ranks || g.badges), trainer: !!(t.badges && Object.keys(t.badges).length)}};
+  };
+  // A badge's number for this athlete
+  Core.badgeN = (game, id) => { const ms = Core.BADGE_MS.find(m => m[0] === id); const o = (game && game.badges && game.badges[id]) || {}; return o.n != null ? o.n : ms ? ms[1] : null; };
+
   root.Core = Core;
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
 })(typeof window !== "undefined" ? window : globalThis);

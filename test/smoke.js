@@ -274,7 +274,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(A.text().includes("History"), "back on workouts after save");
   await A.click('[data-act="tab"][data-v="today"]'); check(A.text().includes("Workouts") && A.text().includes("Check-in") && A.text().includes("pts"), "rings, rank and points on Today");
   await A.click('[data-act="tab"][data-v="progress"]'); await A.click('[data-act="ptab"][data-v="trophies"]', "trophies tab");
-  check(A.text().includes("Primal rank") && A.text().includes("Badges") && A.text().includes("First workout") && A.text().includes("Strength score"), "trophies show rank, badges and strength score");
+  check(A.text().includes("Primal rank") && A.text().includes("Badges") && A.text().includes("First Roar") && A.text().includes("Strength score"), "trophies show rank, badges and strength score");
   await A.click('[data-act="ptab"][data-v="stats"]');
   await A.click('[data-act="tab"][data-v="squad"]'); check(A.text().includes("need an account"), "Squad explains accounts are needed offline");
   await A.click('[data-act="tab"][data-v="progress"]'); check(A.text().includes("Lifts"), "progress renders after a workout");
@@ -1688,9 +1688,16 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(!!fb._docs.get("users/u_neha/sessions/zz1") && !/couldn't be saved/.test(sbar()), "retry saves it and clears the warning");
   CS.w.eval(`Upd.state = "required"; sbarRender()`); await sleep(100);
   check(/Please update the app/.test(sbar()) && !!CS.$('#sbar a[href$="download.html"]'), "an app that's too old is asked to update, with the download link");
-  CS.w.eval(`Upd.state = "available"; Upd.latest = 99; sbarRender()`); await sleep(100);
+  CS.w.eval(`lsSet("ps-upd-pop", ""); Upd.state = "available"; Upd.latest = 99; Upd.notes = ["Reports for gym owners", "<b>x</b>"]; Upd.later = false; sbarRender()`); await sleep(100);
+  const pop = () => CS.$("#updpop");
+  check(!!pop() && /A new version is ready/.test(pop().textContent) && /Reports for gym owners/.test(pop().textContent) && !pop().querySelector("b + b, ul b") && /How to update/.test(pop().textContent), "a new build shows a pop-up with what's new (as text) and how to update");
+  await CS.click('#updpop [data-act="upd-pop-later"]', "later on the pop-up"); await sleep(100);
+  check(!pop() && !/new version/.test(sbar()), "'Later' closes the pop-up and hides the notice for now");
+  CS.w.eval(`Upd.hidden = Date.now() - 31 * 60000; Object.defineProperty(document, "visibilityState", {value: "visible", configurable: true}); updOnVisible()`); await sleep(100);
+  check(!pop() && /new version of the app is ready/.test(sbar()), "opening the app again brings the notice back (the pop-up only once per build)");
   await CS.click('#sbar [data-act="upd-later"]', "not now"); await sleep(100);
-  check(!/new version/.test(sbar()), "'Later' hides the notice for that version");
+  check(!/new version/.test(sbar()), "'Later' on the bar hides it until the next open");
+  CS.w.eval(`Upd.state = "ok"; sbarRender()`);
 
   step = "review-honest-totals";
   CS.w.eval(`S.profile.since = "2024-01-15"; if (S.hist) S.hist.all = false; S.view = "progress"; S.ui.ptab = "trophies"; S.forceRender = true; render()`); await sleep(200);

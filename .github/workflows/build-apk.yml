@@ -53,8 +53,7 @@ jobs:
           N=${{ github.run_number }}
           grep -q '^const APP_BUILD = 0;' www/index.html || { echo "::error::APP_BUILD line not found in www/index.html"; exit 1; }
           sed -i "s/^const APP_BUILD = 0;/const APP_BUILD = $N;/" www/index.html
-          MIN=$(node -e 'console.log(+require("./www/version.json").min || 0)')
-          printf '{"latest": %s, "min": %s, "commit": "%s"}\n' "$N" "$MIN" "${GITHUB_SHA::7}" > www/version.json
+          N="$N" C="${GITHUB_SHA::7}" node -e 'const f="./www/version.json", v=require(f); require("fs").writeFileSync(f, JSON.stringify({latest: +process.env.N, min: +v.min || 0, notes: Array.isArray(v.notes) ? v.notes.slice(0, 3) : [], commit: process.env.C}) + "\n")' 
           cat www/version.json
 
       - name: Package the web version for GitHub Pages

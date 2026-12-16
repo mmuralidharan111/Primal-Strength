@@ -115,7 +115,9 @@ service cloud.firestore {
     match /gympub/{gid} {
       allow get: if signedIn();   // one gym by id; listing gyms is not allowed
       function gympubOK(d) {
-        return d.keys().hasOnly(['name', 'coaches', 'coachIds', 'rewards', 'trewards', 'visitPts', 'refPts', 'seasons', 'board'])
+        return d.keys().hasOnly(['name', 'coaches', 'coachIds', 'rewards', 'trewards', 'visitPts', 'refPts', 'seasons', 'board', 'game'])
+          && d.get('game', {}) is map && d.get('game', {}).keys().hasOnly(['xp', 'ranks', 'tp', 'tpCap', 'badges'])
+          && d.get('game', {}).get('tp', {}) is map && d.get('game', {}).get('badges', {}) is map && d.get('game', {}).get('badges', {}).size() <= 40
           && d.get('trewards', []) is list && d.get('trewards', []).size() <= 40
           && d.get('coaches', []) is list && d.get('coaches', []).size() <= 60
           && d.get('coachIds', []) is list && d.get('coachIds', []).size() <= 60
@@ -257,10 +259,15 @@ service cloud.firestore {
           && textUpTo(d, 'tname', 120) && textUpTo(d, 'why', 120) && textUpTo(d, 'aname', 60) && textUpTo(d, 'uid', 128)
           && textUpTo(d, 'sid', 128) && textUpTo(d, 'reward', 80);
       }
+      // Points for each kind: the app's value, or the gym's own (gympub game.tp, build 13). A kind set to 0 is switched off.
+      function tpDef(k) {
+        return {'approve': 2, 'class': 2, 'followup': 5, 'back': 25, 'r90': 50, 'r180': 100, 'fame': 20, 'lead': 100, 'progress': 15,
+          'consistent': 20, 'classes8': 10, 'race': 20, 'challenge': 10}.get(k, -1);
+      }
       function tpVal(k, p) {
-        return (k == 'approve' && p == 2) || (k == 'class' && p == 2) || (k == 'followup' && p == 5) || (k == 'back' && p == 25)
-          || (k == 'r90' && p == 50) || (k == 'r180' && p == 100) || (k == 'fame' && p == 20) || (k == 'progress' && p == 15)
-          || (k == 'consistent' && p == 20) || (k == 'classes8' && p == 10) || (k == 'race' && p == 20) || (k == 'challenge' && p == 10);
+        return k in ['approve', 'class', 'followup', 'back', 'r90', 'r180', 'fame', 'progress', 'consistent', 'classes8', 'race', 'challenge', 'lead']
+          && p > 0 && ((!exists(/databases/$(database)/documents/gympub/$(gid)) && p == tpDef(k))
+            || (exists(/databases/$(database)/documents/gympub/$(gid)) && p == get(/databases/$(database)/documents/gympub/$(gid)).data.get('game', {}).get('tp', {}).get(k, tpDef(k))));
       }
       function approvedByMe(d) { return get(/databases/$(database)/documents/users/$(d.uid)/sessions/$(d.sid)).data.get('approved', {}).get('by', '') == request.auth.uid; }
       function callOf(d) { return get(/databases/$(database)/documents/trainers/$(request.auth.uid)/calls/$(d.sid)).data; }
@@ -279,7 +286,7 @@ service cloud.firestore {
         && (request.resource.data.kind != 'r90' || eid == 'r90_' + request.resource.data.uid)
         && (request.resource.data.kind != 'r180' || eid == 'r180_' + request.resource.data.uid);
       allow create: if gymTeam(gid) && tpOK(request.resource.data)
-        && ((request.resource.data.kind == 'lead' && request.resource.data.pts == 100 && eid == 'ld_' + request.resource.data.sid
+        && ((request.resource.data.kind == 'lead' && tpVal('lead', request.resource.data.pts) && eid == 'ld_' + request.resource.data.sid
              && get(/databases/$(database)/documents/gyms/$(gid)/leads/$(request.resource.data.sid)).data.status == 'won'
              && get(/databases/$(database)/documents/gyms/$(gid)/leads/$(request.resource.data.sid)).data.get('tid', '') == request.resource.data.tid)
           || (request.resource.data.kind == 'redeem' && request.resource.data.pts < 0));
@@ -509,6 +516,13 @@ service cloud.firestore {
     }
 
     // A trainer's weekly quest for their athletes (one per week, or "default" for every week)
+    // A trainer's own badge settings for their athletes (build 13): names, numbers, hidden badges
+    match /trainers/{tid}/game/{doc} {
+      allow read: if isMe(tid) || (signedIn() && userData(request.auth.uid).get('trainerId', null) == tid);
+      allow create, update: if isMe(tid) && doc == 'settings' && request.resource.data.keys().hasOnly(['badges', 'updated'])
+        && request.resource.data.badges is map && request.resource.data.badges.size() <= 40 && textUpTo(request.resource.data, 'updated', 10);
+      allow delete: if isMe(tid);
+    }
     match /trainers/{tid}/quests/{qid} {
       allow read: if isMe(tid) || (signedIn() && userData(request.auth.uid).get('trainerId', null) == tid);
       allow create, update: if isMe(tid) && request.resource.data.keys().hasOnly(['goals', 'note', 'updated'])

@@ -527,6 +527,23 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await allow("gym owner adds a reward for trainers", () => setDoc(doc(gita, "gyms/gita/rewards/hoodie"), {name: "Gym hoodie", pts: 300, value: 1200, active: true, for: "trainer"}));
   await deny("reward for an unknown audience", () => setDoc(doc(gita, "gyms/gita/rewards/x"), {name: "X", pts: 1, active: true, for: "everyone"}));
 
+  console.log("Custom points, ranks and badges (build 13)");
+  await allow("gym owner saves its own points, ranks and badges", () => updateDoc(doc(gita, "gyms/gita"), {game: {xp: {workout: 150}, tp: {approve: 5}, badges: {w10: {n: 15}}}}));
+  await allow("gym owner publishes them for its athletes and trainers", () => updateDoc(doc(gita, "gympub/gita"), {game: {xp: {workout: 150}, ranks: [0, 1000, 3000, 8000, 20000], tp: {approve: 5}, tpCap: 80, badges: {w10: {n: 15, name: "Ten"}}}}));
+  await deny("unknown setting on the gym's public page", () => updateDoc(doc(gita, "gympub/gita"), {game: {cash: 1}}));
+  await deny("a trainer changes the gym's points", () => updateDoc(doc(coach, "gympub/gita"), {game: {tp: {approve: 500}}}));
+  await allow("trainer earns the gym's own value for an approved workout", () => setDoc(doc(coach, "gyms/gita/tpoints/ap_ravi2_2026-12-05"), tp({pts: 5, date: "2026-12-05"})));
+  await deny("trainer earns the app's old value once the gym changed it", () => setDoc(doc(coach, "gyms/gita/tpoints/ap_ravi2_2026-12-06"), tp({pts: 2, date: "2026-12-06"})));
+  await allow("an unchanged kind keeps the app's value", () => setDoc(doc(coach, "gyms/gita/tpoints/r180_ravi2"), tp({kind: "r180", pts: 100, sid: null})));
+  await allow("gym owner switches a kind off", () => updateDoc(doc(gita, "gympub/gita"), {game: {tp: {approve: 0}}}));
+  await deny("no points for a kind the gym switched off", () => setDoc(doc(coach, "gyms/gita/tpoints/ap_ravi2_2026-12-07"), tp({pts: 0, date: "2026-12-07"})));
+  await allow("trainer saves badge settings for their athletes", () => setDoc(doc(coach, "trainers/coach/game/settings"), {badges: {w10: {n: 12}, km5: {off: true}}, updated: "2026-12-16"}));
+  await allow("their athlete reads them", () => getDoc(doc(ravi2, "trainers/coach/game/settings")));
+  await deny("someone else's athlete reads them", () => getDoc(doc(bob, "trainers/coach/game/settings")));
+  await deny("an athlete changes their trainer's badges", () => setDoc(doc(ravi2, "trainers/coach/game/settings"), {badges: {}, updated: "2026-12-16"}));
+  await deny("trainer badge settings under another name", () => setDoc(doc(coach, "trainers/coach/game/other"), {badges: {}, updated: "2026-12-16"}));
+  await deny("trainer adds points settings (only the gym may)", () => setDoc(doc(coach, "trainers/coach/game/settings"), {badges: {}, tp: {approve: 50}, updated: "2026-12-16"}));
+
   /* "Change 42 to 43" (security video, 9 Dec 2026): a signed-in stranger who knows or guesses a record's id opens it
      directly. Logged in is not enough: every private record must check that it belongs to them. */
   console.log("Opening someone else's record by its id");

@@ -4,6 +4,13 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
+## Next build = build 14 (Manas, 18 Dec 2026: "Add I also coach and progress over years to next build"; NOT "go" yet: don't build until Manas says go)
+
+1. **I also coach** — see "Requested, not yet in a build" below for the details and open questions.
+2. **Progress over years** — see "Later" below: lifetime totals and monthly summaries kept in the database as records are saved, so multi-year charts, all-time PBs, points, ranks and badges count everything without "Load older history" (and without reading old records again).
+
+Release needs: database rules change for both (owner acting as trainer; a new summary record under each user). Automatic rules publishing worked at the last release (build-88: "published and checked").
+
 ## Requested, not yet in a build
 
 ### "I also coach": one account for an owner who also trains people (Manas, 18 Dec 2026: "add I also coach to the backlog")
@@ -452,7 +459,7 @@ Goal: spot members slipping earlier, get trainers and owners to act, give member
 - Needs from Manas: decide shared vs separate data, Play Console developer account (and Apple account for iPhone), a first gym to pilot it.
 
 ## Later
-- **Progress over years (history older than 6 months).** Since the security audit (Nov 2026) the app loads the last 6 months by default to keep database reads low; older history loads with "Load older history" on Progress and then stays on that phone. Make long-term progress work without that tap: multi-year charts, all-time PBs, and points/ranks/badges that keep counting workouts older than 6 months (today they're worked out from the records loaded, so an account older than 6 months would see its totals drop until older history is loaded). Likely approach: keep running lifetime totals and monthly summaries in the database, updated as records are saved.
+- **Progress over years (history older than 6 months)** — IN BUILD 14 (agreed 18 Dec 2026). Since the security audit (Nov 2026) the app loads the last 6 months by default to keep database reads low; older history loads with "Load older history" on Progress and then stays on that phone. Make long-term progress work without that tap: multi-year charts, all-time PBs, and points/ranks/badges that keep counting workouts older than 6 months (today they're worked out from the records loaded, so an account older than 6 months would see its totals drop until older history is loaded). Likely approach: keep running lifetime totals and monthly summaries in the database, updated as records are saved.
 - Email verification for new accounts: built, then switched off (Nov 2026) because Firebase's confirmation emails weren't arriving. Before switching it back on, send Firebase's emails through your own Gmail (Authentication → Templates → SMTP settings) or a custom domain, and show Firebase's error code if sending fails.
 - **Wearable and health-app data (Google Health / Fitbit, Health Connect, Apple Health, Garmin, Strava, Oura, Whoop and others)**: bring in steps, heart rate and resting heart rate, sleep, workouts and cardio sessions (counting toward the cardio ring), body weight and VO2 max.
   - Android, recommended first route: Health Connect, read on the phone. One connection covers apps that write to it (Fitbit/Pixel via the Google Health app, Samsung Health, Oura, Whoop, Strava and others). Needs a Health Connect plugin in the Android app, a permissions screen and Play's Health Connect declaration, so it fits with Play Store readiness.

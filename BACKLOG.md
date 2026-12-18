@@ -16,6 +16,20 @@ Small gyms where the owner is also the only trainer. Today each account has one 
 - **Database rules change:** the rules now assume one role per account (trainer checks use `role == "trainer"`), so they must allow an owner with the coaching switch to act as a trainer for their own athletes, without opening owner powers to trainers. Needs careful rules tests.
 - Open questions for Manas: can an existing two-account owner merge into one (moving athletes over), or only new gyms? Should the front desk see the owner-coach's athletes like any trainer's?
 
+### App in Hindi, Kannada and Tamil (Manas, 18 Dec 2026: "add Hindi, Kannada and Tamil to the backlog")
+
+Why: roughly doubles the gyms the app suits (independent gyms in smaller towns where the front desk and members work in the local language). Estimate given 18 Dec 2026: ~16,000–17,000 extra organised gyms; extra income over 3 years ₹23 lakh (low) / ₹70 lakh (middle) / ₹1.8 crore (high) at ~₹1,499 a month per gym. Selling outside big cities, not translation, is the real limit. Suggested first: show the app to ~10 smaller-town gyms (Mysuru, Hubballi, Coimbatore, Madurai, Lucknow, Indore) to confirm English is a blocker.
+
+- **Language system (once):** move every screen text (~1,300 texts, ~240 pop-up messages, ~85 box hints; ~3,000–4,000 phrases) into a word list; language choice at sign-up and in Settings, saved per person; owner, desk, trainer and athlete each pick their own.
+- **Order:** Hindi first (biggest market), then Kannada and Tamil in one smaller build. Members and front desk screens matter most; owners mostly manage in English.
+- **Translation:** Claude drafts; a native speaker who knows gyms checks each language (a trainer or tester from Manas's network, or a paid translator). Exercise names stay in English; Hindi in everyday gym style (English gym words mixed in).
+- **Screens:** check fit on small phones (Tamil words run long); phones already have the fonts.
+- **Stays English:** what trainers type (programs, notes), receipts' format, ₹ and numbers. WhatsApp templates and badge names get translated.
+- **Privacy policy:** professional translation (people agree to it).
+- **Tests:** smoke test runs key screens in each language; a test fails if a screen shows text missing from the word list.
+- Free plan; no database rules change. Every later feature then needs its text in all four languages.
+- Needs from Manas: a native-speaker reviewer for each language; the go-ahead after checking with gyms.
+
 ## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; list agreed 15 Dec 2026; "go" 16 Dec 2026: "Start build 13") — RELEASED as build-88 (16 Dec 2026)
 1. **Gym web address:** its own link (e.g. `…/gym`) that opens straight to the gym sign-in (owner and front desk), with its own name and icon so it can be pinned / installed on the front-desk PC or tablet like an app. Same app and data underneath; athletes and trainers keep the normal link.
 2. **Owner on a phone: 5 tabs** (Dashboard, Members, Check-in, Payments, More; the rest under More). The wide computer layout keeps its side menu. (Moved from "Later".)

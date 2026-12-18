@@ -21,7 +21,7 @@ Small gyms where the owner is also the only trainer. Today each account has one 
 - Adds the trainer screens (Athletes, Programs, call list, session packs, templates) to the same account, with a simple "Gym" / "Coaching" toggle; the owner gets an invite code and joins their own gym as a trainer automatically.
 - Owner dashboard and trainer ranking still count them as a trainer; trainer points for themselves probably off (an owner awarding points to themselves means nothing).
 - **Database rules change:** the rules now assume one role per account (trainer checks use `role == "trainer"`), so they must allow an owner with the coaching switch to act as a trainer for their own athletes, without opening owner powers to trainers. Needs careful rules tests.
-- Open questions for Manas: can an existing two-account owner merge into one (moving athletes over), or only new gyms? Should the front desk see the owner-coach's athletes like any trainer's?
+- Decided 18 Dec 2026: **no merge**: it's a new switch only; owners with two accounts keep both, or move athletes with the existing "move to another trainer" feature. **The front desk does not see the owner's own athletes**: the owner's coaching stays private from the desk.
 
 ### App in Hindi, Kannada and Tamil (Manas, 18 Dec 2026: "add Hindi, Kannada and Tamil to the backlog")
 

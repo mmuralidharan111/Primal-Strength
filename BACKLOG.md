@@ -4,6 +4,18 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
+## Requested, not yet in a build
+
+### "I also coach": one account for an owner who also trains people (Manas, 18 Dec 2026: "add I also coach to the backlog")
+
+Small gyms where the owner is also the only trainer. Today each account has one role, so they need two accounts (owner + trainer, e.g. `name@gmail.com` and `name+coach@gmail.com`) and must sign out to switch on one phone.
+
+- A switch on the owner account, "I also coach" (offered when the gym is created, and in Settings later).
+- Adds the trainer screens (Athletes, Programs, call list, session packs, templates) to the same account, with a simple "Gym" / "Coaching" toggle; the owner gets an invite code and joins their own gym as a trainer automatically.
+- Owner dashboard and trainer ranking still count them as a trainer; trainer points for themselves probably off (an owner awarding points to themselves means nothing).
+- **Database rules change:** the rules now assume one role per account (trainer checks use `role == "trainer"`), so they must allow an owner with the coaching switch to act as a trainer for their own athletes, without opening owner powers to trainers. Needs careful rules tests.
+- Open questions for Manas: can an existing two-account owner merge into one (moving athletes over), or only new gyms? Should the front desk see the owner-coach's athletes like any trainer's?
+
 ## Build 13: gym web app (Manas, 15 Dec 2026: "Add reports, phone tabs and the gym web address"; list agreed 15 Dec 2026; "go" 16 Dec 2026: "Start build 13") — RELEASED as build-88 (16 Dec 2026)
 1. **Gym web address:** its own link (e.g. `…/gym`) that opens straight to the gym sign-in (owner and front desk), with its own name and icon so it can be pinned / installed on the front-desk PC or tablet like an app. Same app and data underneath; athletes and trainers keep the normal link.
 2. **Owner on a phone: 5 tabs** (Dashboard, Members, Check-in, Payments, More; the rest under More). The wide computer layout keeps its side menu. (Moved from "Later".)

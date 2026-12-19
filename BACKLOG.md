@@ -4,12 +4,14 @@ Requested features, not yet built.
 
 > Process: when Manas next asks for changes or additions, go through every item below and ask whether it should go into the next build. Release a new build once 4–5 items are agreed.
 
-## Next build = build 14 (Manas, 18 Dec 2026: "Add I also coach and progress over years to next build"; NOT "go" yet: don't build until Manas says go)
+## Next build = build 14 (Manas, 18 Dec 2026: "Add I also coach and progress over years to next build"; 19 Dec 2026: "add new template to build 14"; NOT "go" yet: don't build until Manas says go)
 
 1. **I also coach** — see "Requested, not yet in a build" below for the details and open questions.
 2. **Progress over years** — see "Later" below: lifetime totals and monthly summaries kept in the database as records are saved, so multi-year charts, all-time PBs, points, ranks and badges count everything without "Load older history" (and without reading old records again).
 
-Release needs: database rules change for both (owner acting as trainer; a new summary record under each user). Automatic rules publishing worked at the last release (build-88: "published and checked").
+3. **New template without an athlete** — a "New template" button on the trainer's Programs screen opens the program builder with no athlete (from scratch or from a ready-made program) and saves straight to "My templates" (`trainers/{tid}/templates`); edit and delete templates there too. Today the builder only opens from an athlete, so a trainer can't prepare programs before anyone joins. No rules change (templates rules already allow the trainer to write their own).
+
+Release needs: database rules change for items 1 and 2 (owner acting as trainer; a new summary record under each user). Automatic rules publishing worked at the last release (build-88: "published and checked").
 
 ## Requested, not yet in a build
 

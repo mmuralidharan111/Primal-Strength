@@ -213,6 +213,21 @@ nav.tabs button svg.troopicon{width:30px}
 .tick{width:44px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--muted)}
 .tick svg{width:20px;height:20px}
 .tick.on{background:var(--good);border-color:var(--good);color:#fff}
+/* Program builder (build 14): one short row per exercise, details on tap; days side by side on a computer */
+.bx{border:1px solid var(--line);border-radius:12px;background:var(--sunk)}
+.bx>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;min-height:52px}
+.bx>summary::-webkit-details-marker{display:none}
+.bxn{width:28px;height:28px;border-radius:8px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:700;flex:none}
+.bxt{display:flex;flex-direction:column;min-width:0;flex:1}
+.bxt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bxchev{color:var(--muted);font-size:22px;line-height:1;transition:transform .15s}
+.bx[open] .bxchev{transform:rotate(90deg)}
+.bxbody{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px}
+.btools{display:flex;flex-wrap:wrap;gap:2px 6px}
+.togglerow.bxpick,.bxpick .togglerow{justify-content:flex-start}
+.bdays{display:flex;flex-direction:column;gap:14px}
+@media (min-width:900px){main.bwide .wrap{max-width:1500px}.bdays{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));align-items:start}}
+@media (prefers-reduced-motion:reduce){.bxchev{transition:none}}
 .setrow-done input{border-color:color-mix(in srgb,var(--good) 55%,var(--line))}
 .hint{font-size:14px;border-radius:10px;padding:8px 10px;background:var(--good-soft);color:var(--good);font-weight:600}
 .cue{font-size:14px;color:var(--muted)}
@@ -2419,7 +2434,7 @@ function runPlaces(){
 }
 
 /* ============ Privacy: consent, age check, email verification, account deletion ============ */
-const CONSENT_V = 1, POLICY_V = "1.11";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
+const CONSENT_V = 1, POLICY_V = "1.12";   // raise CONSENT_V only when data is used in a new way: that asks everyone to agree again
 const SITE = "https://mmuralidharan111.github.io/Primal-Strength/";
 const PRIVACY_URL = SITE + "privacy.html", DELETE_URL = SITE + "delete-account.html";
 const VERIFY_FROM = "2026-11-07";      // accounts created from this date must confirm their email first
@@ -2927,6 +2942,11 @@ function sheetHTML(){
   else if (k === "gamecfg"){ body = gameCfgSheet(); }
   else if (k === "exmenu"){ body = exMenuSheet(); }
   else if (k === "tcode"){ body = trainerCodeSheet(); }
+  else if (k === "bpaste"){ body = pasteSheet(); }
+  else if (k === "bfill"){ body = fillSheet(); }
+  else if (k === "bcopy"){ body = copySheet(); }
+  else if (k === "bexcopy"){ body = exCopySheet(); }
+  else if (k === "bprog"){ body = progSheet(); }
   else if (k === "selftpl"){
     body = `<h2>Ready-made programs</h2><span class="muted small">General programs, not tailored to you. For a personal plan, use the questionnaire or work with a trainer.</span>
     ${tplOrder().map(t => `${t.head ? `<h3>${esc(t.head)}</h3>` : ""}<button class="wcard" data-act="selftpl-pick" data-v="${t.key}" ${t.head ? `data-head="${esc(t.head)}"` : ""} style="flex-direction:column;align-items:flex-start;gap:4px"><b>${esc(t.name)}</b><span class="small muted">${t.days.length} days a week · ${t.weeks} weeks · ${esc(t.goal)}</span><span class="small">${esc(t.desc)}</span></button>`).join("")}
@@ -3534,12 +3554,14 @@ async function onAppClick(ev, t){
     S.sheet = {kind: "confirm", title: `Delete the template "${x.name}"?`, text: "Programs you already sent to athletes don't change.", yes: "Delete template", danger: true,
       run: async () => { bgq(tplsRef().doc(x.id).delete(), "the deletion"); toast("Template deleted"); }};
     S.forceRender = true; return render(); }
-  if (a === "b-addday"){ S.builder.p.days.push({id:"", title:`Day ${String.fromCharCode(65 + S.builder.p.days.length)}`, dow:[1,3,5,2,4,6,0][S.builder.p.days.length % 7], equip:[], ex:[newBEx()]}); return rerenderLogKeepScroll(); }
+  if (a === "b-addday"){ S.builder.p.days.push({id:"", title:`Day ${String.fromCharCode(65 + S.builder.p.days.length)}`, dow:[1,3,5,2,4,6,0][S.builder.p.days.length % 7], equip:[], ex:[]}); return rerenderLogKeepScroll(); }
   if (a === "b-rmday"){ S.builder.p.days.splice(+t.dataset.d, 1); return rerenderLogKeepScroll(); }
-  if (a === "b-addex"){ const dd = S.builder.p.days[+t.dataset.d]; dd.ex.push(newBEx()); return openSheet({kind:"expick", for:"builder", d:+t.dataset.d, e: dd.ex.length - 1, pk:{}}); }
+  if (a === "b-addex") return openSheet({kind:"expick", for:"builder", d:+t.dataset.d, add: true, n: 0, pk:{}});
+  if (a.startsWith("b-") && bAct(a, t) !== undefined) return;
   if (a === "b-pickex"){ const ex = S.builder.p.days[+t.dataset.d].ex[+t.dataset.e]; return openSheet({kind:"expick", for:"builder", d:+t.dataset.d, e:+t.dataset.e, pk:{current: ex.n}}); }
-  if (a === "b-rmex"){ S.builder.p.days[+t.dataset.d].ex.splice(+t.dataset.e, 1); return rerenderLogKeepScroll(); }
-  if (a === "b-up" || a === "b-down"){ const ex = S.builder.p.days[+t.dataset.d].ex, i = +t.dataset.e, j = a === "b-up" ? i-1 : i+1; if (j < 0 || j >= ex.length) return; [ex[i], ex[j]] = [ex[j], ex[i]]; return rerenderLogKeepScroll(); }
+  if (a === "b-rmex"){ const dd = S.builder.p.days[+t.dataset.d], i = +t.dataset.e, x = dd.ex[i]; dd.ex.splice(i, 1); S.builder.open = {};
+    rerenderLogKeepScroll(); return undoToast(`${x.n} removed`, () => { dd.ex.splice(i, 0, x); rerenderLogKeepScroll(); }); }
+  if (a === "b-up" || a === "b-down"){ const ex = S.builder.p.days[+t.dataset.d].ex, i = +t.dataset.e, j = a === "b-up" ? i-1 : i+1; if (j < 0 || j >= ex.length) return; [ex[i], ex[j]] = [ex[j], ex[i]]; S.builder.open = {[t.dataset.d + ":" + j]: 1}; return rerenderLogKeepScroll(); }
   if (a === "auth") return openSheet({kind:"auth", mode:t.dataset.v, role:"client"});
   if (a === "auth-mode"){ const st = (S.sheet && S.sheet.kind === "auth") ? S.sheet : S.authPage; st.mode = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "auth-role"){ const st = (S.sheet && S.sheet.kind === "auth") ? S.sheet : S.authPage; st.role = t.dataset.v; const keep = {n:val("a-name"), e:val("a-email"), p:(document.getElementById("a-pass")||{}).value || ""}; S.forceRender = true; render(); const n = document.getElementById("a-name"), e = document.getElementById("a-email"), pw = document.getElementById("a-pass"); if (n) n.value = keep.n; if (e) e.value = keep.e; if (pw) pw.value = keep.p; return; }
@@ -3855,6 +3877,7 @@ app.addEventListener("input", ev => {
     if (path.startsWith("event.")){ S.builder.p.event = S.builder.p.event || {}; S.builder.p.event[path.slice(6)] = v; return; }
     if (path === "notesText"){ S.builder.p.notesText = v; return; }
     setPath(S.builder.p, path, v);
+    const pm = path.match(/^days\.(\d+)\.ex\.(\d+)\./); if (pm){ const sm = document.getElementById(`bxs-${pm[1]}-${pm[2]}`), ex = S.builder.p.days[+pm[1]].ex[+pm[2]]; if (sm && ex) sm.textContent = bxSummary(ex); }
     if (el.dataset.exsel){ const parts = path.split("."); const ex = S.builder.p.days[+parts[1]].ex[+parts[3]]; ex.type = LIBMAP[v] ? LIBMAP[v].type : ex.type; delete ex.side; delete ex.main; ex.alts = []; rerenderLogKeepScroll(); }
     if (path === "name"){ const tb = document.querySelector(".logbar .title b"); if (tb) tb.textContent = v; }
     return;
@@ -3889,6 +3912,8 @@ app.addEventListener("submit", async ev => {
     S.forceRender = true; render(); toast("Check-in saved");
   }
 });
+// Program builder: remember which exercise rows are open, so a re-render keeps them open
+document.addEventListener("toggle", ev => { const d = ev.target; if (d && d.classList && d.classList.contains("bx") && S.builder){ S.builder.open = S.builder.open || {}; S.builder.open[d.dataset.bx] = d.open ? 1 : 0; } }, true);
 document.addEventListener("keydown", ev => {
   // "Go"/Enter on a code box presses its button (data-enter names the button's action)
   if (ev.key === "Enter" && ev.target && ev.target.dataset && ev.target.dataset.enter){ ev.preventDefault(); const b = document.querySelector(`[data-act="${ev.target.dataset.enter}"]`); if (b && !b.disabled) b.click(); return; }
@@ -4088,8 +4113,8 @@ async function onAuth(u){
         if (S.allSetDue){ S.allSetDue = false; setTimeout(() => { if (!S.sheet){ S.sheet = {kind: "allset"}; S.forceRender = true; render(); } }, pc && !d.trainerId ? 1200 : 300); }
         if (pc && !d.trainerId){ S.profile.settings.pendingCode = null; clearInvite(); setTimeout(() => connectTrainer(pc).then(() => persistProfile()), 300); }
         else if (S.profile.settings.pendingCode){ S.profile.settings.pendingCode = null; persistProfile(); } }
-      if (d.trainerId) claimGymInvite(d.trainerId);
       else { socialTrainerSync(); scheduleSync(); }
+      if (d.trainerId) claimGymInvite(d.trainerId);
     }
     S.forceRender = S.view !== "log"; render(); netOk();
   }, listenErr("account")));
@@ -4669,7 +4694,7 @@ function clientProgramView(){
 /* ---- Program builder ---- */
 const blankProgram = () => ({name:"New program", byTrainer:true, startDate: mondayOf(addDays(today(), 7)), cardioWeekly: 0, notes: [],
   block:{weeks:8, deload:[], extra:[], builtin:false},
-  days:[{id:"A", title:"Day A", dow:1, equip:[], ex:[newBEx()]}]});
+  days:[{id:"A", title:"Day A", dow:1, equip:[], ex:[]}]});
 const newBEx = () => ({n:"Goblet squat", sets:3, reps:"8–10", kg:null, kgInc:null, rest:90, rir:2, type:"load", cue:""});
 function startBuilder(program){
   const p = clean(program);
@@ -4702,7 +4727,7 @@ function viewBuilder(){
   const B = S.builder, p = B.p, c = B.multi ? {name: "several athletes"} : B.self ? {name: "you"} : B.tpl ? {name: "your templates"} : clientDoc(B.clientId) || {};
   const numIn = (path, v, label, extra="") => `<label class="f">${label}<input inputmode="decimal" data-bp="${path}" value="${v == null ? "" : esc(v)}" ${extra}></label>`;
   let out = `<div class="logbar"><div class="wrap"><button class="iconbtn" data-act="b-cancel" aria-label="Back">${I.back}</button><div class="title"><b>${esc(p.name || "Program")}</b><span>for ${esc(c.name || c.email || "client")}</span></div><button class="savebtn" data-act="b-save">Save</button></div></div>
-  <main style="padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))"><div class="wrap">
+  <main class="bwide" style="padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))"><div class="wrap">
   ${B.multi ? `<section class="card"><h3>One workout, many athletes</h3><span class="small muted">Build the workout once. Next, pick the athletes: each one gets weights and reps set from their own history.</span></section>` : `<section class="card"><h3>Program</h3>
   <label class="f">${B.tpl ? "Template name" : "Name"}<input data-bp="name" value="${esc(p.name)}"></label>
   ${B.tpl ? `<span class="small muted">A template has no athlete yet. When you give it to someone, you pick their start date and their weights come from their own logs.</span>` : ""}
@@ -4715,14 +4740,17 @@ function viewBuilder(){
   ${B.fitMsg ? `<div class="banner ${B.fitStatus === "ok" ? "info" : "bad"}"><div>${esc(B.fitMsg)}</div></div>` : ""}
   <label class="f">Coaching notes (one per line)<textarea data-bp="notesText">${esc((p.notes||[]).join("\n"))}</textarea></label>
   <span class="small muted">Deload weeks drop every exercise to 2 sets at about 85% of the target weight.</span></section>`}`;
+  if (!B.multi) out += `<section class="card flat"><div class="row between" style="flex-wrap:nowrap"><div><b>Progression for the whole block</b><div class="small muted">${esc(progSummary(p))}</div></div><button class="btn" data-act="b-prog">Set</button></div></section>`;
+  out += `<div class="bdays">`;
   p.days.forEach((d, di) => {
-    out += `<section class="card"><div class="row between"><div class="row"><div class="dayblock sm">${B.multi ? "★" : String.fromCharCode(65+di)}</div><b>${B.multi ? "Workout" : `Day ${String.fromCharCode(65+di)}`}</b></div>${p.days.length > 1 ? `<button class="btn ghost danger" data-act="b-rmday" data-d="${di}">Remove day</button>` : ""}</div>
+    out += `<section class="card bday"><div class="row between"><div class="row"><div class="dayblock sm">${B.multi ? "★" : String.fromCharCode(65+di)}</div><b>${B.multi ? "Workout" : `Day ${String.fromCharCode(65+di)}`}</b><span class="small muted">${d.ex.length} exercise${d.ex.length === 1 ? "" : "s"}</span></div>${p.days.length > 1 ? `<button class="btn ghost danger" data-act="b-rmday" data-d="${di}">Remove day</button>` : ""}</div>
     <div class="grid2"><label class="f">Title<input data-bp="days.${di}.title" value="${esc(d.title)}"></label>
     <label class="f">${B.multi ? "Weekday (if added to programs)" : "Weekday"}<select data-bp="days.${di}.dow">${[1,2,3,4,5,6,0].map(k => `<option value="${k}" ${+d.dow===k?"selected":""}>${["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][k]}</option>`).join("")}</select></label></div>`;
     d.ex.forEach((e, ei) => {
       const inLib = !!LIBMAP[e.n];
-      out += `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--sunk)">
-      <div class="row between"><b class="small">${ei+1}. ${esc(e.n)}</b><div class="row" style="gap:4px"><button class="btn ghost" data-act="b-up" data-d="${di}" data-e="${ei}" aria-label="Move up" ${ei===0?"disabled":""}>↑</button><button class="btn ghost" data-act="b-down" data-d="${di}" data-e="${ei}" aria-label="Move down" ${ei===d.ex.length-1?"disabled":""}>↓</button><button class="btn ghost danger" data-act="b-rmex" data-d="${di}" data-e="${ei}">Remove</button></div></div>
+      // Short row (name and a one-line summary); tap it to open the details (build 14)
+      out += `<details class="bx" data-bx="${di}:${ei}" ${(B.open || {})[di + ":" + ei] ? "open" : ""}><summary><span class="bxn">${ei+1}</span><span class="bxt"><b>${esc(e.n)}</b><span class="small muted" id="bxs-${di}-${ei}">${esc(bxSummary(e))}</span></span><span class="bxchev" aria-hidden="true">›</span></summary><div class="bxbody">
+      <div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn ghost" data-act="b-up" data-d="${di}" data-e="${ei}" aria-label="Move up" ${ei===0?"disabled":""}>↑</button><button class="btn ghost" data-act="b-down" data-d="${di}" data-e="${ei}" aria-label="Move down" ${ei===d.ex.length-1?"disabled":""}>↓</button>${p.days.length > 1 ? `<button class="btn ghost" data-act="b-excopy" data-d="${di}" data-e="${ei}">Copy or move</button>` : ""}<button class="btn ghost danger" data-act="b-rmex" data-d="${di}" data-e="${ei}" style="margin-left:auto">Remove</button></div>
       <div class="f"><span>Exercise</span><button type="button" class="btn exchoose" data-act="b-pickex" data-d="${di}" data-e="${ei}"><span>${esc(e.n)}${inLib ? "" : " (your own)"}</span><span class="small muted">Change</span></button></div>
       ${(() => { const ty = e.type, repLbl = {carry:"Metres", time:"Seconds", run:"Distance (km)", dist:"Metres per rep", cardio:"Minutes"}[ty] || "Reps";
         const incLbl = ty === "run" ? "+km each week" : ty === "cardio" ? "+min each week" : ty === "dist" ? "+m each week" : "+reps each week";
@@ -4733,10 +4761,13 @@ function viewBuilder(){
         ${numIn(`days.${di}.ex.${ei}.repsInc`, e.repsInc, incLbl, 'placeholder="0"')}${numIn(`days.${di}.ex.${ei}.repsMax`, e.repsMax, "Up to (cap)", 'placeholder="–"')}</div>
         ${CARDIO_TYPES.includes(ty) ? (() => { const d = CARDIO_RX[e.n] || {}; return `<div class="grid3"><label class="f">Speed km/h<input data-bp="days.${di}.ex.${ei}.speed" value="${esc(e.speed ?? "")}" placeholder="${esc(d.speed || "e.g. 5.5")}"></label>${numIn(`days.${di}.ex.${ei}.incline`, e.incline, "Incline %", `placeholder="${d.incline ?? "–"}"`)}${numIn(`days.${di}.ex.${ei}.inclineInc`, e.inclineInc, "+% each week", 'placeholder="0"')}</div>
         <label class="f">Effort or heart-rate zone<input data-bp="days.${di}.ex.${ei}.effort" value="${esc(e.effort || "")}" placeholder="${esc(d.effort || "e.g. Zone 2, or 4 × 4 min hard / 3 min easy")}"></label>`; })() : ""}`; })()}
-      <label class="f">Coaching cue<input data-bp="days.${di}.ex.${ei}.cue" value="${esc(e.cue || "")}" placeholder="Optional"></label></div>`;
+      <label class="f">Coaching cue<input data-bp="days.${di}.ex.${ei}.cue" value="${esc(e.cue || "")}" placeholder="Optional"></label></div></details>`;
     });
-    out += `<button class="btn" data-act="b-addex" data-d="${di}">${I.plus.replace("<svg",'<svg width="18" height="18"')} Add exercise</button></section>`;
+    if (!d.ex.length) out += `<span class="small muted">No exercises yet. Add them one by one, type or paste a list, or let the app fill the day.</span>`;
+    out += `<button class="btn" data-act="b-addex" data-d="${di}">${I.plus.replace("<svg",'<svg width="18" height="18"')} Add exercises</button>
+    <div class="btools"><button class="btn ghost" data-act="b-paste" data-d="${di}">Type or paste</button><button class="btn ghost" data-act="b-fill" data-d="${di}">Fill this day</button>${B.multi ? "" : `<button class="btn ghost" data-act="b-dupday" data-d="${di}" ${p.days.length >= 14 ? "disabled" : ""}>Copy day</button>`}<button class="btn ghost" data-act="b-copyfrom" data-d="${di}">Copy from…</button></div></section>`;
   });
+  out += `</div>`;
   out += B.multi ? `<button class="btn primary block" data-act="b-save">Next: choose athletes</button></div></main>` : `<p class="small muted" style="margin:0">${p.days.length} training day${p.days.length===1?"":"s"} a week. Add or remove days to suit the athlete; two sessions can share a weekday.</p>
   <button class="btn block" data-act="b-addday" ${p.days.length >= 14 ? "disabled" : ""}>${I.plus.replace("<svg",'<svg width="18" height="18"')} Add a training day</button>
   <button class="btn primary block" data-act="b-save">${B.self ? "Save my program" : B.tpl ? "Save template" : "Save and send to athlete"}</button>${B.self || B.tpl ? "" : `<button class="btn block" data-act="b-savetpl">Save as my template</button><span class="small muted">A template keeps the days, exercises, sets and weeks so you can start other athletes from it. Find it under New program → My templates.</span>`}</div></main>`;
@@ -4746,6 +4777,177 @@ function setPath(obj, path, v){
   const ks = path.split("."); let o = obj;
   for (let i = 0; i < ks.length - 1; i++) o = o[isNaN(ks[i]) ? ks[i] : +ks[i]];
   o[ks[ks.length-1]] = v;
+}
+/* ---- Easier program builder (build 14): short rows, copy, type or paste, fill a day, block-wide progression ---- */
+function bxSummary(e){
+  const ty = e.type, sets = +e.sets || 0, reps = String(e.reps || "").trim();
+  const what = ty === "run" ? `${reps || "?"} km${sets > 1 ? ` × ${sets}` : ""}` : ty === "cardio" ? `${reps || "?"} min${sets > 1 ? ` × ${sets}` : ""}` : ty === "dist" ? `${sets || 1} × ${reps || "?"} m`
+    : ty === "time" ? `${sets} × ${reps || "?"} s` : ty === "carry" ? `${sets} × ${reps || "?"} m` : `${sets} × ${reps || "?"}`;
+  const kg = num(e.kg) && !["run", "cardio", "dist", "bw"].includes(ty) ? `${fmt(+e.kg)} kg` : "";
+  const inc = num(e.kgInc) && +e.kgInc ? `+${fmt(+e.kgInc)} kg/wk` : num(e.repsInc) && +e.repsInc ? `+${fmt(+e.repsInc)}${ty === "run" ? " km" : ty === "cardio" ? " min" : ty === "dist" ? " m" : " rep"}/wk` : "";
+  const rest = num(e.rest) && +e.rest ? (+e.rest >= 60 && +e.rest % 30 === 0 ? `${fmt(+e.rest / 60)} min rest` : `${+e.rest} s rest`) : "";
+  return [what, kg, inc, rest].filter(Boolean).join(" · ");
+}
+// Main lifts get weight added each week; the rest add reps. "Main" = a barbell or trap-bar lift, or the first loaded exercise of a day.
+const isMainLift = (d, e) => e.type === "load" && (["Barbell"].includes(equipClass(e.n)) || /Trap bar/.test((LIBMAP[e.n] || {}).equip || "") || d.ex.find(x => x.type === "load") === e);
+function progSummary(p){
+  const all = p.days.flatMap(d => d.ex.map(e => [d, e])), mains = all.filter(([d, e]) => isMainLift(d, e)), rest = all.filter(([d, e]) => !isMainLift(d, e) && ["load", "bw", "time"].includes(e.type));
+  const kg = [...new Set(mains.map(([, e]) => +e.kgInc || 0))], rp = [...new Set(rest.map(([, e]) => +e.repsInc || 0))];
+  const a = !mains.length ? "" : kg.length === 1 ? (kg[0] ? `Main lifts +${fmt(kg[0])} kg a week` : "Main lifts: same weight") : "Main lifts: mixed";
+  const b = !rest.length ? "" : rp.length === 1 ? (rp[0] ? `others +${fmt(rp[0])} rep a week` : "others: same reps") : "others: mixed";
+  return [a, b].filter(Boolean).join(", ") || "Add exercises first";
+}
+const topReps = r => { const m = String(r || "").match(/(\d+)\D*$/); return m ? +m[1] : null; };
+// Who the program is for: their questionnaire answers steer "Fill this day"
+function builderIntake(){
+  const B = S.builder || {};
+  if (B.self) return set_().intake || {};
+  const c = B.clientId && clientDoc(B.clientId); return (c && c.settings && c.settings.intake) || {};
+}
+const FILL_FOCUS = [["full", "Full body", ["Squat", "Chest", "Back (rows)", "Hinge", "Shoulders (press)", "Core"]],
+  ["push", "Push", ["Chest", "Shoulders (press)", "Chest", "@Side shoulders", "@Triceps", "Core"]],
+  ["pull", "Pull", ["Back (pulldowns)", "Back (rows)", "Back (rows)", "@Rear shoulders", "@Biceps", "Core"]],
+  ["legs", "Legs", ["Squat", "Hinge", "Single leg", "@Hamstrings", "@Calves", "Core"]],
+  ["upper", "Upper", ["Chest", "Back (rows)", "Shoulders (press)", "Back (pulldowns)", "@Biceps", "@Triceps"]],
+  ["lower", "Lower", ["Squat", "Hinge", "Single leg", "Glutes", "Core"]],
+  ["cond", "Conditioning", ["Conditioning", "Conditioning", "Carries", "Core"]]];
+function fillCandidates(slot, used){
+  const it = builderIntake(), eqp = it.equipment, back = (it.pain || []).includes("back");
+  const eqOK = c => eqp === "bodyweight" ? equipClass(c.n) === "Bodyweight" : eqp === "home" ? ["Dumbbells", "Bodyweight"].includes(equipClass(c.n)) : true;
+  const iso = slot[0] === "@" ? slot.slice(1) : null;
+  return LIB.filter(c => !used.has(c.n) && eqOK(c) && !(back && c.back) && (iso ? (EX_MUSCLES[c.n] || [])[0] === iso : c.cat === slot));
+}
+function fillSuggest(sh){
+  const B = S.builder, day = B.p.days[sh.d], F = FILL_FOCUS.find(f => f[0] === sh.focus); if (!F) return [];
+  const used = new Set(day.ex.map(e => e.n)), out = [];
+  F[2].forEach((slot, i) => {
+    const C = fillCandidates(slot, used); if (!C.length) return;
+    const c = C[((sh.alt || {})[i] || 0) % C.length]; used.add(c.n);
+    const main = i < 2 && !slot.startsWith("@") && slot !== "Core";
+    const ty = c.type, cardio = ["run", "cardio", "dist"].includes(ty);
+    out.push({i, slot, n: c.n, type: ty, sets: cardio ? 1 : main ? 4 : 3, reps: ty === "time" ? "30" : ty === "run" ? "5" : ty === "cardio" ? "10" : ty === "dist" ? "500" : ty === "carry" ? "40" : main ? "6–8" : slot.startsWith("@") ? "12–15" : "10–12",
+      rest: cardio ? 0 : main ? 120 : 60, more: C.length > 1, on: !(sh.off || {})[i]});
+  });
+  return out;
+}
+function fillSheet(){
+  const sh = S.sheet, rows = sh.focus ? fillSuggest(sh) : [], on = rows.filter(r => r.on).length, it = builderIntake();
+  return `<h2>Fill this day</h2><span class="small muted">Pick a focus. The app suggests exercises${it.equipment && it.equipment !== "gym" ? ` for ${it.equipment === "home" ? "dumbbells at home" : "bodyweight only"}` : ""}${(it.pain || []).includes("back") ? ", easy on the back" : ""}; untick any you don't want or tap Other.</span>
+  <div class="chips">${FILL_FOCUS.map(f => `<button class="chip ${sh.focus === f[0] ? "on" : ""}" data-act="b-ffocus" data-v="${f[0]}" aria-pressed="${sh.focus === f[0]}">${f[1]}</button>`).join("")}</div>
+  ${rows.map(r => `<div class="row between bxpick" style="flex-wrap:nowrap"><button class="togglerow" data-act="b-ftog" data-i="${r.i}" aria-pressed="${r.on}"><span class="tick ${r.on ? "on" : ""}">${r.on ? "✓" : ""}</span><span style="text-align:left"><b>${esc(r.n)}</b><span class="small muted" style="display:block">${esc(bxSummary(r))}</span></span></button>${r.more ? `<button class="btn ghost" data-act="b-falt" data-i="${r.i}">Other</button>` : ""}</div>`).join("")}
+  ${sh.focus && !rows.length ? `<div class="empty">No exercises fit this athlete's equipment for that focus.</div>` : ""}
+  ${on ? `<button class="btn primary block" data-act="b-fadd">Add ${on} exercise${on === 1 ? "" : "s"}</button>` : ""}
+  <button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+const libForParse = () => LIB.map(e => ({n: e.n, type: e.type, more: pickMore(e)}));
+function pasteSheet(){
+  const sh = S.sheet, R = sh.res;
+  return `<h2>Type or paste a workout</h2><span class="small muted">One exercise per line, the way you'd write it on WhatsApp: <b>Squat 4x6 80kg</b>, <b>Pull-ups 3xAMRAP</b>, <b>Plank 3x45s</b>, <b>Run 5 km</b>, <b>DB row 3x12 rest 90s</b>.</span>
+  <textarea id="bp-text" rows="7" placeholder="Squat 4x6 80kg&#10;Bench press 3x8-10 60kg&#10;Pull-ups 3xAMRAP&#10;Plank 3x45s" autocapitalize="sentences">${esc(sh.text || "")}</textarea>
+  <button class="btn ${R ? "" : "primary "}block" data-act="b-pparse">Read it</button>
+  ${R ? `${R.rows.length ? `<div class="small muted">Found ${R.rows.length}. Untick any line you don't want.</div>` + R.rows.map((r, i) => `<button class="togglerow bxpick" data-act="b-ptog" data-i="${i}" aria-pressed="${!r.off}"><span class="tick ${r.off ? "" : "on"}">${r.off ? "" : "✓"}</span><span style="text-align:left"><b>${esc(r.n || r.own)}</b>${r.n ? "" : ` <span class="pill">your own</span>`}<span class="small muted" style="display:block">${esc(bxSummary(r))} · from “${esc(r.line.slice(0, 60))}”</span></span></button>`).join("") : `<div class="empty">No exercises found. Put each one on its own line.</div>`}
+    ${R.skipped.length ? `<span class="small muted">Not read: ${esc(R.skipped.slice(0, 5).join(" / "))}</span>` : ""}
+    ${R.rows.some(r => !r.off) ? `<button class="btn primary block" data-act="b-padd">Add ${R.rows.filter(r => !r.off).length} to ${esc(S.builder.p.days[sh.d].title || "this day")}</button>` : ""}` : ""}
+  <button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+// Places to copy days from: the program itself, my templates, ready-made programs, other athletes' programs
+function copySources(){
+  const B = S.builder, L = [];
+  if (B.p.days.length > 1) L.push({k: "this", name: "This program", p: B.p});
+  (Social.tpls || []).forEach(x => L.push({k: "mine:" + x.id, name: x.name, p: x.program, mine: true}));
+  if (isTrainer()) (S.clients || []).filter(c => c.id !== B.clientId && c.program && c.program.byTrainer && (c.program.days || []).length).forEach(c => L.push({k: "copy:" + c.id, name: `${c.name || c.email}'s program`, p: c.program}));
+  tplOrder().forEach(t => L.push({k: "tpl:" + t.key, name: t.name, tpl: t.key}));
+  return L;
+}
+function copySrcProgram(k){ const x = copySources().find(y => y.k === k); return x ? (x.p || templateProgram(x.tpl)) : null; }
+function copySheet(){
+  const sh = S.sheet, B = S.builder, L = copySources(), sel = sh.src && copySrcProgram(sh.src);
+  if (!sel) return `<h2>Copy from…</h2><span class="small muted">Copy a day's exercises into ${esc(B.p.days[sh.d].title || "this day")}${B.multi ? "" : ", or take a whole week"}.</span>
+    ${L.map(x => `<button class="wcard" data-act="b-cfsrc" data-v="${esc(x.k)}" style="flex-direction:column;align-items:flex-start;gap:2px"><b>${esc(x.name)}</b><span class="small muted">${x.k === "this" ? "Another day of this program" : x.mine ? "My template" : x.tpl ? "Ready-made program" : "Athlete's program"}</span></button>`).join("")}
+    <button class="btn block" data-act="sheet-close">Cancel</button>`;
+  const days = (sel.days || []).map((d, i) => [d, i]).filter(([, i]) => !(sh.src === "this" && i === sh.d));
+  return `<h2>${esc((L.find(y => y.k === sh.src) || {}).name || "Copy")}</h2><span class="small muted">Tap a day to add its exercises to ${esc(B.p.days[sh.d].title || "this day")}.</span>
+    ${days.map(([d, i]) => `<button class="wcard" data-act="b-cfday" data-i="${i}" style="flex-direction:column;align-items:flex-start;gap:2px"><b>${esc(d.title || "Day " + String.fromCharCode(65 + i))}</b><span class="small muted">${esc((d.ex || []).slice(0, 5).map(e => e.n).join(", "))}${(d.ex || []).length > 5 ? "…" : ""}</span></button>`).join("")}
+    ${!B.multi && sh.src !== "this" ? `<button class="btn block" data-act="b-cfweek">Use the whole week (${(sel.days || []).length} days, replaces this program's days)</button>` : ""}
+    <div class="grid2"><button class="btn" data-act="b-cfback">Back</button><button class="btn" data-act="sheet-close">Cancel</button></div>`;
+}
+function exCopySheet(){
+  const sh = S.sheet, B = S.builder, e = B.p.days[sh.d].ex[sh.e], to = sh.to || {};
+  return `<h2>${esc(e.n)}</h2><span class="small muted">Copy it to other days (with its sets, reps and weights), or move it.</span>
+  <div class="chips">${B.p.days.map((d, i) => i === sh.d ? "" : `<button class="chip ${to[i] ? "on" : ""}" data-act="b-ecday" data-i="${i}" aria-pressed="${!!to[i]}">${esc(d.title || "Day " + String.fromCharCode(65 + i))}</button>`).join("")}</div>
+  <div class="grid2"><button class="btn primary" data-act="b-ecgo" data-v="copy" ${Object.values(to).some(Boolean) ? "" : "disabled"}>Copy</button><button class="btn" data-act="b-ecgo" data-v="move" ${Object.values(to).filter(Boolean).length === 1 ? "" : "disabled"}>Move</button></div>
+  <span class="small muted">Move works with one day picked.</span>
+  <button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+function progSheet(){
+  const sh = S.sheet;
+  const chips = (k, list) => `<div class="chips">${list.map(([v, l]) => `<button class="chip ${String(sh[k]) === String(v) ? "on" : ""}" data-act="b-pg" data-k="${k}" data-v="${v}" aria-pressed="${String(sh[k]) === String(v)}">${l}</button>`).join("")}</div>`;
+  return `<h2>Progression for the whole block</h2><span class="small muted">Set it once instead of on every exercise. You can still change single exercises afterwards.</span>
+  <b>Main lifts</b><span class="small muted">Barbell lifts and the first loaded exercise of each day.</span>${chips("kg", [[0, "Same weight"], [1, "+1 kg a week"], [2.5, "+2.5 kg a week"], [5, "+5 kg a week"]])}
+  <b>Other exercises</b>${chips("reps", [[0, "Same reps"], [1, "+1 rep a week"], [2, "+2 reps a week"]])}
+  ${+sh.reps ? `<span class="small muted">Reps go up to 4 more than the top of the range, then stay there.</span>` : ""}
+  <button class="btn primary block" data-act="b-pgapply">Apply to all exercises</button><button class="btn block" data-act="sheet-close">Cancel</button>`;
+}
+// Builder actions; returns undefined for actions handled elsewhere
+function bAct(a, t){
+  const B = S.builder; if (!B) return;
+  const sh = S.sheet, day = i => B.p.days[i];
+  if (a === "b-paste") return openSheet({kind: "bpaste", d: +t.dataset.d});
+  if (a === "b-pparse"){ sh.text = val("bp-text"); sh.res = Core.parseWorkout(sh.text, libForParse()); if (!sh.text.trim()) toast("Type or paste the exercises first."); S.forceRender = true; return render(); }
+  if (a === "b-ptog"){ const r = sh.res.rows[+t.dataset.i]; r.off = !r.off; S.forceRender = true; return render(); }
+  if (a === "b-padd"){
+    const add = sh.res.rows.filter(r => !r.off).map(r => ({...newBEx(), n: r.n || r.own, type: r.type, sets: r.sets, reps: r.reps, kg: r.kg != null ? r.kg : null, rest: r.rest != null ? r.rest : ["run", "cardio", "dist"].includes(r.type) ? 0 : 90, rir: r.type === "load" ? 2 : null, alts: []}));
+    day(sh.d).ex.push(...add); S.sheet = null; rerenderLogKeepScroll(); return toast(`${add.length} exercise${add.length === 1 ? "" : "s"} added`);
+  }
+  if (a === "b-fill") return openSheet({kind: "bfill", d: +t.dataset.d, focus: null, alt: {}, off: {}});
+  if (a === "b-ffocus"){ sh.focus = t.dataset.v; sh.alt = {}; sh.off = {}; S.forceRender = true; return render(); }
+  if (a === "b-ftog"){ sh.off[t.dataset.i] = !sh.off[t.dataset.i]; S.forceRender = true; return render(); }
+  if (a === "b-falt"){ sh.alt[t.dataset.i] = (sh.alt[t.dataset.i] || 0) + 1; sh.off[t.dataset.i] = false; S.forceRender = true; return render(); }
+  if (a === "b-fadd"){
+    const add = fillSuggest(sh).filter(r => r.on).map(r => ({...newBEx(), n: r.n, type: r.type, sets: r.sets, reps: r.reps, rest: r.rest, rir: r.type === "load" ? 2 : null, alts: []}));
+    const d = day(sh.d); if (/^Day [A-N]$/.test(d.title || "")) d.title = (FILL_FOCUS.find(f => f[0] === sh.focus) || [, d.title])[1];
+    d.ex.push(...add); S.sheet = null; rerenderLogKeepScroll(); return toast(`${add.length} exercise${add.length === 1 ? "" : "s"} added`);
+  }
+  if (a === "b-dupday"){
+    if (B.p.days.length >= 14) return toast("14 days is the most a program can have.");
+    const i = +t.dataset.d, c = clean(day(i)); c.id = ""; c.title = `${c.title || "Day"} (copy)`; c.dow = [1,3,5,2,4,6,0][B.p.days.length % 7];
+    B.p.days.splice(i + 1, 0, c); rerenderLogKeepScroll(); return toast(`Copied as Day ${String.fromCharCode(66 + i)}: change its weekday and exercises`);
+  }
+  if (a === "b-copyfrom") return openSheet({kind: "bcopy", d: +t.dataset.d, src: null});
+  if (a === "b-cfsrc"){ sh.src = t.dataset.v; S.forceRender = true; return render(); }
+  if (a === "b-cfback"){ sh.src = null; S.forceRender = true; return render(); }
+  if (a === "b-cfday"){
+    const src = copySrcProgram(sh.src), d = src && (src.days || [])[+t.dataset.i]; if (!d) return toast("That day is gone.");
+    const add = clean(d.ex || []).map(e => ({...e, alts: e.alts || []})); day(sh.d).ex.push(...add);
+    if (!day(sh.d).ex.length - add.length && /^Day [A-N]$/.test(day(sh.d).title || "") && d.title) day(sh.d).title = d.title;
+    S.sheet = null; rerenderLogKeepScroll(); return toast(`${add.length} exercise${add.length === 1 ? "" : "s"} copied`);
+  }
+  if (a === "b-cfweek"){
+    const src = copySrcProgram(sh.src); if (!src) return;
+    const old = clean(B.p.days); B.p.days = clean(src.days || []).map(d => ({...d, id: "", ex: (d.ex || []).map(e => ({...e, alts: e.alts || []}))}));
+    S.sheet = null; B.open = {}; rerenderLogKeepScroll(); return undoToast(`${B.p.days.length} days copied`, () => { B.p.days = old; rerenderLogKeepScroll(); });
+  }
+  if (a === "b-excopy") return openSheet({kind: "bexcopy", d: +t.dataset.d, e: +t.dataset.e, to: {}});
+  if (a === "b-ecday"){ sh.to[t.dataset.i] = !sh.to[t.dataset.i]; S.forceRender = true; return render(); }
+  if (a === "b-ecgo"){
+    const to = Object.keys(sh.to).filter(k => sh.to[k]).map(Number), e = clean(day(sh.d).ex[sh.e]);
+    if (!to.length) return toast("Pick a day first.");
+    if (t.dataset.v === "move"){ if (to.length !== 1) return toast("Pick one day to move it to."); day(sh.d).ex.splice(sh.e, 1); day(to[0]).ex.push(e); }
+    else to.forEach(i => day(i).ex.push(clean(e)));
+    S.sheet = null; B.open = {}; rerenderLogKeepScroll();
+    return toast(t.dataset.v === "move" ? `Moved to ${day(to[0]).title}` : `Copied to ${to.length} day${to.length === 1 ? "" : "s"}`);
+  }
+  if (a === "b-prog"){ const m = B.p.days.flatMap(d => d.ex.filter(e => isMainLift(d, e))); return openSheet({kind: "bprog", kg: m.length ? (+m[0].kgInc || 0) : 2.5, reps: 0}); }
+  if (a === "b-pg"){ sh[t.dataset.k] = +t.dataset.v; S.forceRender = true; return render(); }
+  if (a === "b-pgapply"){
+    let n = 0;
+    B.p.days.forEach(d => d.ex.forEach(e => {
+      if (isMainLift(d, e)){ e.kgInc = sh.kg || null; n++; }
+      else if (["load", "bw", "time"].includes(e.type)){ e.repsInc = sh.reps || null; const top = topReps(e.reps); e.repsMax = sh.reps && top ? top + 4 : null; n++; }
+    }));
+    S.sheet = null; rerenderLogKeepScroll(); return toast(n ? `Progression set on ${n} exercise${n === 1 ? "" : "s"}` : "Add exercises first");
+  }
+  return undefined;
 }
 /* ---- Trainer's own templates (build 11): trainers/{tid}/templates/{id} {name, program}; private to the trainer ---- */
 const tplsRef = () => Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("templates");
@@ -9245,9 +9447,9 @@ function setChoices(type){
 const pickSetFor = (P, type) => { const C = setChoices(type); return C.find(c => c[0] === P.sets) || C[1] || C[0] || null; };
 function pickBest(e, P){
   const sh = S.sheet || {}, C = setChoices(e.type), cur = pickSetFor(P, e.type), m = musclesOf(e.n);
-  const go = sh.kind === "swap" ? `Swap to ${e.n}` : sh.for === "add" ? `Add ${cur ? cur[0] + " " : ""}to today` : sh.for === "tadd" ? `Add ${e.n}` : `Use ${e.n}`;
+  const go = sh.kind === "swap" ? `Swap to ${e.n}` : sh.for === "add" ? `Add ${cur ? cur[0] + " " : ""}to today` : sh.for === "tadd" ? `Add ${e.n}` : sh.for === "builder" && sh.add ? `Add ${e.n}${cur ? " " + cur[0] : ""}` : `Use ${e.n}`;
   return `<div class="pickbest"><span class="pickhead" style="padding:0">Best match</span><b style="font-size:18px">${esc(e.n)}</b><span class="small muted">${esc([m.slice(0, 3).join(", "), e.equip].filter(Boolean).join(" · "))}</span>
-    ${C.length && (sh.for === "add" || sh.for === "tadd") ? `<div class="chips" role="group" aria-label="Sets and reps">${C.map(c => `<button class="chip ${cur && cur[0] === c[0] ? "on" : ""}" data-act="xp-sets" data-v="${esc(c[0])}" aria-pressed="${cur && cur[0] === c[0]}">${esc(c[0])}</button>`).join("")}</div>` : ""}
+    ${C.length && (sh.for === "add" || sh.for === "tadd" || (sh.for === "builder" && sh.add)) ? `<div class="chips" role="group" aria-label="Sets and reps">${C.map(c => `<button class="chip ${cur && cur[0] === c[0] ? "on" : ""}" data-act="xp-sets" data-v="${esc(c[0])}" aria-pressed="${cur && cur[0] === c[0]}">${esc(c[0])}</button>`).join("")}</div>` : ""}
     <button class="btn primary block" data-act="xp-best" data-v="${esc(e.n)}">${esc(go)}</button></div>`;
 }
 function planSuggestions(){
@@ -9293,8 +9495,9 @@ function pickerHTML(P){
 function pickSheet(){
   const P = S.sheet.pk || (S.sheet.pk = {});
   const who = S.sheet.for === "tadd" ? ((clientDoc(S.sheet.cid) || {}).name || "your athlete").split(" ")[0] : "";
-  const title = S.sheet.for === "builder" ? "Choose an exercise" : S.sheet.for === "tadd" ? `Add an exercise for ${esc(who)}` : "Add an exercise";
-  return `<h2>${title}</h2>${pickerHTML(P)}<button class="btn block" data-act="sheet-close">Cancel</button>`;
+  const B = S.sheet.for === "builder" && S.sheet.add ? S.builder : null, dd = B && B.p.days[S.sheet.d];
+  const title = B ? `Add to ${esc(dd ? (B.multi ? "the workout" : dd.title || "Day " + String.fromCharCode(65 + S.sheet.d)) : "the day")}` : S.sheet.for === "builder" ? "Choose an exercise" : S.sheet.for === "tadd" ? `Add an exercise for ${esc(who)}` : "Add an exercise";
+  return `<h2>${title}</h2>${B ? `<span class="small muted">Pick as many as you like: each one is added straight away.${S.sheet.n ? ` ${S.sheet.n} added so far.` : ""}</span>` : ""}${pickerHTML(P)}<button class="btn ${B && S.sheet.n ? "primary " : ""}block" data-act="sheet-close">${B ? (S.sheet.n ? "Done" : "Close") : "Cancel"}</button>`;
 }
 async function pickExercise(n, type, best){
   const sh = S.sheet; if (!sh) return;
@@ -9302,6 +9505,13 @@ async function pickExercise(n, type, best){
   type = type || (LIBMAP[n] ? LIBMAP[n].type : "load"); noteRecent(n);
   if (sh.kind === "swap") return applySwap(n, type, sh.x == null || !!sh.always);
   const ch = best ? pickSetFor(sh.pk || {}, type) : null;   // sets and reps chosen on the best match
+  if (sh.for === "builder" && sh.add){
+    // Adding: the sheet stays open so several exercises go in one after another
+    const ex = {...newBEx(), n, type, alts: []}; if (ch){ ex.sets = ch[1]; ex.reps = ch[2]; } else if (["run", "cardio"].includes(type)){ ex.sets = 1; ex.reps = type === "run" ? "5" : "20"; ex.rest = 0; ex.rir = null; } else if (type === "time"){ ex.reps = "30"; ex.rir = null; } else if (type === "bw") ex.rir = null;
+    S.builder.p.days[sh.d].ex.push(ex); sh.n = (sh.n || 0) + 1; sh.pk = {sets: (sh.pk || {}).sets}; S.forceRender = true; render();
+    const q = document.getElementById("xp-q"); if (q) q.focus();
+    return toast(`${n} added`);
+  }
   if (sh.for === "builder"){
     const ex = S.builder.p.days[sh.d].ex[sh.e]; ex.n = n; ex.type = type; delete ex.side; delete ex.main; ex.alts = [];
     if (ch){ ex.sets = ch[1]; ex.reps = ch[2]; }

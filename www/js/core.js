@@ -413,6 +413,63 @@
     return out.sort((a, b) => a[0] - b[0]).reduce((m, r) => { const l = m[m.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else m.push(r); return m; }, []);
   };
 
+  /* ---------- type or paste a workout (build 14) ----------
+     One exercise per line: "Squat 4x6 80kg", "Bench press 3 x 8-10 @ 60", "Pull-ups 3xAMRAP", "Plank 3x45s",
+     "Deadlift 5/5/5 100 kg", "4 sets of 6 reps squat", "Run 5 km", "Bike 20 min", "Squat 4x6 rest 2 min".
+     lib = [{n, type, more}] (the exercise library). Returns {rows: [{line, q, n (library name or null), type, sets, reps, kg, rest}], skipped: [lines]}. */
+  const num1 = x => +String(x).replace(",", ".");
+  Core.parseWorkoutLine = line => {
+    let t = String(line || "").replace(/[\u2013\u2014]/g, "-").replace(/×/g, "x").trim();
+    t = t.replace(/^\s*(?:[-*•·>]+|\(?\d{1,2}[.)]|[a-z][.)])\s+/i, "").trim();      // bullets and numbering
+    if (!t || !/[a-z]/i.test(t)) return null;
+    const out = {line: String(line).trim(), sets: null, reps: null, kg: null, rest: null, km: null, min: null, secs: false};
+    const take = (re, fn) => { const m = t.match(re); if (m){ fn(m); t = (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).trim(); } return !!m; };
+    take(/\brest\s*:?\s*(\d+(?:[.,]\d+)?)\s*(seconds|secs|sec|s|minutes|mins|min|m|')?(?![a-z])/i, m => { const v = num1(m[1]); out.rest = Math.round(/^(m|min|mins|minutes|')$/i.test(m[2] || "") || (!m[2] && v <= 5) ? v * 60 : v); });
+    take(/@?\s*(\d+(?:[.,]\d+)?)\s*(kg|kgs|kilos?)\b/i, m => { out.kg = num1(m[1]); });
+    take(/(\d+(?:[.,]\d+)?)\s*(km|k)\b/i, m => { out.km = num1(m[1]); });
+    take(/(\d+)\s*(min|mins|minutes)\b/i, m => { out.min = +m[1]; });
+    const reps = r => String(r).replace(/\s+/g, "").replace(/-/g, "–").replace(/^(amrap|max)$/i, "AMRAP");
+    take(/(\d{1,2})\s*x\s*(\d{1,3}(?:\s*-\s*\d{1,3})?|amrap|max)\s*(s|sec|secs|seconds|"|m(?![a-z]))?(?![a-z0-9])/i, m => { out.sets = +m[1]; out.reps = reps(m[2]); if (m[3]) { if (/^m$/i.test(m[3])) out.metres = true; else out.secs = true; } })
+      || take(/(\d{1,2})\s*sets?\s*(?:of|x)?\s*(\d{1,3}(?:\s*-\s*\d{1,3})?|amrap|max)\s*(reps?|s|sec|secs|seconds)?\b/i, m => { out.sets = +m[1]; out.reps = reps(m[2]); if (m[3] && !/^rep/i.test(m[3])) out.secs = true; })
+      || take(/\b(\d{1,3}(?:\s*\/\s*\d{1,3}){1,9})\b/, m => { const p = m[1].split("/").map(x => +x.trim()); out.sets = p.length; out.reps = p.every(x => x === p[0]) ? String(p[0]) : p.join("/"); });
+    if (out.kg == null) take(/@\s*(\d+(?:[.,]\d+)?)\b/, m => { out.kg = num1(m[1]); });
+    if (out.kg == null && out.sets != null) take(/\s(\d+(?:[.,]\d+)?)\s*$/, m => { out.kg = num1(m[1]); });   // "Squat 4x6 80"
+    out.q = t.replace(/\b(reps?|sets?|of|at|for|each|side|per)\b/gi, " ").replace(/[@:,;()\[\]]+/g, " ").replace(/\s+-\s+/g, " ").replace(/\s+/g, " ").trim().replace(/^[-.\s]+|[-.\s]+$/g, "");
+    return out.q && /[a-z]/i.test(out.q) ? out : null;
+  };
+  // What coaches usually mean by a short name (the search alone would pick the shortest name, e.g. "Box squat")
+  Core.COMMON = {squat: "Back squat", "back squat": "Back squat", deadlift: "Conventional deadlift", dl: "Conventional deadlift", bench: "Barbell bench press", "bench press": "Barbell bench press",
+    bp: "Barbell bench press", plank: "Front plank", pullup: "Pull-up", "pull up": "Pull-up", "pull-up": "Pull-up", chinup: "Chin-up", "chin up": "Chin-up", "chin-up": "Chin-up",
+    pushup: "Push-up", "push up": "Push-up", "push-up": "Push-up", lunge: "Walking lunge", run: "Easy run", jog: "Easy run", running: "Easy run", bike: "Easy ride", cycle: "Easy ride",
+    cycling: "Easy ride", ride: "Easy ride", rowing: "Row erg", row: "Row erg", ski: "Ski erg", skipping: "Jump rope", burpee: "Burpee", "hip thrust": "Hip thrust", "leg press": "Leg press"};
+  const commonName = (q, lib, cardio) => {
+    const k = String(q).toLowerCase().trim(), n = Core.COMMON[k] || Core.COMMON[k.replace(/e?s$/, "")] || Core.COMMON[k.replace(/s$/, "")];
+    if (!n || (n === "Row erg" && !cardio)) return null;
+    return (lib || []).find(e => e.n === n) || null;
+  };
+  Core.parseWorkout = (text, lib) => {
+    const rows = [], skipped = [];
+    String(text || "").split(/\r?\n/).forEach(line => {
+      if (!line.trim()) return;
+      const r = Core.parseWorkoutLine(line); if (!r){ skipped.push(line.trim()); return; }
+      const cardio = r.km != null || (r.min != null && r.sets == null), pool = (lib || []).filter(e => !cardio || ["run", "cardio", "dist"].includes(e.type));
+      let best = commonName(r.q, pool, cardio), bs = best ? 99 : 0;
+      if (!best) pool.forEach(e => { const sc = Core.matchScore(r.q, e.n, e.more || ""); if (sc > bs){ bs = sc; best = e; } });
+      // a library match must be a real one: every typed word found (matchScore), and mostly in the name itself
+      const nWords = String(r.q).split(/\s+/).length, ok = best && bs >= nWords * 4.5;
+      const n = ok ? best.n : null;
+      let type = ok ? best.type : r.km != null ? "run" : r.min != null && r.sets == null ? "cardio" : r.secs ? "time" : r.kg != null ? "load" : r.reps === "AMRAP" ? "bw" : "load";
+      let sets = r.sets, reps = r.reps;
+      if (type === "run"){ sets = sets || 1; reps = r.km != null ? String(r.km) : reps || ""; }
+      else if (type === "cardio"){ sets = sets || 1; reps = r.min != null ? String(r.min) : reps || ""; }
+      else if (type === "dist"){ sets = sets || 1; reps = r.km != null ? String(Math.round(r.km * 1000)) : reps || ""; }
+      else if (type === "time"){ sets = sets || 3; reps = reps || (r.min != null ? String(r.min * 60) : "30"); }
+      else { sets = sets || 3; reps = reps || "8–10"; }
+      rows.push({line: r.line, q: r.q, n, own: ok ? null : r.q.replace(/^./, c => c.toUpperCase()).slice(0, 80), type, sets: Math.max(1, Math.min(20, sets)), reps: String(reps).slice(0, 30), kg: r.kg, rest: r.rest});
+    });
+    return {rows: rows.slice(0, 40), skipped};
+  };
+
   root.Core = Core;
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -221,5 +221,27 @@ console.log("Exercise search (build 13)");
   eq("words to show in bold", Core.matchSpans("db row", "One-arm DB row"), [[8, 10], [11, 14]]);
 }
 
+console.log("Type or paste a workout (build 14)");
+{ const lib = [["Back squat", "load", "Squat Barbell"], ["Box squat", "load", "Squat Barbell"], ["Barbell bench press", "load", "Chest Barbell"], ["DB bench press", "load", "Chest Dumbbell"],
+    ["Pull-up", "bw", "Back Bodyweight"], ["Front plank", "time", "Core Bodyweight"], ["Side plank", "time", "Core Bodyweight"], ["Conventional deadlift", "load", "Hinge Barbell"],
+    ["Romanian deadlift", "load", "Hinge Barbell"], ["Easy run", "run", "Running"], ["Run intervals", "dist", "Running"], ["Easy ride", "cardio", "Cycling Bike"], ["Lat pulldown", "load", "Back Cable"],
+    ["Single-arm DB row", "load", "Back Dumbbell"], ["Walking lunge", "load", "Single leg Dumbbell"], ["Row erg", "dist", "Conditioning Machine"]].map(([n, type, more]) => ({n, type, more}));
+  const one = l => { const r = Core.parseWorkout(l, lib).rows[0]; return r && [r.n || r.own, r.type, r.sets, r.reps, r.kg, r.rest]; };
+  eq("'Squat 4x6 80kg' is back squat, 4 × 6 at 80", one("Squat 4x6 80kg"), ["Back squat", "load", 4, "6", 80, null]);
+  eq("numbered, spaces and a range: '1. Bench press 3 x 8-10 @ 60'", one("1. Bench press 3 x 8-10 @ 60"), ["Barbell bench press", "load", 3, "8–10", 60, null]);
+  eq("'×' and a plain weight at the end: 'Lat pulldown 3×10 50'", one("Lat pulldown 3×10 50"), ["Lat pulldown", "load", 3, "10", 50, null]);
+  eq("bullet and AMRAP: '- Pull-ups 3xAMRAP'", one("- Pull-ups 3xAMRAP"), ["Pull-up", "bw", 3, "AMRAP", null, null]);
+  eq("seconds: 'Plank 3x45s'", one("Plank 3x45s"), ["Front plank", "time", 3, "45", null, null]);
+  eq("sets written out: 'Deadlift 5/5/5 100 kg'", one("Deadlift 5/5/5 100 kg"), ["Conventional deadlift", "load", 3, "5", 100, null]);
+  eq("words: '4 sets of 6 reps romanian deadlift'", one("4 sets of 6 reps romanian deadlift"), ["Romanian deadlift", "load", 4, "6", null, null]);
+  eq("distance: 'Run 5 km' is an easy run of 5 km", one("Run 5 km"), ["Easy run", "run", 1, "5", null, null]);
+  eq("minutes: 'Bike 20 min'", one("Bike 20 min"), ["Easy ride", "cardio", 1, "20", null, null]);
+  eq("rest: 'DB row 3x12 rest 90s'", one("DB row 3x12 rest 90s"), ["Single-arm DB row", "load", 3, "12", null, 90]);
+  eq("rest in minutes: 'Squat 5x5 rest 3 min'", one("Squat 5x5 rest 3 min"), ["Back squat", "load", 5, "5", null, 180]);
+  eq("sets first: '3x10 lunges'", one("3x10 lunges"), ["Walking lunge", "load", 3, "10", null, null]);
+  eq("unknown exercise is kept as their own", one("Zottman curls 3x12"), ["Zottman curls", "load", 3, "12", null, null]);
+  eq("blank lines and number-only lines are skipped", Core.parseWorkout("\n\n3x10\nSquat 3x5\n", lib), {rows: [Core.parseWorkout("Squat 3x5", lib).rows[0]], skipped: ["3x10"]});
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length){ console.log(`::error title=Unit tests (${fails.length} failed)::${fails.join("%0A")}`); process.exit(1); }

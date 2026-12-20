@@ -517,10 +517,19 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await T.type('[data-bp="name"]', "Asha Block 1");
   await T.type('[data-bp="block.weeks"]', "6"); await T.type('[data-bp="block.deloadText"]', "4");
   await T.type('[data-bp="days.0.title"]', "Lower");
-  await T.click('[data-act="b-pickex"][data-d="0"][data-e="0"]', "open the exercise picker"); await T.type("#xp-q", "back squ");
+  check(T.text().includes("No exercises yet") && !!T.$('[data-act="b-paste"]') && !!T.$('[data-act="b-fill"]'), "a blank day starts empty, with add, paste and fill");
+  await T.click('[data-act="b-addex"][data-d="0"]', "open the exercise picker"); await T.type("#xp-q", "back squ");
   await T.click('#xp-res [data-v="Back squat"]', "pick Back squat from search");
+  check(T.w.eval("S.sheet && S.sheet.kind") === "expick" && T.text().includes("1 added so far"), "the add sheet stays open to add more");
+  await T.click('#app .sheet [data-act="sheet-close"]', "Done adding");
+  check(!!T.$('details.bx') && !T.$('details.bx').open && T.$('details.bx summary').textContent.includes("Back squat"), "the exercise shows as one short row");
   await T.type('[data-bp="days.0.ex.0.sets"]', "4"); await T.type('[data-bp="days.0.ex.0.reps"]', "5"); await T.type('[data-bp="days.0.ex.0.kg"]', "60"); await T.type('[data-bp="days.0.ex.0.kgInc"]', "2.5");
-  await T.click('[data-act="b-addday"]', "add day"); await T.click('[data-act="b-addex"][data-d="1"]', "add exercise to day B");
+  check(T.$('details.bx summary').textContent.includes("4 × 5 · 60 kg · +2.5 kg/wk"), "the short row sums up sets, reps, weight and progression as you type");
+  await T.click('[data-act="b-addday"]', "add day"); await T.click('[data-act="b-paste"][data-d="1"]', "type or paste a workout into day B");
+  T.$("#bp-text").value = "Deadlift 3x5 100kg\nPull-ups 3xAMRAP\nZottman curls 3x12"; await T.click('[data-act="b-pparse"]', "read it");
+  check(T.text().includes("Conventional deadlift") && T.text().includes("Pull-up") && T.text().includes("your own"), "pasted lines become exercises (unknown ones kept as your own)");
+  await T.click('[data-act="b-ptog"][data-i="2"]', "untick one line"); await T.click('[data-act="b-padd"]', "add them");
+  check(T.w.eval("S.builder.p.days[1].ex.map(e => e.n + ' ' + e.sets + 'x' + e.reps + ' ' + (e.kg || '')).join('|')") === "Conventional deadlift 3x5 100|Pull-up 3xAMRAP ", "day B has the pasted exercises with sets, reps and weight");
   await T.click('[data-act="b-save"]', "save program"); await sleep(400);
   const prog = fb._docs.get("users/u_asha").program;
   check(prog && prog.byTrainer && prog.name === "Asha Block 1" && prog.block.weeks === 6 && prog.block.deload[0] === 4, "program saved with block settings");
@@ -1172,7 +1181,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await SB.click('[data-act="settings"]'); await SB.click('[data-act="self-build-new"]', "self-coached member builds their own program");
   check(!!SB.$('[data-bp="name"]') && SB.text().includes("for you"), "program builder opens for the member");
   await SB.type('[data-bp="name"]', "My strength plan");
-  await SB.click('[data-act="b-pickex"][data-d="0"][data-e="0"]'); await SB.type("#xp-q", "deadlift"); await SB.click('#xp-res [data-act="xp-pick"]', "pick an exercise");
+  await SB.click('[data-act="b-addex"][data-d="0"]'); await SB.type("#xp-q", "deadlift"); await SB.click('#xp-res [data-act="xp-pick"]', "pick an exercise"); await SB.click('#app .sheet [data-act="sheet-close"]');
   await SB.click('[data-act="b-save"]', "save my program"); await sleep(300);
   check(SB.w.eval("prog().name") === "My strength plan" && SB.w.eval("prog().byTrainer") === false && SB.text().includes("My strength plan"), "member's own program saved");
   SB.w.close();
@@ -1964,6 +1973,106 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   A13.w.eval(`clearDraft(); S.view = "today"; S.forceRender = true; render();`);
   A13.w.close();
 
+
+  /* ===== Build 14: templates without an athlete, invites to the app, easier program builder ===== */
+  step = "b14-template";
+  { const T = await signIn("coach@test.in", "secret1"); await sleep(500); await T.click('[data-act="ttab"][data-v="clients"]');
+  await T.click('[data-act="tpl-open"]', "My programs from the Athletes screen (no athletes yet)");
+  check(T.text().includes("My programs") && T.text().includes("New template"), "My programs screen");
+  await T.click('[data-act="tpl-new"]', "New template");
+  check(T.text().includes("New template") && !!T.$('[data-act="b-tpl"][data-v="blank"]'), "start sheet for a template");
+  await T.click('[data-act="b-tpl"][data-v="blank"]');
+  check(T.w.eval("S.view === 'builder' && S.builder.tpl") && T.text().includes("for your templates") && !T.$('[data-bp="startDate"]') && T.text().includes("Save template"), "builder opens with no athlete, no start date");
+  const nm = T.$('[data-bp="name"]'); nm.value = "Beginner 3-day"; nm.dispatchEvent(new T.w.Event("input", {bubbles: true})); await sleep(50);
+  await T.click('#app main [data-act="b-save"]', "Save template"); await sleep(400);
+  const tk = [...fb._docs.keys()].filter(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day"));
+  check(tk.length === 1 && fb._docs.get(tk[0]).name === "Beginner 3-day" && !fb._docs.get(tk[0]).program.startDate, "template saved under the trainer, without a start date");
+  check(T.w.eval("S.view") === "tprograms" && T.text().includes("Beginner 3-day"), "back on My programs with the new template listed");
+  await T.click('[data-act="tpl-edit"]', "Edit the template");
+  const nm2 = T.$('[data-bp="name"]'); nm2.value = "Beginner 3-day v2"; nm2.dispatchEvent(new T.w.Event("input", {bubbles: true})); await sleep(50);
+  await T.click('#app main [data-act="b-save"]'); await sleep(400);
+  const tk2 = [...fb._docs.keys()].filter(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day"));
+  check(tk2.length === 1 && fb._docs.get(tk2[0]).name === "Beginner 3-day v2", "renaming while editing updates the same template");
+  await T.click(`[data-act="tpl-del"][data-id="${tk2[0].split("/").pop()}"]`); await T.click('[data-act="confirm-yes"]'); await sleep(300);
+  check(![...fb._docs.keys()].some(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day")) && T.text().includes("No templates yet"), "template deleted");
+  T.w.close(); }
+  step = "b14-invite";
+  { const T = await signIn("coach@test.in", "secret1"); const O = await signIn("gita@test.in", "secret4"); await sleep(800);
+  const icode = fb._docs.get("users/u_coach").inviteCode; O.w.eval("syncGymTrainers()"); await sleep(300);
+  O.w.eval('S.view = "gmembers"; S.forceRender = true; render();'); await sleep(200);
+  await O.click('[data-act="g-madd"]', "add member");
+  await O.type("#gm-name", "Meera Rao"); await O.type("#gm-phone", "98450 00077"); O.$("#gm-trainer").value = "u_coach";
+  await O.click('[data-act="g-msave"]', "save new member"); await sleep(300);
+  const mid = ([...fb._docs.entries()].find(([p, v]) => p.startsWith("gyms/u_gita/members/") && v.name === "Meera Rao") || [""])[0].split("/").pop();
+  check(!!mid, "member saved");
+  check((fb._docs.get("gyms/u_gita").trainers || []).some(t => t.id === "u_coach" && t.code === icode), "the gym's trainer list carries the trainer's invite code");
+  await O.click(`[data-act="g-mopen"][data-id="${mid}"]`, "open the member"); await sleep(100);
+  const a = O.$('a[data-act="g-invite"]');
+  const href = a && decodeURIComponent(a.href);
+  check(a && a.href.startsWith("https://wa.me/919845000077?text=") && href.includes("?code=" + icode) && href.includes("gi=u_gita_" + mid), "Invite to the app opens WhatsApp to the member with the trainer's link and the record id");
+  await O.click(a, "Invite to the app"); await sleep(300);
+  const inv = fb._docs.get(`trainers/u_coach/invites/u_gita_${mid}`);
+  check(inv && inv.name === "Meera Rao" && inv.joined === null && fb._docs.get(`gyms/u_gita/members/${mid}`).invited.tid === "u_coach", "invite saved for the trainer, member marked invited");
+  check(O.text().includes("Invited"), "member shows as invited");
+  await sleep(300);
+  await T.click('[data-act="ttab"][data-v="clients"]'); await sleep(200);
+  check(T.text().includes("Invited, not joined yet") && T.text().includes("Meera Rao"), "trainer sees the invited member before they join");
+  // the member opens the link on their phone and signs up
+  const M = await load(makeFirebase(), {url: `?code=${icode}&gi=u_gita_${mid}`});
+  check(M.w.eval('lsGet("ps-ginv")') === "u_gita_" + mid, "the link's gym record is kept on the phone");
+  await M.click('[data-act="w-start"]'); await M.click('[data-act="w-role"][data-v="client"]'); await agree(M, {health: false});
+  await M.click('[data-act="ob-code-go"]'); await M.type("#ob-tname", "Meera"); await M.click('[data-act="ob-next"]');
+  await M.click('[data-act="ob-skip"]'); await M.type("#a-email", "meera@test.in"); await M.type("#a-pass", "secret5"); await M.click('[data-act="auth-go"]'); await sleep(1800);
+  check(fb._docs.get("users/u_meera").trainerId === "u_coach", "member joins connected to the trainer");
+  check(fb._docs.get(`trainers/u_coach/invites/u_gita_${mid}`).joined === "u_meera", "the member's app marks the invite joined");
+  await sleep(300);
+  check(!T.text().includes("Invited, not joined yet") && T.text().includes("Meera"), "trainer sees them as an athlete, not invited");
+  // owner's app links the record (next time the members list updates)
+  O.w.eval("S.ginvTry = {}; syncInvites();"); await sleep(500);
+  check(fb._docs.get(`gyms/u_gita/members/${mid}`).uid === "u_meera", "the owner's app links the member record to the new account");
+  T.w.close(); O.w.close(); M.w.close(); }
+  step = "b14-builder";
+  { const T = await signIn("coach@test.in", "secret1"); const BC = await load(makeFirebase());
+  await signUpAthlete(BC, {email: "bea@test.in", pass: "secret2", code: inviteCode, name: "Bea", health: true, answers: {equipment: "home", pain: ["back"]}}); BC.w.close(); await sleep(800);
+  await T.click('[data-act="ttab"][data-v="clients"]');
+  await T.click('[data-act="open-client"][data-id="u_bea"]', "open athlete"); await T.click('[data-act="ctab"][data-v="program"]');
+  await T.click('[data-act="b-new"]'); await T.click('[data-act="b-tpl"][data-v="blank"]');
+  check(T.text().includes("No exercises yet"), "blank day is empty");
+  await T.click('[data-act="b-fill"][data-d="0"]', "Fill this day");
+  check(T.text().includes("for dumbbells at home") && T.text().includes("easy on the back"), "fill uses the athlete's equipment and back pain");
+  await T.click('[data-act="b-ffocus"][data-v="full"]', "full body");
+  const names1 = T.$$('.sheet .bxpick b').map(b => b.textContent);
+  console.log("FILL", names1);
+  check(names1.length >= 4 && names1.every(n => ["Dumbbells", "Bodyweight"].includes(T.w.eval(`equipClass(${JSON.stringify(n)})`))), "suggestions only use dumbbells or bodyweight");
+  check(names1.every(n => !T.w.eval(`LIBMAP[${JSON.stringify(n)}].back`)), "no back-loading lifts for back pain");
+  await T.click('[data-act="b-falt"][data-i="0"]', "Other for the first");
+  check(T.$$('.sheet .bxpick b')[0].textContent !== names1[0], "Other swaps the suggestion");
+  await T.click('[data-act="b-ftog"][data-i="5"]', "untick the last");
+  const nOn = T.w.eval("fillSuggest(S.sheet).filter(r => r.on).length");
+  await T.click('[data-act="b-fadd"]', "add them");
+  check(T.w.eval("S.builder.p.days[0].ex.length") === nOn && T.w.eval("S.builder.p.days[0].title") === "Full body", "fill adds the picked ones and names the day");
+  await T.click('[data-act="b-dupday"][data-d="0"]', "Copy day");
+  check(T.w.eval("S.builder.p.days.length") === 2 && T.w.eval("S.builder.p.days[1].ex.length") === nOn && T.w.eval("S.builder.p.days[1].title").includes("(copy)"), "copy day duplicates it as a new day");
+  await T.click('[data-act="b-rmex"][data-d="1"][data-e="0"]', "remove from the copy");
+  check(T.w.eval("S.builder.p.days[1].ex.length") === nOn - 1 && T.w.eval("S.builder.p.days[0].ex.length") === nOn, "the copy is separate from the original");
+  await T.click('[data-act="b-excopy"][data-d="0"][data-e="0"]', "Copy or move");
+  await T.click('[data-act="b-ecday"][data-i="1"]'); await T.click('[data-act="b-ecgo"][data-v="move"]', "move to day B");
+  check(T.w.eval("S.builder.p.days[0].ex.length") === nOn - 1 && T.w.eval("S.builder.p.days[1].ex.length") === nOn, "move takes it from A to B");
+  await T.click('[data-act="b-addday"]');
+  await T.click('[data-act="b-copyfrom"][data-d="2"]', "Copy from");
+  check(T.text().includes("Ready-made program") && T.text().includes("This program"), "copy from lists this program and ready-made programs");
+  await T.click('[data-act="b-cfsrc"][data-v="this"]'); await T.click('[data-act="b-cfday"][data-i="0"]', "copy day A into C");
+  check(T.w.eval("S.builder.p.days[2].ex.length") === nOn - 1, "day copied from another day");
+  await T.click('[data-act="b-prog"]', "Set progression"); await T.click('[data-act="b-pg"][data-k="kg"][data-v="2.5"]'); await T.click('[data-act="b-pg"][data-k="reps"][data-v="1"]'); await T.click('[data-act="b-pgapply"]', "apply");
+  check(T.w.eval("S.builder.p.days.every(d => d.ex.every(e => isMainLift(d, e) ? e.kgInc === 2.5 : !['load','bw','time'].includes(e.type) || e.repsInc === 1))"), "progression applied to the whole block");
+  check(T.text().includes("Main lifts +2.5 kg a week, others +1 rep a week"), "the block card sums the progression up");
+  await T.click('#app main [data-act="b-save"]', "save"); await sleep(400);
+  const pr = fb._docs.get("users/u_bea").program;
+  check(pr && pr.days.length === 3 && pr.days[0].ex.length === nOn - 1, "program saved");
+  // wide layout CSS is there
+  check(/main\.bwide \.wrap\{max-width:1500px\}/.test(T.w.document.querySelector("style").textContent + [...T.w.document.querySelectorAll("style")].map(s => s.textContent).join("")), "wide layout for computers");
+  T.w.close(); }
+
   step = "button-crawl";
   let W = 0; { const ds = fb._docs.set.bind(fb._docs), dd = fb._docs.delete.bind(fb._docs); fb._docs.set = (k, v) => { W++; return ds(k, v); }; fb._docs.delete = k => { W++; return dd(k); }; }
   const SKIP = new Set(["signout", "confirm-yes", "delacct-go", "scrim", "copy-code"]);
@@ -2014,7 +2123,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   let KA = await signIn("asha@test.in", "secret2"); await sleep(600);
   await crawl(KA, "athlete", [["today", view(KA, "today")], ["workouts", view(KA, "workouts")], ["cardio", view(KA, "cardio")], ["body", view(KA, "body")],
     ["progress", view(KA, "progress", "S.ui.ptab = 'stats';")], ["trophies", view(KA, "progress", "S.ui.ptab = 'trophies';")], ["troop", view(KA, "squad")], ["races", view(KA, "races")],
-    ["settings sheet", open(KA, "today", '[data-act="settings"]')],
+    ["settings sheet", open(KA, "today", '[data-act="settings"]')], ["trainer code sheet", async () => { KA.w.eval(`S.view = "today"; S.sheet = {kind: "tcode"}; S.forceRender = true; render();`); }],
     ["exercise menu", async () => { KA.w.eval(`S.draft = {id: "crawl", day: "+", title: "Extra workout", date: today(), week: 1, startedAt: Date.now(), exercises: [draftEx("Goblet squat", "load"), draftEx("Lat pulldown", "load")], free: true}; S.view = "log"; S.sheet = {kind: "exmenu", x: 0}; S.forceRender = true; render();`); }],
     ["add exercise", async () => { KA.w.eval(`S.draft = {id: "crawl", day: "+", title: "Extra workout", date: today(), week: 1, startedAt: Date.now(), exercises: [], free: true}; S.view = "log"; S.sheet = {kind: "expick", for: "add", pk: {q: "db row"}}; S.forceRender = true; render();`); }]]);
   KA.w.eval(`S.draft = null; S.view = "today"; S.forceRender = true; render();`);
@@ -2022,7 +2131,11 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   let KT = await signIn("coach@test.in", "secret1"); await sleep(600);
   await crawl(KT, "trainer", [["athletes", view(KT, "clients")], ["classes", view(KT, "tclasses")], ["troops", view(KT, "tsquad")], ["alerts", view(KT, "alerts")], ["account", view(KT, "account")],
     ["retention", view(KT, "tretention")], ["videos", view(KT, "tvideos")], ["athlete overview", open(KT, "clients", '[data-act="open-client"]')],
-    ["badge settings", open(KT, "account", '[data-act="gc-open"]')]]);
+    ["badge settings", open(KT, "account", '[data-act="gc-open"]')], ["my programs", view(KT, "tprograms")],
+    ...[["program builder", ""], ["paste sheet", `S.sheet = {kind: "bpaste", d: 0, text: "Squat 3x5 80kg\\nZottman curls 3x12", res: Core.parseWorkout("Squat 3x5 80kg\\nZottman curls 3x12", libForParse())};`],
+      ["fill sheet", `S.sheet = {kind: "bfill", d: 0, focus: "push", alt: {}, off: {}};`], ["copy-from sheet", `S.sheet = {kind: "bcopy", d: 0, src: null};`], ["copy-from days", `S.sheet = {kind: "bcopy", d: 0, src: "this"};`],
+      ["exercise copy sheet", `S.sheet = {kind: "bexcopy", d: 0, e: 0, to: {}};`], ["progression sheet", `S.sheet = {kind: "bprog", kg: 2.5, reps: 0};`]]
+      .map(([nm, sh]) => [nm, async () => { KT.w.eval(`startTplBuilder(templateProgram(tplOrder()[0].key), null); ${sh} S.forceRender = true; render();`); }])]);
   KT.w.close();
   let KO = await signIn("gita@test.in", "secret4"); await sleep(800);
   await crawl(KO, "owner", [["dashboard", view(KO, "owner")], ["members", view(KO, "gmembers")], ["check-in", view(KO, "gcheck")], ["follow-ups", view(KO, "gfollow")], ["payments", view(KO, "gpay")],

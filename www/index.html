@@ -1877,7 +1877,7 @@ function render(){
     else if (S.view === "builder" && S.builder) html = viewBuilder();
     else {
       if (S.view === "client" && !S.cctx) S.view = "clients";
-      html = trainerHeader() + `<main><div class="wrap">${S.view === "alerts" ? viewAlerts() : S.view === "gympick" ? viewGymPick() : S.view === "tsquad" ? viewTrainerSquad() : S.view === "fame" ? viewFameScreen() : S.view === "races" ? viewRaces() : S.view === "race" ? viewRace() : S.view === "tclasses" ? viewTrainerClasses() : S.view === "tretention" ? viewTrainerRetention() : S.view === "tvideos" ? viewTrainerVideos() : S.view === "account" ? viewTrainerAccount() : S.view === "client" ? viewClient() : viewClients()}</div></main>` + trainerNav();
+      html = trainerHeader() + `<main><div class="wrap">${S.view === "alerts" ? viewAlerts() : S.view === "gympick" ? viewGymPick() : S.view === "tsquad" ? viewTrainerSquad() : S.view === "fame" ? viewFameScreen() : S.view === "races" ? viewRaces() : S.view === "race" ? viewRace() : S.view === "tclasses" ? viewTrainerClasses() : S.view === "tretention" ? viewTrainerRetention() : S.view === "tvideos" ? viewTrainerVideos() : S.view === "tprograms" ? viewMyPrograms() : S.view === "account" ? viewTrainerAccount() : S.view === "client" ? viewClient() : viewClients()}</div></main>` + trainerNav();
     }
   }
   else if (S.view === "builder" && S.builder && S.builder.self) html = viewBuilder();
@@ -2011,7 +2011,7 @@ function viewToday(){
   const nw = nextWorkout(), st = weekStats(Math.max(1,w));
   const ds = dexaStatus(); const nm = firstName();
   const G = gameStats();
-  let out = `<div><span class="eyebrow">${DOW[dow]} · ${shortDate(t)}</span><h1>${greeting()}${nm ? ", " + esc(nm) : ""}</h1>${prog().starter ? `<span class="muted small">You're on your starter block. A trainer can build your full program.</span>` : ""}</div>`;
+  let out = `<div><span class="eyebrow">${DOW[dow]} · ${shortDate(t)}</span><h1>${greeting()}${nm ? ", " + esc(nm) : ""}</h1>${waitingForTrainer() ? `<span class="muted small">You're connected to <b>${esc(Cloud.me.trainerName || "your trainer")}</b>. They can see you now and will send your program. Keep using your ${prog().starter ? "starter plan" : "plan"} until then.</span>` : prog().starter ? `<span class="muted small">You're on your starter block. A trainer can build your full program.</span>` : ""}</div>`;
   // safety flag first
   if (trackPain()){
     const last = sessionsSorted()[0];
@@ -2122,7 +2122,7 @@ function todayStatsBlock(){
   out += `<section class="grid3"><div class="stat"><b class="num">${lw ? fmt(wOut(lw.weight)) : "–"}</b><span>Weight ${wUnit()}</span></div>
   <div class="stat"><b class="num">${lwa ? fmt(lenOut(lwa.waist)) : "–"}</b><span>Waist ${lenUnit()}${firstWaist && lwa && firstWaist.id !== lwa.id ? ` (${(lwa.waist-firstWaist.waist>0?"+":"")}${fmt(lenOut(lwa.waist-firstWaist.waist))})` : ""}</span></div>
   ${(() => { const t = myWorkoutTotal(); return `<div class="stat"><b class="num">${t.total}</b><span>${totalLabel(t)}</span></div>`; })()}</section>`;
-  if (hasProgram() && isCloudClient() && !Cloud.me.trainerId) out += `<section class="card"><div class="row between" style="flex-wrap:nowrap"><div><b>Working with a trainer?</b><div class="small muted">Enter their invite code to get your program from them.</div></div><button class="btn blue" data-act="settings">Add code</button></div>${S.ui.tcMsg ? `<div class="small" role="alert" style="color:var(--bad)">${esc(S.ui.tcMsg)}</div>` : ""}</section>`;
+  if (hasProgram() && isCloudClient() && !Cloud.me.trainerId) out += `<section class="card"><div class="row between" style="flex-wrap:nowrap"><div><b>Working with a trainer?</b><div class="small muted">Enter their invite code to get your program from them.</div></div><button class="btn blue" data-act="gs-trainer">Add code</button></div>${S.ui.tcMsg ? `<div class="small" role="alert" style="color:var(--bad)">${esc(S.ui.tcMsg)}</div>` : ""}</section>`;
   return out;
 }
 function getStartedCard(){
@@ -2926,6 +2926,7 @@ function sheetHTML(){
   else if (k === "nextblk"){ body = nextBlockSheet(); }
   else if (k === "gamecfg"){ body = gameCfgSheet(); }
   else if (k === "exmenu"){ body = exMenuSheet(); }
+  else if (k === "tcode"){ body = trainerCodeSheet(); }
   else if (k === "selftpl"){
     body = `<h2>Ready-made programs</h2><span class="muted small">General programs, not tailored to you. For a personal plan, use the questionnaire or work with a trainer.</span>
     ${tplOrder().map(t => `${t.head ? `<h3>${esc(t.head)}</h3>` : ""}<button class="wcard" data-act="selftpl-pick" data-v="${t.key}" ${t.head ? `data-head="${esc(t.head)}"` : ""} style="flex-direction:column;align-items:flex-start;gap:4px"><b>${esc(t.name)}</b><span class="small muted">${t.days.length} days a week · ${t.weeks} weeks · ${esc(t.goal)}</span><span class="small">${esc(t.desc)}</span></button>`).join("")}
@@ -2975,8 +2976,8 @@ function sheetHTML(){
   else if (k === "squad"){ body = squadSheet(); }
   else if (k === "info"){ body = `<h2>${esc(S.sheet.title)}</h2><p style="margin:0">${esc(S.sheet.text)}</p><button class="btn primary block" data-act="sheet-close">OK</button>`; }
   else if (k === "btpl"){
-    const others = (S.clients || []).filter(c => c.id !== S.cctx.uid && c.program && c.program.byTrainer);
-    body = `<h2>New program</h2><span class="muted small">Start from a template, then change anything — days, exercises, sets, weights and weeks.</span>
+    const forTpl = !!S.sheet.tpl, others = (S.clients || []).filter(c => (forTpl || c.id !== (S.cctx && S.cctx.uid)) && c.program && c.program.byTrainer);
+    body = `<h2>${forTpl ? "New template" : "New program"}</h2><span class="muted small">${forTpl ? "Start blank or from a program you have, then change anything. It's saved under My programs, ready for any athlete." : "Start from a template, then change anything — days, exercises, sets, weights and weeks."}</span>
     <button class="btn block" data-act="b-tpl" data-v="blank">Blank program</button>
     ${tplOrder().map(t => `${t.head ? `<h3>${esc(t.head)}</h3>` : ""}<button class="wcard" data-act="b-tpl" data-v="tpl:${t.key}" style="flex-direction:column;align-items:flex-start;gap:4px"><b>${esc(t.name)}</b><span class="small muted">${t.days.length} days a week · ${t.weeks} weeks · ${esc(t.goal)}</span><span class="small">${esc(t.desc)}</span></button>`).join("")}
     <button class="wcard" data-act="b-tpl" data-v="standard" style="flex-direction:column;align-items:flex-start;gap:4px"><b>3-Day Strength Block — 12 weeks</b><span class="small muted">3 days a week · 12 weeks · General strength</span><span class="small">Back-friendly full-body strength with carries and core; deloads in weeks 6 and 12.</span></button>
@@ -3231,6 +3232,7 @@ async function onAppClick(ev, t){
   if (t.tagName === "BUTTON"){ const ae = document.activeElement; if (ae && ae !== t && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && t.dataset.keep == null) ae.blur(); }
   if (a === "scrim"){ if (ev.target === t) closeSheet(); return; }
   if (a === "connect-trainer-e") return connectTrainer(val("e-tcode"));
+  if (a === "connect-trainer-s") return connectTrainer(val("s-tcode"));
   if (a === "selftpl") return openSheet({kind:"selftpl"});
   if (a === "selftpl-pick"){
     const p = templateProgram(t.dataset.v); p.byTrainer = false; const d = parse(today()).getDay();
@@ -3506,12 +3508,16 @@ async function onAppClick(ev, t){
     ref.delete().catch(() => toast("Couldn't delete the note.")); if (data) undoToast("Note deleted", () => { ref.set(data).catch(() => toast("Couldn't put the note back.")); }); S.forceRender = true; return render(); }
   if (a === "b-edit") return withCtx(() => hasProgram() ? startBuilder(prog()) : openSheet({kind:"btpl"}));
   if (a === "b-new") return openSheet({kind:"btpl"});
+  if (a === "tpl-new") return openSheet({kind:"btpl", tpl: true});
+  if (a === "tpl-edit"){ const x = (Social.tpls || []).find(y => y.id === t.dataset.id); if (!x) return toast("That template is gone."); return startTplBuilder({...x.program, name: x.name}, x.id); }
+  if (a === "tpl-open"){ closeClient(); S.view = "tprograms"; S.builder = null; S.forceRender = true; render(); window.scrollTo(0,0); return; }
   if (a === "b-tpl"){
-    const v = t.dataset.v; S.sheet = null;
+    const v = t.dataset.v, forTpl = !!(S.sheet && S.sheet.tpl); S.sheet = null;
     const mine = v.startsWith("mine:") ? (Social.tpls || []).find(x => x.id === v.slice(5)) : null;
     let p = v === "blank" ? blankProgram() : v === "standard" ? standardProgram() : v.startsWith("tpl:") ? templateProgram(v.slice(4)) : mine ? {...mine.program, name: mine.name} : clientDoc(v.slice(5)).program;
     p = clean(p); if (v === "standard"){ p.name = "3-Day Strength Block"; p.startDate = mondayOf(addDays(today(), 7)); }
     if (v.startsWith("copy:") || mine) p.startDate = mondayOf(addDays(today(), 7));
+    if (forTpl){ if (v === "blank") p.name = "New template"; return startTplBuilder(p, null); }
     return startBuilder(p);
   }
   if (a === "b-cancel"){ builderLeaveSheet(); S.forceRender = true; return render(); }
@@ -3621,7 +3627,7 @@ async function onAppClick(ev, t){
   if (a === "allset-go"){ S.sheet = null; S.view = "workouts"; S.sub = t.dataset.d; S.ui.ow = +t.dataset.w || 1; S.forceRender = true; render(); window.scrollTo(0, 0); return; }
   if (a === "gs-weight"){ S.view = "body"; S.sub = null; S.forceRender = true; render(); window.scrollTo(0, 0); const el = document.getElementById("b-weight"); if (el){ el.scrollIntoView({block: "center"}); el.focus(); } return; }
   if (a === "gs-hide"){ S.profile.settings.gsHidden = true; await persistProfile(); S.forceRender = true; render(); return toast("Hidden. Your points and quests are back on Today."); }
-  if (a === "gs-trainer"){ const el = document.getElementById("e-tcode"); if (el){ el.scrollIntoView({block: "center"}); el.focus(); return; } return openSheet({kind:"settings", back: trackPain()}); }
+  if (a === "gs-trainer"){ const el = document.getElementById("e-tcode"); if (el){ el.scrollIntoView({block: "center"}); el.focus(); return; } S.ui.tcMsg = ""; return openSheet({kind:"tcode"}); }
   if (a === "cg-country"){ (S.cg || (S.cg = {})).country = true; S.forceRender = true; return render(); }
   if (a === "locate") return locateMe();
   if (a === "units"){ const [k, v] = t.dataset.v.split(":"); S.profile.settings.units = {...U(), [k]: v}; S.profile.settings.unitsManual = true; await persistProfile(); S.forceRender = true; render(); return toast("Units updated"); }
@@ -3923,7 +3929,7 @@ async function saveDexa(){
   S.sheet = null; S.forceRender = true; render(); toast("Scan saved");
 }
 
-function builderLeaveSheet(){ S.sheet = {kind:"confirm", title:"Leave without saving?", text:"Changes to this program will be lost.", yes:"Leave", danger:true, run: () => { const m = S.builder && S.builder.multi, me = S.builder && S.builder.self; S.builder = null; S.view = m ? "clients" : me ? "workouts" : "client"; }}; }
+function builderLeaveSheet(){ S.sheet = {kind:"confirm", title:"Leave without saving?", text:"Changes to this program will be lost.", yes:"Leave", danger:true, run: () => { const m = S.builder && S.builder.multi, me = S.builder && S.builder.self, tp = S.builder && S.builder.tpl; S.builder = null; S.view = m ? "clients" : me ? "workouts" : tp ? "tprograms" : "client"; }}; }
 /* ============ Back: Android's back button, iPhone's swipe back and the browser's Back button ============
    One rule for all three: close the open sheet, else leave the workout (it stays saved as a draft), else go up
    one level, else to the role's home screen. Only at home does Back leave the app. */
@@ -4014,6 +4020,18 @@ const cloudOK = () => !!(window.firebase && Cloud.db);
 const isCloudClient = () => !!(Cloud.user && Cloud.me && Cloud.me.role === "client");
 const isTrainer = () => !!(Cloud.user && Cloud.me && Cloud.me.role === "trainer");
 const trainerManaged = () => !!(isCloudClient() && Cloud.me.trainerId && S.profile && prog().byTrainer);
+// Connected to a trainer who hasn't sent a program yet: the athlete keeps their own (e.g. questionnaire) plan meanwhile
+const waitingForTrainer = () => !!(isCloudClient() && Cloud.me.trainerId && hasProgram() && !prog().byTrainer);
+// Sheet with just the trainer's invite code box (from Today), instead of the long Settings sheet
+function trainerCodeSheet(){
+  if (!isCloudClient()) return `<h2>Connect your trainer</h2><p class="small muted">${cloudOK() ? "Create an account first: your trainer connects to your account." : "Trainer connections are available in the Primal Strength Android app."}</p>${cloudOK() && !Cloud.user ? `<button class="btn primary block" data-act="auth" data-v="up">Create account</button>` : ""}<button class="btn block" data-act="sheet-close">Close</button>`;
+  return `<h2>Connect your trainer</h2>
+  <p class="small muted" style="margin:0">Ask your trainer for their invite code (8 letters and numbers). They'll see your workouts and can send you a program. Until then you keep your ${hasProgram() ? "current plan" : "app as it is"}, and your log stays yours.</p>
+  <div class="row" style="flex-wrap:nowrap"><input id="s-tcode" placeholder="Invite code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" data-enter="connect-trainer-s" value="${esc(S.ui.tcCode || "")}" style="flex:1;min-width:0"><button class="btn primary" data-act="connect-trainer-s">${S.ui.tcBusy ? "Connecting…" : "Connect"}</button></div>
+  ${S.ui.tcMsg ? `<div class="small" role="alert" style="color:var(--bad)">${esc(S.ui.tcMsg)}</div>` : ""}
+  <span class="small muted">Got an invite link instead? Open it on this phone and the code is filled in for you.</span>
+  <button class="btn block" data-act="sheet-close">Not now</button>`;
+}
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
 const uref = uid => Cloud.db.collection("users").doc(uid || Cloud.user.uid);
 const ts = () => firebase.firestore.FieldValue.serverTimestamp();
@@ -4224,7 +4242,7 @@ async function connectTrainer(code){
   S.ui.tcBusy = true; S.ui.tcMsg = ""; S.ui.tcCode = raw; S.forceRender = true; render();
   try {
     const d = await withTimeout(Cloud.db.collection("codes").doc(code).get(), 15000);
-    if (!d.exists) return say("No trainer has that code. Check it with your trainer and try again.");
+    if (!d.exists) return say("No trainer has that code. Check it with your trainer. Gym owners don't have one: ask your gym for your trainer's code.");
     const t = d.data();
     if (Cloud.me.trainerId && Cloud.me.trainerId !== t.trainerId){ S.ui.tcBusy = false; return tsPrepare({id: t.trainerId, name: t.name || "", code}); }
     await withTimeout(uref().update({trainerId: t.trainerId, trainerCode: code, trainerName: t.name || "your trainer", trainerFrom: null}), 15000);
@@ -4371,7 +4389,7 @@ function trainerHeader(){
 function trainerNav(){
   const unread = (S.alerts || []).filter(a => !a.read).length;
   const t = [["clients","Athletes",I.body],["alerts","Alerts" + (unread ? ` (${unread})` : ""),I.note],["tclasses","Classes",I.clock],["tsquad","Troop",I.squad],["account","Account",I.gear]];
-  const cur = S.view === "client" || S.view === "builder" || S.view === "tretention" ? "clients" : S.view === "tvideos" ? "account" : S.view === "races" || S.view === "race" || S.view === "fame" ? "tsquad" : S.view;
+  const cur = S.view === "client" || S.view === "builder" || S.view === "tretention" || S.view === "tprograms" ? "clients" : S.view === "tvideos" ? "account" : S.view === "races" || S.view === "race" || S.view === "fame" ? "tsquad" : S.view;
   return `<nav class="tabs" aria-label="Sections"><div class="wrap" style="grid-template-columns:repeat(5,1fr)">${t.map(([k,l,ic]) => `<button data-act="ttab" data-v="${k}" class="${cur===k?"on":""}">${ic}${l}</button>`).join("")}</div></nav>`;
 }
 function lastAlertFor(id){ return (S.alerts || []).find(a => a.clientId === id); }
@@ -4383,6 +4401,7 @@ function viewClients(){
   <section class="card"><div class="row between"><div><span class="eyebrow">Your invite code</span><div style="font-family:var(--f-display);font-size:32px;letter-spacing:.12em" class="num">${esc(code || "······")}</div></div>${code ? "" : `<button class="btn" data-act="new-code">Create code</button>`}</div>
   ${code ? `<div class="grid3"><a class="btn blue" data-act="inv-share" href="${esc(waShare(inviteText(code, Cloud.me.name || "")))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" data-act="inv-qr">QR code</button><button class="btn" data-act="inv-copy">Copy link</button></div>` : ""}
   <span class="small muted">Send your invite on WhatsApp: athletes tap the link and the code is filled in for them. At the gym, show the QR code. They can also type the code when they sign up.</span></section>
+  <button class="btn block" data-act="tpl-open">My programs and templates${(Social.tpls || []).length ? ` (${Social.tpls.length})` : ""}</button>
   ${(S.clients || []).length ? `<button class="btn blue block" data-act="gympick">🖥️ Gym screen — show athletes side by side</button><button class="btn block" data-act="mw-new">Send one workout to several athletes</button>` : ""}`;
   const cl = S.clients || [];
   if (!cl.length) return out + `<div class="empty">No athletes yet. Share your invite code to connect your first athlete.</div>`;
@@ -4655,19 +4674,39 @@ function startBuilder(program){
   S.builder = {clientId: S.cctx.uid, p};
   S.view = "builder"; S.forceRender = true; render(); window.scrollTo(0,0);
 }
+// Builder with no athlete: the result is saved to the trainer's own templates (build 14)
+function startTplBuilder(program, id){
+  const p = clean(program);
+  p.block = {...DEFAULT_BLOCK, ...(p.block || {})}; p.byTrainer = true; p.startDate = mondayOf(addDays(today(), 7)); delete p.event;
+  if (p.cardioWeekly == null) p.cardioWeekly = p.block.builtin ? 170 : 0;
+  S.builder = {tpl: true, tplId: id || null, p};
+  S.view = "builder"; S.forceRender = true; render(); window.scrollTo(0,0);
+}
+// Trainer's "My programs": templates made without an athlete, or saved from one
+function viewMyPrograms(){
+  const L = Social.tpls || [];
+  return `<div class="row" style="flex-wrap:nowrap"><button class="iconbtn" data-act="ttab" data-v="clients" aria-label="Back">${I.back}</button><div><span class="eyebrow">Coach</span><h1>My programs</h1></div></div>
+  <section class="card"><span class="small muted">Write programs before anyone joins. When you set up an athlete's program, pick one under "My templates" and their weights come from their own logs.</span>
+  <button class="btn primary block" data-act="tpl-new">${I.plus.replace("<svg",'<svg width="18" height="18"')} New template</button></section>
+  ${L.length ? L.map(x => { const P = x.program || {}, days = (P.days || []).length, wk = (P.block && P.block.weeks) || 0;
+    return `<section class="card flat"><div class="row between" style="flex-wrap:nowrap"><div style="min-width:0"><b>${esc(x.name)}</b><div class="small muted">${days} day${days === 1 ? "" : "s"} a week${wk ? ` · ${+wk} weeks` : ""} · ${(P.days || []).reduce((a, d) => a + ((d.ex || []).length), 0)} exercises</div></div>
+    <div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn" data-act="tpl-edit" data-id="${esc(x.id)}">Edit</button><button class="btn ghost danger rowbtn" data-act="tpl-del" data-id="${esc(x.id)}">Delete</button></div></div></section>`; }).join("")
+  : `<div class="empty">No templates yet. Tap New template to write your first program.</div>`}`;
+}
 function viewBuilder(){
-  const B = S.builder, p = B.p, c = B.multi ? {name: "several athletes"} : B.self ? {name: "you"} : clientDoc(B.clientId) || {};
+  const B = S.builder, p = B.p, c = B.multi ? {name: "several athletes"} : B.self ? {name: "you"} : B.tpl ? {name: "your templates"} : clientDoc(B.clientId) || {};
   const numIn = (path, v, label, extra="") => `<label class="f">${label}<input inputmode="decimal" data-bp="${path}" value="${v == null ? "" : esc(v)}" ${extra}></label>`;
   let out = `<div class="logbar"><div class="wrap"><button class="iconbtn" data-act="b-cancel" aria-label="Back">${I.back}</button><div class="title"><b>${esc(p.name || "Program")}</b><span>for ${esc(c.name || c.email || "client")}</span></div><button class="savebtn" data-act="b-save">Save</button></div></div>
   <main style="padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))"><div class="wrap">
   ${B.multi ? `<section class="card"><h3>One workout, many athletes</h3><span class="small muted">Build the workout once. Next, pick the athletes: each one gets weights and reps set from their own history.</span></section>` : `<section class="card"><h3>Program</h3>
-  <label class="f">Name<input data-bp="name" value="${esc(p.name)}"></label>
-  <div class="grid2"><label class="f">Start date (week 1 Monday)<input type="date" data-bp="startDate" value="${esc(p.startDate)}"></label>
+  <label class="f">${B.tpl ? "Template name" : "Name"}<input data-bp="name" value="${esc(p.name)}"></label>
+  ${B.tpl ? `<span class="small muted">A template has no athlete yet. When you give it to someone, you pick their start date and their weights come from their own logs.</span>` : ""}
+  <div class="grid2">${B.tpl ? "" : `<label class="f">Start date (week 1 Monday)<input type="date" data-bp="startDate" value="${esc(p.startDate)}"></label>`}
   ${numIn("block.weeks", p.block.weeks, "Block length (weeks)")}
   <label class="f">Deload weeks<input data-bp="block.deloadText" value="${esc((p.block.deload||[]).join(", "))}" placeholder="e.g. 4, 8"></label>
   ${numIn("cardioWeekly", p.cardioWeekly, "Cardio target (min/week)")}</div>
-  <div class="grid2"><label class="f">Event (optional)<input data-bp="event.name" value="${esc((p.event && p.event.name) || "")}" placeholder="e.g. Hyrox Bangalore"></label><label class="f">Event date<input type="date" data-bp="event.date" value="${esc((p.event && p.event.date) || "")}"></label></div>
-  <button class="btn" data-act="b-evfit">Fit block to event date</button>
+  ${B.tpl ? "" : `<div class="grid2"><label class="f">Event (optional)<input data-bp="event.name" value="${esc((p.event && p.event.name) || "")}" placeholder="e.g. Hyrox Bangalore"></label><label class="f">Event date<input type="date" data-bp="event.date" value="${esc((p.event && p.event.date) || "")}"></label></div>
+  <button class="btn" data-act="b-evfit">Fit block to event date</button>`}
   ${B.fitMsg ? `<div class="banner ${B.fitStatus === "ok" ? "info" : "bad"}"><div>${esc(B.fitMsg)}</div></div>` : ""}
   <label class="f">Coaching notes (one per line)<textarea data-bp="notesText">${esc((p.notes||[]).join("\n"))}</textarea></label>
   <span class="small muted">Deload weeks drop every exercise to 2 sets at about 85% of the target weight.</span></section>`}`;
@@ -4695,7 +4734,7 @@ function viewBuilder(){
   });
   out += B.multi ? `<button class="btn primary block" data-act="b-save">Next: choose athletes</button></div></main>` : `<p class="small muted" style="margin:0">${p.days.length} training day${p.days.length===1?"":"s"} a week. Add or remove days to suit the athlete; two sessions can share a weekday.</p>
   <button class="btn block" data-act="b-addday" ${p.days.length >= 14 ? "disabled" : ""}>${I.plus.replace("<svg",'<svg width="18" height="18"')} Add a training day</button>
-  <button class="btn primary block" data-act="b-save">${B.self ? "Save my program" : "Save and send to athlete"}</button>${B.self ? "" : `<button class="btn block" data-act="b-savetpl">Save as my template</button><span class="small muted">A template keeps the days, exercises, sets and weeks so you can start other athletes from it. Find it under New program → My templates.</span>`}</div></main>`;
+  <button class="btn primary block" data-act="b-save">${B.self ? "Save my program" : B.tpl ? "Save template" : "Save and send to athlete"}</button>${B.self || B.tpl ? "" : `<button class="btn block" data-act="b-savetpl">Save as my template</button><span class="small muted">A template keeps the days, exercises, sets and weeks so you can start other athletes from it. Find it under New program → My templates.</span>`}</div></main>`;
   return out;
 }
 function setPath(obj, path, v){
@@ -4705,16 +4744,16 @@ function setPath(obj, path, v){
 }
 /* ---- Trainer's own templates (build 11): trainers/{tid}/templates/{id} {name, program}; private to the trainer ---- */
 const tplsRef = () => Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("templates");
-async function saveMyTemplate(program){
+async function saveMyTemplate(program, id){
   const p = clean(program), name = String(p.name || "").trim().slice(0, 80) || "My template";
   ["startDate", "event", "oneoffs", "adjust", "byTrainer", "updatedAt"].forEach(k => delete p[k]);
-  if (!(p.days || []).length) return toast("Add at least one training day first.");
-  const same = (Social.tpls || []).find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (!(p.days || []).length){ toast("Add at least one training day first."); return false; }
+  const same = (id && (Social.tpls || []).find(x => x.id === id)) || (Social.tpls || []).find(x => x.name.toLowerCase() === name.toLowerCase());
   try {
     if (same) await tplsRef().doc(same.id).set({name, program: p, from: same.from || null, created: same.created || today(), updated: today()});
     else await tplsRef().add({name, program: p, created: today(), updated: today()});
-  } catch(e){ return toast("Couldn't save the template: " + (e.code || "error")); }
-  toast(same ? `Template "${name}" updated` : `Saved as a template: "${name}"`);
+  } catch(e){ toast("Couldn't save the template: " + (e.code || "error")); return false; }
+  toast(same ? `Template "${name}" updated` : `Saved as a template: "${name}"`); return true;
 }
 async function saveBuilder(){
   const p = clean(S.builder.p);
@@ -4751,6 +4790,10 @@ async function saveBuilder(){
     return toast("Your program is saved");
   }
   if (S.builder.multi) return openSheet({kind:"msend", stage:"pick", mode:"once", date: today(), sel: [], day: p.days[0]});
+  if (S.builder.tpl){
+    if (!await saveMyTemplate(p, S.builder.tplId)) return;
+    S.builder = null; S.view = "tprograms"; S.forceRender = true; render(); window.scrollTo(0,0); return;
+  }
   uref(S.builder.clientId).update({program: p, programUpdatedAt: ts()}).catch(e => toast("Couldn't save the program: " + (e.code || "error")));
   toast("Program saved — your athlete sees it next time the app syncs");
   S.view = "client"; S.ctab = "program"; S.builder = null; S.forceRender = true; render(); window.scrollTo(0,0);

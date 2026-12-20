@@ -1722,6 +1722,21 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(CI.text().includes("Connected to") && !CI.$("#e-tcode"), "the card then says who they're connected to instead of showing an empty code box");
   CI.w.close();
 
+  /* ===== Build 14: a questionnaire plan, then a trainer later ===== */
+  step = "b14-connect-later";
+  let QL = await load(makeFirebase());
+  await signUpAthlete(QL, {email: "quinn@test.in", pass: "secret9", health: false, answers: {}});
+  await QL.click('[data-act="tab"][data-v="today"]'); await sleep(200);
+  check(QL.w.eval("hasProgram() && !prog().byTrainer") && QL.text().includes("Working with a trainer?"), "athlete on the questionnaire plan sees 'Working with a trainer?' on Today");
+  await QL.click('#app main [data-act="gs-trainer"]', "Add code"); await sleep(100);
+  check(QL.w.eval("S.sheet && S.sheet.kind") === "tcode" && !!QL.$("#s-tcode") && !QL.text().includes("Save settings"), "Add code opens a small code sheet, not the long Settings");
+  await QL.type("#s-tcode", "NOPE9999"); await QL.click('[data-act="connect-trainer-s"]'); await sleep(400);
+  check(QL.text().includes("No trainer has that code") && QL.text().includes("Gym owners don't have one"), "a wrong code says why, including the gym-owner case");
+  await QL.type("#s-tcode", inviteCode); await QL.click('[data-act="connect-trainer-s"]', "Connect"); await sleep(600);
+  check(fb._docs.get("users/u_quinn").trainerId === "u_coach" && !QL.w.eval("S.sheet"), "connecting from the sheet works and closes it");
+  check(QL.text().includes("You're connected to") && QL.text().includes("Keep using your starter plan") && !QL.text().includes("Working with a trainer?"), "Today says they're connected and to keep the starter plan until the trainer's program comes");
+  QL.w.close();
+
   /* ===== Build 9: invites, setup lists, member import, not-syncing warning ===== */
   step = "b9-invites";
   let IT = await signIn("coach@test.in", "secret1"); await sleep(500);

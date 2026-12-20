@@ -6,7 +6,7 @@ Requested features, not yet built.
 
 ## Build 14 (Manas, 20 Dec 2026: "Split it in two and start build 14" — GO given 20 Dec 2026)
 
-**Status (20 Dec 2026): built on the branch, not released.** All four items done; rules change for invites (`trainers/{tid}/invites`, member `invited`); privacy policy 1.12 (no new consent).
+**Status: released 20 Dec 2026 as build-90** (rules published and checked). All four items done; rules change for invites (`trainers/{tid}/invites`, member `invited`); privacy policy 1.12 (no new consent).
 
 Requests: 18 Dec 2026 "Add I also coach and progress over years to next build"; 19 Dec 2026 "add new template to build 14"; 20 Dec 2026 "Yes, add it to build 14" (connect a trainer later), "Yes, add invite to the app to build 14", "I also want to make it easier for a coach to build a program" (all four builder changes + wide layout). Split in two on 20 Dec 2026: build 14 = the four items below, build 15 = I also coach + Progress over years.
 

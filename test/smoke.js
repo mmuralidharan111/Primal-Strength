@@ -1989,20 +1989,20 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   const tk = [...fb._docs.keys()].filter(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day"));
   check(tk.length === 1 && fb._docs.get(tk[0]).name === "Beginner 3-day" && !fb._docs.get(tk[0]).program.startDate, "template saved under the trainer, without a start date");
   check(T.w.eval("S.view") === "tprograms" && T.text().includes("Beginner 3-day"), "back on My programs with the new template listed");
-  await T.click('[data-act="tpl-edit"]', "Edit the template");
+  await T.click(`[data-act="tpl-edit"][data-id="${tk[0].split("/").pop()}"]`, "Edit the template");
   const nm2 = T.$('[data-bp="name"]'); nm2.value = "Beginner 3-day v2"; nm2.dispatchEvent(new T.w.Event("input", {bubbles: true})); await sleep(50);
   await T.click('#app main [data-act="b-save"]'); await sleep(400);
   const tk2 = [...fb._docs.keys()].filter(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day"));
   check(tk2.length === 1 && fb._docs.get(tk2[0]).name === "Beginner 3-day v2", "renaming while editing updates the same template");
   await T.click(`[data-act="tpl-del"][data-id="${tk2[0].split("/").pop()}"]`); await T.click('[data-act="confirm-yes"]'); await sleep(300);
-  check(![...fb._docs.keys()].some(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day")) && T.text().includes("No templates yet"), "template deleted");
+  check(![...fb._docs.keys()].some(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day")) && !T.text().includes("Beginner 3-day v2"), "template deleted");
   T.w.close(); }
   step = "b14-invite";
   { const T = await signIn("coach@test.in", "secret1"); const O = await signIn("gita@test.in", "secret4"); await sleep(800);
   const icode = fb._docs.get("users/u_coach").inviteCode; O.w.eval("syncGymTrainers()"); await sleep(300);
   O.w.eval('S.view = "gmembers"; S.forceRender = true; render();'); await sleep(200);
   await O.click('[data-act="g-madd"]', "add member");
-  await O.type("#gm-name", "Meera Rao"); await O.type("#gm-phone", "98450 00077"); O.$("#gm-trainer").value = "u_coach";
+  await O.type("#gm-name", "Meera Rao"); await O.type("#gm-phone", "98450 00314"); O.$("#gm-trainer").value = "u_coach";
   await O.click('[data-act="g-msave"]', "save new member"); await sleep(300);
   const mid = ([...fb._docs.entries()].find(([p, v]) => p.startsWith("gyms/u_gita/members/") && v.name === "Meera Rao") || [""])[0].split("/").pop();
   check(!!mid, "member saved");
@@ -2010,7 +2010,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await O.click(`[data-act="g-mopen"][data-id="${mid}"]`, "open the member"); await sleep(100);
   const a = O.$('a[data-act="g-invite"]');
   const href = a && decodeURIComponent(a.href);
-  check(a && a.href.startsWith("https://wa.me/919845000077?text=") && href.includes("?code=" + icode) && href.includes("gi=u_gita_" + mid), "Invite to the app opens WhatsApp to the member with the trainer's link and the record id");
+  check(a && a.href.startsWith("https://wa.me/919845000314?text=") && href.includes("?code=" + icode) && href.includes("gi=u_gita_" + mid), "Invite to the app opens WhatsApp to the member with the trainer's link and the record id");
   await O.click(a, "Invite to the app"); await sleep(300);
   const inv = fb._docs.get(`trainers/u_coach/invites/u_gita_${mid}`);
   check(inv && inv.name === "Meera Rao" && inv.joined === null && fb._docs.get(`gyms/u_gita/members/${mid}`).invited.tid === "u_coach", "invite saved for the trainer, member marked invited");
@@ -2023,14 +2023,14 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   check(M.w.eval('lsGet("ps-ginv")') === "u_gita_" + mid, "the link's gym record is kept on the phone");
   await M.click('[data-act="w-start"]'); await M.click('[data-act="w-role"][data-v="client"]'); await agree(M, {health: false});
   await M.click('[data-act="ob-code-go"]'); await M.type("#ob-tname", "Meera"); await M.click('[data-act="ob-next"]');
-  await M.click('[data-act="ob-skip"]'); await M.type("#a-email", "meera@test.in"); await M.type("#a-pass", "secret5"); await M.click('[data-act="auth-go"]'); await sleep(1800);
-  check(fb._docs.get("users/u_meera").trainerId === "u_coach", "member joins connected to the trainer");
-  check(fb._docs.get(`trainers/u_coach/invites/u_gita_${mid}`).joined === "u_meera", "the member's app marks the invite joined");
+  await M.click('[data-act="ob-skip"]'); await M.type("#a-email", "meerarao@test.in"); await M.type("#a-pass", "secret5"); await M.click('[data-act="auth-go"]'); await sleep(1800);
+  check(fb._docs.get("users/u_meerarao").trainerId === "u_coach", "member joins connected to the trainer");
+  check(fb._docs.get(`trainers/u_coach/invites/u_gita_${mid}`).joined === "u_meerarao", "the member's app marks the invite joined");
   await sleep(300);
   check(!T.text().includes("Invited, not joined yet") && T.text().includes("Meera"), "trainer sees them as an athlete, not invited");
   // owner's app links the record (next time the members list updates)
   O.w.eval("S.ginvTry = {}; syncInvites();"); await sleep(500);
-  check(fb._docs.get(`gyms/u_gita/members/${mid}`).uid === "u_meera", "the owner's app links the member record to the new account");
+  check(fb._docs.get(`gyms/u_gita/members/${mid}`).uid === "u_meerarao", "the owner's app links the member record to the new account");
   T.w.close(); O.w.close(); M.w.close(); }
   step = "b14-builder";
   { const T = await signIn("coach@test.in", "secret1"); const BC = await load(makeFirebase());

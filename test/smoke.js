@@ -1984,6 +1984,7 @@ async function signUpStaff(X, role, {name, email, pass, gym} = {}){
   await T.click('[data-act="b-tpl"][data-v="blank"]');
   check(T.w.eval("S.view === 'builder' && S.builder.tpl") && T.text().includes("for your templates") && !T.$('[data-bp="startDate"]') && T.text().includes("Save template"), "builder opens with no athlete, no start date");
   const nm = T.$('[data-bp="name"]'); nm.value = "Beginner 3-day"; nm.dispatchEvent(new T.w.Event("input", {bubbles: true})); await sleep(50);
+  await T.click('[data-act="b-paste"][data-d="0"]'); T.$("#bp-text").value = "Goblet squat 3x10\nPush-up 3x12"; await T.click('[data-act="b-pparse"]'); await T.click('[data-act="b-padd"]', "add two exercises");
   await T.click('#app main [data-act="b-save"]', "Save template"); await sleep(400);
   const tk = [...fb._docs.keys()].filter(k => k.startsWith("trainers/u_coach/templates/") && fb._docs.get(k).name.startsWith("Beginner 3-day"));
   check(tk.length === 1 && fb._docs.get(tk[0]).name === "Beginner 3-day" && !fb._docs.get(tk[0]).program.startDate, "template saved under the trainer, without a start date");

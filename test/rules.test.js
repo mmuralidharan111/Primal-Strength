@@ -494,6 +494,30 @@ const allow = (l, f) => expect("allow", l, f), deny = (l, f) => expect("deny", l
   await deny("gym owner reads a trainer's pack", () => getDoc(doc(gita, "trainers/coach/packs/p1")));
   await allow("trainer closes the pack", () => updateDoc(doc(coach, "trainers/coach/packs/p1"), {status: "closed"}));
   await allow("trainer deletes a pack", () => deleteDoc(doc(coach, "trainers/coach/packs/p1")));
+  // Invite to the app (build 14): gym team invites a member for one of the gym's trainers
+  const INV = {gid: "gita", mid: "m1", name: "Ravi Kumar", at: "2026-12-20", by: "deepa", joined: null};
+  await allow("front desk invites a member for the gym's trainer", () => setDoc(doc(deepa, "trainers/coach/invites/gita_m1"), INV));
+  await allow("front desk marks the member invited", () => updateDoc(doc(deepa, "gyms/gita/members/m1"), {invited: {tid: "coach", at: "2026-12-20"}}));
+  await deny("member record with a malformed invited field", () => updateDoc(doc(deepa, "gyms/gita/members/m1"), {invited: {tid: "coach", at: "2026-12-20", x: 1}}));
+  await deny("front desk invites for a trainer outside the gym", () => setDoc(doc(deepa, "trainers/coach2/invites/gita_m1"), INV));
+  await deny("invite whose id doesn't match the gym and member", () => setDoc(doc(deepa, "trainers/coach/invites/gita_m9"), INV));
+  await deny("invite already marked joined by the desk", () => setDoc(doc(deepa, "trainers/coach/invites/gita_m3"), {...INV, mid: "m3", joined: "bob"}));
+  await deny("invite written in someone else's name", () => setDoc(doc(deepa, "trainers/coach/invites/gita_m3"), {...INV, mid: "m3", by: "gita"}));
+  await deny("another gym's owner invites for this gym", () => setDoc(doc(olga, "trainers/coach/invites/olga_m1"), {...INV, gid: "olga", by: "olga"}));
+  await deny("a client invites themselves", () => setDoc(doc(bob, "trainers/coach/invites/gita_m4"), {...INV, mid: "m4", by: "bob"}));
+  await allow("trainer lists who is invited and not joined yet", () => getDocs(query(collection(coach, "trainers/coach/invites"), where("joined", "==", null), limit(100))));
+  await allow("gym owner reads an invite", () => getDoc(doc(gita, "trainers/coach/invites/gita_m1")));
+  await deny("another trainer reads the invites", () => getDocs(collection(coach2, "trainers/coach/invites")));
+  await deny("a client reads the invites", () => getDoc(doc(bob, "trainers/coach/invites/gita_m1")));
+  await deny("a member not connected to the trainer claims the invite", () => updateDoc(doc(bob, "trainers/coach/invites/gita_m1"), {joined: "bob", joinedAt: "2026-12-20"}));
+  await deny("the trainer's athlete claims it for someone else", () => updateDoc(doc(ravi2, "trainers/coach/invites/gita_m1"), {joined: "bob", joinedAt: "2026-12-20"}));
+  await deny("the athlete changes the name while claiming", () => updateDoc(doc(ravi2, "trainers/coach/invites/gita_m1"), {joined: "ravi2", name: "x"}));
+  await allow("the trainer's new athlete marks the invite joined", () => updateDoc(doc(ravi2, "trainers/coach/invites/gita_m1"), {joined: "ravi2", joinedAt: "2026-12-20"}));
+  await deny("a joined invite can't be claimed again", () => updateDoc(doc(ravi2, "trainers/coach/invites/gita_m1"), {joined: "ravi2", joinedAt: "2026-12-21"}));
+  await deny("the desk resets who joined", () => setDoc(doc(deepa, "trainers/coach/invites/gita_m1"), INV));
+  await allow("the desk invites again (keeps who joined)", () => setDoc(doc(deepa, "trainers/coach/invites/gita_m1"), {gid: "gita", mid: "m1", name: "Ravi Kumar", at: "2026-12-21", by: "deepa"}, {merge: true}));
+  await allow("the trainer removes an invite from their list", () => deleteDoc(doc(coach, "trainers/coach/invites/gita_m1")));
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), "gyms/gita/members/m1"), {invited: null}));
   // Trainer's own program templates
   await allow("trainer saves a program template", () => setDoc(doc(coach, "trainers/coach/templates/t1"), {name: "Beginner 3-day", program: {days: []}, created: "2026-12-07", updated: "2026-12-07"}));
   await allow("trainer reads their templates", () => getDocs(collection(coach, "trainers/coach/templates")));

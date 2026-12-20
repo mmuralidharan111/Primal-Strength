@@ -165,12 +165,13 @@ service cloud.firestore {
       function memberOK(d) {
         return d.keys().hasOnly(['name', 'phone', 'email', 'trainerId', 'start', 'notes', 'uid', 'status', 'due', 'created', 'by',
              'planId', 'planName', 'months', 'fee', 'from', 'end', 'leftOn', 'exitReason', 'exitNote', 'lastVisit', 'refBy', 'refName', 'refPaid',
-             'card', 'dob', 'freezes', 'xferNote'])
+             'card', 'dob', 'freezes', 'xferNote', 'invited'])
           && d.name is string && d.name.size() > 0 && d.name.size() <= 120
           && textUpTo(d, 'phone', 20) && textUpTo(d, 'email', 120) && textUpTo(d, 'notes', 300)
           && textUpTo(d, 'exitNote', 200) && isNum(d, 'due') && isNum(d, 'fee') && textUpTo(d, 'refName', 120) && textUpTo(d, 'refBy', 128)
           && textUpTo(d, 'card', 40) && textUpTo(d, 'dob', 10) && textUpTo(d, 'xferNote', 200)
-          && (d.get('freezes', null) == null || (d.freezes is list && d.freezes.size() <= 24));
+          && (d.get('freezes', null) == null || (d.freezes is list && d.freezes.size() <= 24))
+          && (d.get('invited', null) == null || (d.invited is map && d.invited.keys().hasOnly(['tid', 'at']) && textUpTo(d.invited, 'tid', 128) && textUpTo(d.invited, 'at', 10)));
       }
       allow read: if gymTeam(gid);
       // Only the owner links a member to an app account
@@ -553,6 +554,30 @@ service cloud.firestore {
     }
 
     // Program templates a trainer saves and reuses for other athletes (private to the trainer)
+    // Invites to the app (build 14): the gym's front desk or owner invites a member for one of the gym's trainers.
+    // The trainer sees "invited, not joined yet"; the member's app marks it joined once connected to that trainer;
+    // the owner's app then links the member record to the new account. Id = <gym id>_<member record id>.
+    match /trainers/{tid}/invites/{iid} {
+      function invOK(d) {
+        return d.keys().hasOnly(['gid', 'mid', 'name', 'at', 'by', 'joined', 'joinedAt'])
+          && d.gid is string && d.mid is string && iid == d.gid + '_' + d.mid
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 120 && textUpTo(d, 'at', 10) && textUpTo(d, 'joinedAt', 10);
+      }
+      allow read: if isMe(tid) || (signedIn() && resource.data.gid is string && gymTeam(resource.data.gid));
+      allow create: if signedIn() && invOK(request.resource.data) && gymTeam(request.resource.data.gid)
+        && request.resource.data.by == request.auth.uid && request.resource.data.get('joined', null) == null
+        && userData(tid).role == 'trainer' && userData(tid).get('gymId', null) == request.resource.data.gid;
+      allow update: if (signedIn() && invOK(request.resource.data) && gymTeam(resource.data.gid)
+            && request.resource.data.gid == resource.data.gid && request.resource.data.mid == resource.data.mid
+            && request.resource.data.by == request.auth.uid
+            && request.resource.data.get('joined', null) == resource.data.get('joined', null)
+            && request.resource.data.get('joinedAt', null) == resource.data.get('joinedAt', null))
+        || (signedIn() && resource.data.get('joined', null) == null && userData(request.auth.uid).get('trainerId', null) == tid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joined', 'joinedAt'])
+            && request.resource.data.joined == request.auth.uid && textUpTo(request.resource.data, 'joinedAt', 10));
+      allow delete: if isMe(tid) || (signedIn() && resource.data.gid is string && gymTeam(resource.data.gid));
+    }
+
     match /trainers/{tid}/templates/{xid} {
       allow read, delete: if isMe(tid);
       allow create, update: if isMe(tid) && request.resource.data.keys().hasOnly(['name', 'program', 'from', 'created', 'updated'])

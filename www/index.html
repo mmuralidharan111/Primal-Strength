@@ -2605,7 +2605,7 @@ async function deleteAccount(pass){
       if (rq) await inPool(rq.docs, d => del(db.collection("races").doc(d.id))); }
     if (me.role === "trainer"){
       if (me.inviteCode) await del(db.collection("codes").doc(me.inviteCode));
-      await inPool(["squads","notes","alerts","calls","videos","quests","packs","templates","attendance","game"], c => delAll(db.collection("trainers").doc(uid).collection(c), true), 3);
+      await inPool(["squads","notes","alerts","calls","videos","quests","packs","templates","attendance","game","invites"], c => delAll(db.collection("trainers").doc(uid).collection(c), true), 3);
       const ch = await db.collection("challenges").where("trainerId", "==", uid).get().catch(() => null);
       if (ch) await inPool(ch.docs, async d => { await delAll(db.collection("challenges").doc(d.id).collection("entries")); await del(db.collection("challenges").doc(d.id)); }, 4);
     }
@@ -3413,6 +3413,7 @@ async function onAppClick(ev, t){
   if (a === "gi-back"){ S.sheet.res = null; S.forceRender = true; return render(); }
   if (a === "gi-go") return importGo();
   if (a === "g-msave") return saveMember();
+  if (a === "g-invite") return gymInvite(t.dataset.id);
   if (a === "g-mdel"){ const m = Hub.members.find(x => x.id === t.dataset.id) || {}; S.sheet = {kind:"confirm", title:`Delete ${m.name || "this member"}?`, text:"This removes the member from your list. Their payments and check-ins stay in your records. This can't be undone.", yes:"Delete member", danger:true, run: () => gref("members").doc(t.dataset.id).delete().catch(e => toast("Couldn't delete: " + (e.code || "error")))}; S.forceRender = true; return render(); }
   if (a === "g-mf"){ S.ui.gmf = t.dataset.v; S.forceRender = true; return render(); }
   if (a === "g-mfgo"){ S.ui.gmf = t.dataset.v; S.view = "gmembers"; S.forceRender = true; render(); window.scrollTo(0,0); return; }
@@ -3509,6 +3510,7 @@ async function onAppClick(ev, t){
   if (a === "b-edit") return withCtx(() => hasProgram() ? startBuilder(prog()) : openSheet({kind:"btpl"}));
   if (a === "b-new") return openSheet({kind:"btpl"});
   if (a === "tpl-new") return openSheet({kind:"btpl", tpl: true});
+  if (a === "inv-del"){ const id = t.dataset.id; Social.invites = (Social.invites || []).filter(x => x.id !== id); bgq(invRef(Cloud.user.uid, id).delete(), "removing the invite"); S.forceRender = true; render(); return toast("Removed from the list"); }
   if (a === "tpl-edit"){ const x = (Social.tpls || []).find(y => y.id === t.dataset.id); if (!x) return toast("That template is gone."); return startTplBuilder({...x.program, name: x.name}, x.id); }
   if (a === "tpl-open"){ closeClient(); S.view = "tprograms"; S.builder = null; S.forceRender = true; render(); window.scrollTo(0,0); return; }
   if (a === "b-tpl"){
@@ -4086,6 +4088,7 @@ async function onAuth(u){
         if (S.allSetDue){ S.allSetDue = false; setTimeout(() => { if (!S.sheet){ S.sheet = {kind: "allset"}; S.forceRender = true; render(); } }, pc && !d.trainerId ? 1200 : 300); }
         if (pc && !d.trainerId){ S.profile.settings.pendingCode = null; clearInvite(); setTimeout(() => connectTrainer(pc).then(() => persistProfile()), 300); }
         else if (S.profile.settings.pendingCode){ S.profile.settings.pendingCode = null; persistProfile(); } }
+      if (d.trainerId) claimGymInvite(d.trainerId);
       else { socialTrainerSync(); scheduleSync(); }
     }
     S.forceRender = S.view !== "log"; render(); netOk();
@@ -4401,6 +4404,8 @@ function viewClients(){
   <section class="card"><div class="row between"><div><span class="eyebrow">Your invite code</span><div style="font-family:var(--f-display);font-size:32px;letter-spacing:.12em" class="num">${esc(code || "······")}</div></div>${code ? "" : `<button class="btn" data-act="new-code">Create code</button>`}</div>
   ${code ? `<div class="grid3"><a class="btn blue" data-act="inv-share" href="${esc(waShare(inviteText(code, Cloud.me.name || "")))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" data-act="inv-qr">QR code</button><button class="btn" data-act="inv-copy">Copy link</button></div>` : ""}
   <span class="small muted">Send your invite on WhatsApp: athletes tap the link and the code is filled in for them. At the gym, show the QR code. They can also type the code when they sign up.</span></section>
+  ${(Social.invites || []).length ? `<section class="card flat"><div class="row between"><h3>Invited, not joined yet</h3><span class="pill">${Social.invites.length}</span></div><span class="small muted">Your gym invited these members to train with you. They appear under your athletes when they join.</span>
+    ${Social.invites.slice(0, 20).map(x => `<div class="row between" style="flex-wrap:nowrap"><span>${esc(x.name)} <span class="small muted">· invited ${esc(shortDate(x.at || today()))}</span></span><button class="btn ghost rowbtn" data-act="inv-del" data-id="${esc(x.id)}" aria-label="Remove from the list">Remove</button></div>`).join("")}</section>` : ""}
   <button class="btn block" data-act="tpl-open">My programs and templates${(Social.tpls || []).length ? ` (${Social.tpls.length})` : ""}</button>
   ${(S.clients || []).length ? `<button class="btn blue block" data-act="gympick">🖥️ Gym screen — show athletes side by side</button><button class="btn block" data-act="mw-new">Send one workout to several athletes</button>` : ""}`;
   const cl = S.clients || [];
@@ -5258,7 +5263,9 @@ const clearInvite = () => lsSet("ps-invite", "");
 function readInviteFromLink(){
   try {
     const q = new URLSearchParams(location.search), c = (q.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (c.length === 6 || c.length === 8){ lsSet("ps-invite", c); q.delete("code"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
+    const gi = q.get("gi") || "";
+    if (/^[A-Za-z0-9_-]{3,300}$/.test(gi)) lsSet("ps-ginv", gi);
+    if (c.length === 6 || c.length === 8){ lsSet("ps-invite", c); q.delete("code"); q.delete("gi"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
   } catch(e){}
 }
 const APP_URL = "https://mmuralidharan111.github.io/Primal-Strength/";
@@ -5729,6 +5736,7 @@ function socialStartTrainer(){
   Social.tUnsub.push(Cloud.db.collection("classes").where("trainerId", "==", uid).onSnapshot(q => { Social.classes = okDocs(q).map(d => cleanClass({id: d.id, ...d.data()})).sort((a, b) => (a.time || "").localeCompare(b.time || "")); render(); }, () => {}));
   Social.tUnsub.push(attRef().where("date", ">=", addDays(today(), -100)).onSnapshot(q => { Social.att = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   Social.tUnsub.push(videosRef().onSnapshot(q => { Social.videos = Object.fromEntries(okDocs(q).map(d => [d.id, d.data()])); render(); }, () => {}));
+  Social.tUnsub.push(Cloud.db.collection("trainers").doc(Cloud.user.uid).collection("invites").where("joined", "==", null).limit(100).onSnapshot(q => { Social.invites = okDocs(q).map(d => ({id: d.id, name: str(d.data().name, 120) || "Member", at: str(d.data().at, 10)})).sort((a, b) => b.at.localeCompare(a.at)); render(); }, () => {}));
   Social.tUnsub.push(tplsRef().onSnapshot(q => { Social.tpls = okDocs(q).map(d => ({id: d.id, name: str(d.data().name, 80) || "Template", program: d.data().program && typeof d.data().program === "object" ? d.data().program : {days: []}})).sort((a, b) => a.name.localeCompare(b.name)); render(); }, () => {}));
   Social.tUnsub.push(packsRef().where("end", ">=", addDays(today(), -60)).onSnapshot(q => { Social.packs = okDocs(q).map(d => cleanPack({id: d.id, ...d.data()})); render(); }, () => {}));
   Social.tUnsub.push(callsRef().where("week", ">=", addDays(weekKey(), -7 * 26)).onSnapshot(q => { Social.calls = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
@@ -8522,7 +8530,7 @@ function attachHub(){
     Hub.unsub.push(gref("rewards").onSnapshot(q => { Hub.rewards = okDocs(q).map(d => ({id: d.id, ...d.data(), name: str(d.data().name, 80) || "Reward"})).sort((a, b) => (+a.pts || 0) - (+b.pts || 0)); syncGymPub(); render(); }, () => {}));
     Hub.unsub.push(famRef(gid).onSnapshot(sn => { Hub.fame = sn.exists ? cleanFame(sn.data()) : {}; render(); }, () => {}));
     Hub.unsub.push(gref("plans").onSnapshot(q => { Hub.plans = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.months - b.months) || (a.price - b.price)); render(); }, listenErr("gym")));
-    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); syncMemberLinks(); render(); }, listenErr("gym")));
+    Hub.unsub.push(gref("members").onSnapshot(q => { Hub.members = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); syncMemberTrainers(); syncMemberLinks(); syncInvites(); render(); }, listenErr("gym")));
     Hub.unsub.push(gref("payments").where("date", ">=", monthStart(prevMonth())).onSnapshot(q => { Hub.pays = okDocs(q).map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.date + (b.receipt || "")).localeCompare(a.date + (a.receipt || ""))); render(); }, listenErr("gym")));
     Hub.unsub.push(gref("checkins").where("date", ">=", addDays(today(), -30)).onSnapshot(q => { Hub.checks = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, listenErr("gym")));
     if (isOwner()) Hub.unsub.push(gref("staff").onSnapshot(q => { Hub.staff = okDocs(q).map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
@@ -8540,7 +8548,7 @@ function attachHub(){
 // The owner's app keeps the gym's trainer list on the gym record, so the front desk can assign trainers
 function syncGymTrainers(){
   if (!isOwner() || !Hub.gym) return;
-  const tl = Owner.trainers.map(t => ({id: t.id, name: t.name || t.email || "Trainer"})), k = JSON.stringify(tl);
+  const tl = Owner.trainers.map(t => ({id: t.id, name: t.name || t.email || "Trainer", code: t.inviteCode || null})), k = JSON.stringify(tl);
   if (k === JSON.stringify(Hub.gym.trainers || []) || k === Hub.tSync) return;
   Hub.tSync = k; gref().update({trainers: tl}).catch(() => {});
 }
@@ -8563,6 +8571,49 @@ function syncMemberLinks(){
   Hub.mlSync = Hub.mlSync || {};
   Hub.members.filter(m => m.uid).forEach(m => { const k = `ps-ml:${m.uid}:${m.id}`; if (Hub.mlSync[k] || lsGet(k)) return; Hub.mlSync[k] = 1;
     Cloud.db.collection("memberlinks").doc(m.uid).set({gid: Cloud.user.uid, mid: m.id, gymName: String(gymName()).slice(0, 120)}).then(() => lsSet(k, "1")).catch(() => {}); });
+}
+/* ---- Invite to the app (build 14) ----
+   Gym member records aren't app accounts. The desk or owner invites a member for one of the gym's trainers:
+   trainers/{tid}/invites/<gid>_<mid> (the trainer sees "invited, not joined yet") + member.invited {tid, at},
+   and a WhatsApp message with the trainer's invite link + "gi=<gid>_<mid>". When the member's app is connected to
+   that trainer it marks the invite joined; the owner's app then links the member record to the account. */
+const invRef = (tid, iid) => Cloud.db.collection("trainers").doc(tid).collection("invites").doc(iid);
+function inviteMsg(m, t){
+  const first = String(m.name || "").split(/\s+/)[0];
+  return `Hi ${first || "there"}! ${gymName() ? `${gymName()} uses` : "We use"} the Primal Strength app for your training. Tap to join ${t.name ? t.name.split(/\s+/)[0] : "your trainer"}: ${inviteLink(t.code)}&gi=${encodeURIComponent(Hub.gid + "_" + m.id)}\nOr download the app and enter the invite code ${t.code}.`;
+}
+function inviteBlock(m){
+  const t = gymTrainers().find(x => x.id === m.trainerId);
+  if (!t) return `<span class="small muted">To invite ${esc(String(m.name || "them").split(/\s+/)[0])} to the app, choose their trainer below and save.</span>`;
+  if (!t.code) return `<span class="small muted">${esc(t.name)} has no invite code yet. Ask them to open the app once.</span>`;
+  const ph = digits(m.phone || ""), to = ph.length === 10 ? "91" + ph : ph;
+  return `<a class="btn blue block" data-act="g-invite" data-id="${esc(m.id)}" href="https://wa.me/${to}?text=${encodeURIComponent(inviteMsg(m, t))}" target="_blank" rel="noopener">${m.invited ? "Invite again" : "Invite to the app"} (WhatsApp)</a>
+  <span class="small muted">${m.invited ? `Invited ${shortDate(m.invited.at)} for ${esc(t.name)}. ` : ""}When they join, they're connected to ${esc(t.name)}, who sees them straight away.</span>`;
+}
+async function gymInvite(mid){
+  const m = Hub.members.find(x => x.id === mid), t = m && gymTrainers().find(x => x.id === m.trainerId);
+  if (!m || !t) return toast("Choose their trainer first.");
+  // The first invite writes joined: null (the trainer's list asks for joined == null); inviting again merges and keeps
+  // "joined" as it is (only the member's app may set it). A new trainer gets a fresh invite.
+  const inv = {gid: Hub.gid, mid: m.id, name: String(m.name || "Member").slice(0, 120), at: today(), by: Cloud.user.uid}, again = m.invited && m.invited.tid === t.id;
+  bgq(again ? invRef(t.id, Hub.gid + "_" + m.id).set(inv, {merge: true}) : invRef(t.id, Hub.gid + "_" + m.id).set({...inv, joined: null}), "the invite");
+  bgq(gref("members").doc(m.id).update({invited: {tid: t.id, at: today()}}), "the invite");
+  toast(`Invite for ${String(m.name || "").split(/\s+/)[0]} ready in WhatsApp`);
+}
+// Owner: a member who joined from an invite gets their record linked to the new account
+function syncInvites(){
+  if (!isOwner()) return;
+  S.ginvTry = S.ginvTry || {};
+  Hub.members.filter(m => m.invited && m.invited.tid && !m.uid && !S.ginvTry[m.id]).forEach(m => { S.ginvTry[m.id] = 1;
+    invRef(m.invited.tid, Hub.gid + "_" + m.id).get().then(d => { const j = d.exists && d.data().joined;
+      if (j && typeof j === "string" && SAFE_ID.test(j) && !Hub.members.some(x => x.uid === j)) bg(gref("members").doc(m.id).update({uid: j, trainerId: m.invited.tid}), "linking an invited member");
+    }).catch(() => {}); });
+}
+// Member's app: the invite link's gym record, claimed once connected to that trainer
+function claimGymInvite(tid){
+  const gi = lsGet("ps-ginv"); if (!gi || !tid) return;
+  lsSet("ps-ginv", "");
+  invRef(tid, gi).update({joined: Cloud.user.uid, joinedAt: today()}).catch(() => {});
 }
 // A member record linked to an app account follows that person's trainer
 function syncMemberTrainers(){
@@ -8700,7 +8751,7 @@ function memberRows(){
   const list = Hub.members.filter(m => memFilter(f, m) && (!q || (m.name || "").toLowerCase().includes(q) || (qd.length >= 3 && digits(m.phone).includes(qd))));
   if (!list.length) return `<tr><td colspan="8" class="muted">No members here.</td></tr>`;
   return list.map(m => { const a = memberActivity(m);
-    return `<tr><td><button class="btn ghost" style="padding:0;font-weight:600;text-align:left" data-act="g-mopen" data-id="${m.id}">${esc(m.name)}</button>${m.uid ? ` <span class="pill blue" title="Uses the app">App</span>` : ""}</td><td class="num">${esc(m.phone || "")}</td><td>${esc(m.planName || "–")}</td><td>${memPill(m)}</td><td class="num">${+m.due > 0 ? rupee(m.due) : "–"}</td><td>${esc(trainerName(m.trainerId) || "–")}</td><td>${m.lastVisit ? shortDate(m.lastVisit) : "–"}</td><td style="white-space:normal;min-width:120px">${a.st === "left" ? "" : riskPill(a)}</td></tr>`; }).join("");
+    return `<tr><td><button class="btn ghost" style="padding:0;font-weight:600;text-align:left" data-act="g-mopen" data-id="${m.id}">${esc(m.name)}</button>${!m.uid && m.invited ? ` <span class="pill" title="Invited to the app, not joined yet">Invited</span>` : ""}${m.uid ? ` <span class="pill blue" title="Uses the app">App</span>` : ""}</td><td class="num">${esc(m.phone || "")}</td><td>${esc(m.planName || "–")}</td><td>${memPill(m)}</td><td class="num">${+m.due > 0 ? rupee(m.due) : "–"}</td><td>${esc(trainerName(m.trainerId) || "–")}</td><td>${m.lastVisit ? shortDate(m.lastVisit) : "–"}</td><td style="white-space:normal;min-width:120px">${a.st === "left" ? "" : riskPill(a)}</td></tr>`; }).join("");
 }
 function viewMembers(){
   const f = S.ui.gmf || "current";
@@ -8721,11 +8772,12 @@ function memberSheet(){
   const opts = [["", "No trainer"], ...gymTrainers().map(t => [t.id, t.name])];
   const sel = (k, list, v) => `<select id="${k}">${list.map(([a, b]) => `<option value="${esc(a)}" ${String(v || "") === String(a) ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
   let h = `<h2>${id ? esc(m.name || "Member") : "Add a member"}</h2>`;
-  if (id) h += `<div class="row" style="gap:6px">${memPill(m)}${duePill(m)}${m.uid ? `<span class="pill blue">Uses the app</span>` : ""}</div>
+  if (id) h += `<div class="row" style="gap:6px">${memPill(m)}${duePill(m)}${m.uid ? `<span class="pill blue">Uses the app</span>` : m.invited ? `<span class="pill">Invited ${esc(shortDate(m.invited.at || today()))}</span>` : ""}</div>
     <span class="small">${m.planName ? `${esc(m.planName)} · ${m.from ? shortDate(m.from) : ""} – ${m.end ? shortDate(m.end) : ""}` : "No plan yet."}${m.lastVisit ? ` · last check-in ${shortDate(m.lastVisit)}` : ""}${m.status === "left" ? ` · left ${m.leftOn ? shortDate(m.leftOn) : ""} (${esc(exitLabel(m.exitReason))})` : ""}</span>
     <div class="grid2"><button class="btn primary" data-act="g-payopen" data-id="${id}">Record payment</button>${m.status === "left" ? `<button class="btn" data-act="g-rejoin" data-id="${id}">Rejoined</button>` : `<button class="btn" data-act="g-in" data-id="${id}">Check in</button>`}</div>
     ${m.status !== "left" && m.end && m.end >= today() ? `<div class="grid3"><button class="btn" data-act="fz-open" data-id="${id}">Freeze</button><button class="btn" data-act="g-payopen" data-id="${id}" data-up="1">Upgrade</button><button class="btn" data-act="xf-open" data-id="${id}">Transfer</button></div>` : ""}
     <button class="btn block" data-act="g-qr" data-id="${id}">Member card with QR code</button>
+    ${m.uid ? "" : inviteBlock(m)}
     ${freezeList(m).length ? `<span class="small muted">Frozen: ${freezeList(m).slice(-3).map(f => `${shortDate(f.from)} – ${shortDate(f.to)}`).join(", ")}</span>` : ""}${m.xferNote ? `<span class="small muted">${esc(m.xferNote)}</span>` : ""}`;
   h += `<label class="f">Name<input id="gm-name" value="${esc(m.name || "")}" autocomplete="off"></label>
   <div class="grid2"><label class="f">Phone (WhatsApp)<input id="gm-phone" type="tel" inputmode="tel" value="${esc(m.phone || "")}" placeholder="98450 12345"></label><label class="f">Email (optional)<input id="gm-email" type="email" value="${esc(m.email || "")}"></label>

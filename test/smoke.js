@@ -38,7 +38,8 @@ function makeFirebase(){
     const cmp = {"array-contains-any": (a, b) => Array.isArray(a) && a.some(x => b.includes(x)), "array-contains": (a, b) => Array.isArray(a) && a.includes(b), "==": (a, b) => a === b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b};
     cmp["!="] = (a, b) => a !== b;
     const fld = (d, f) => f.split(".").reduce((o, k) => o == null ? undefined : o[k], d);
-    for (const [f, op, v] of q.wh) rows = rows.filter(r => cmp[op] ? fld(r.d, f) != null && cmp[op](fld(r.d, f), v) : true);
+    // like Firestore: == null matches a field that is null (not a missing one); other filters skip null/missing fields
+    for (const [f, op, v] of q.wh) rows = rows.filter(r => op === "==" && v === null ? fld(r.d, f) === null : cmp[op] ? fld(r.d, f) != null && cmp[op](fld(r.d, f), v) : true);
     if (q.ob) rows.sort((a, b) => String(b.d[q.ob[0]]).localeCompare(String(a.d[q.ob[0]])) * (q.ob[1] === "desc" ? 1 : -1));
     if (q.lim) rows = rows.slice(0, q.lim);
     return rows;
@@ -60,7 +61,7 @@ function makeFirebase(){
     return {
       id: p.split("/").pop(), path: p,
       get: async () => { SHARED.gets++; return snapDoc(p, docs.get(p)); },
-      set: async d => { docs.set(p, resolveTs(d)); notify(); await serverLag(); },
+      set: async (d, o) => { docs.set(p, o && o.merge && docs.has(p) ? {...docs.get(p), ...resolveTs(d)} : resolveTs(d)); notify(); await serverLag(); },
       update: async d => {
         if (!docs.has(p)) throw {code: "not-found"};
         const cur = {...docs.get(p)};
